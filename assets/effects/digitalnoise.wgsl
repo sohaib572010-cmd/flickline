@@ -1,4 +1,4 @@
-// Digital Noise — Cutline built-in effect (original work, MPL-2.0).
+// Digital Noise — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let f = floor(fx.time * 24.0);

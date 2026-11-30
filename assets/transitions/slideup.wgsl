@@ -1,4 +1,4 @@
-// Slide Up — Cutline built-in transition (original work, MPL-2.0).
+// Slide Up — Cutline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let dir = vec2<f32>(0.0, 1.0);
     let q = uv - dir * (1.0 - fx.progress);

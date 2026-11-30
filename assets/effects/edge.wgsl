@@ -1,4 +1,4 @@
-// Edge Detect — Cutline built-in effect (original work, MPL-2.0).
+// Edge Detect — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let o = px();
     let tl = luma(sample_src(uv + vec2<f32>(-o.x, -o.y)).rgb);

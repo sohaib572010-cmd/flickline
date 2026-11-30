@@ -1,4 +1,4 @@
-// Mosaic — Cutline built-in effect (original work, MPL-2.0).
+// Mosaic — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let s = mix(0.01, 0.06, p_size() / 100.0);
     let p = uv * vec2<f32>(fx.aspect, 1.0) / s;

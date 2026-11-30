@@ -1,4 +1,4 @@
-// Old TV — Cutline built-in effect (original work, MPL-2.0).
+// Old TV — Cutline built-in effect (original work, MIT).
 fn effect(uv0: vec2<f32>) -> vec4<f32> {
     let t = fx.time * (0.2 + p_speed() / 25.0);
     var uv = uv0;

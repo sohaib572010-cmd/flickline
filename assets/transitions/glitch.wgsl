@@ -1,4 +1,4 @@
-// Glitch — Cutline built-in transition (original work, MPL-2.0).
+// Glitch — Cutline built-in transition (original work, MIT).
 fn transition(uv0: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let k = sin(p * 3.14159);

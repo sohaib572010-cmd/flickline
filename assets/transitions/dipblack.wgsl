@@ -1,4 +1,4 @@
-// Dip to Black — Cutline built-in transition (original work, MPL-2.0).
+// Dip to Black — Cutline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     if (p < 0.5) { return mix(sample_src(uv), vec4<f32>(0.0, 0.0, 0.0, 1.0), p * 2.0); }

@@ -16,7 +16,7 @@ Last updated: 2026-11-30 (Session 4: stability & UX overhaul, part 1).
 | **Dev shim** (`scripts/dev-shim.sh`, ADR-0016) | generates stub `.pc` files + `.so` symlinks to the installed runtime libs so `src-tauri` and `cl-audio --features output` (cpal) build, test, and run without `-devel` packages |
 | **System dev packages** (`ffmpeg-devel`, `clang-devel`, etc.) | **missing** (`sudo` required; see `README.md`). Only the optional `native` in-process FFmpeg feature stays blocked on C headers; the full desktop application builds and runs via the CLI FFmpeg backend + `dev-shim.sh`. |
 
-Licensing: see [`docs/LICENSING.md`](LICENSING.md). The workspace license is currently set to **MPL-2.0** (final project license is the owner's decision, PLAN §24).
+Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (**MIT**).
 
 ## Verification status (2026-11-30)
 

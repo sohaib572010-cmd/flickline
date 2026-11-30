@@ -4,7 +4,7 @@
   <name>Flickline</name>
   <summary>Fast, offline video editor</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MPL-2.0</project_license>
+  <project_license>MIT</project_license>
   <description>
     <p>Flickline is a GPU-accelerated video editor with a multi-track timeline, keyframes,
     effects, transitions, filters, color grading, masks, chroma key, text, captions, speed

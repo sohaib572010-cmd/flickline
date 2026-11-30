@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-222226?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
   <img src="https://img.shields.io/badge/engine-Rust%20%2B%20wgpu-00c3cc?style=flat-square&logo=rust&logoColor=white" alt="Rust + wgpu" />
   <img src="https://img.shields.io/badge/UI-SolidJS%20%2B%20Tauri%202-ff8a1f?style=flat-square&logo=tauri&logoColor=white" alt="SolidJS + Tauri 2" />
-  <img src="https://img.shields.io/badge/license-MPL--2.0-blue?style=flat-square" alt="MPL-2.0 License" />
+  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" />
 </p>
 
 <p align="center">
@@ -179,4 +179,4 @@ See [`docs/PLAN.md`](docs/PLAN.md) for full architecture details, [`docs/adr/`](
 
 ## Licensing
 
-Flickline is licensed under the **Mozilla Public License 2.0 (MPL-2.0)** — see [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. Flickline uses the system (or Flatpak runtime) FFmpeg and does not statically bundle GPL codecs.
+Flickline is licensed under the **MIT License** — see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. Flickline uses the system (or Flatpak runtime) FFmpeg and does not statically bundle GPL codecs.

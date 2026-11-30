@@ -1,4 +1,4 @@
-// Opening — Cutline built-in effect (original work, MPL-2.0).
+// Opening — Cutline built-in effect (original work, MIT).
 fn blur_at(uv: vec2<f32>, r: f32) -> vec4<f32> {
     var acc = vec4<f32>(0.0);
     var wsum = 0.0;

@@ -3,7 +3,7 @@ name = "flickline"
 description = "Flickline — a fast, offline video editor for Linux (Tauri 2 shell)"
 version = "0.1.0"
 edition = "2024"
-license = "MPL-2.0"
+license = "MIT"
 publish = false
 default-run = "flickline"
 

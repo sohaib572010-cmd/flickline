@@ -1,4 +1,4 @@
-// Flash — Cutline built-in transition (original work, MPL-2.0).
+// Flash — Cutline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let base = select(sample_to(uv), sample_src(uv), p < 0.5);

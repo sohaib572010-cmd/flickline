@@ -1,4 +1,4 @@
-// Chromatic Aberration — Cutline built-in effect (original work, MPL-2.0).
+// Chromatic Aberration — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let d = (uv - 0.5);
     let k = p_intensity() / 100.0 * 0.02;

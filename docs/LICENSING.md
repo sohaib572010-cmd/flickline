@@ -2,7 +2,7 @@
 
 ## Project License
 
-The workspace is currently marked **MPL-2.0** (`Cargo.toml` `[workspace.package]`). The final project license is the owner's decision (see `docs/PLAN.md` §24).
+Flickline is licensed under the **MIT License** (`LICENSE`, `Cargo.toml` `[workspace.package]`).
 
 Cutline is an independent, offline open-source project and is **not affiliated with CapCut or ByteDance**. It does not bundle or redistribute any CapCut trademarks, icons, shaders, fonts, stickers, or media assets.
 

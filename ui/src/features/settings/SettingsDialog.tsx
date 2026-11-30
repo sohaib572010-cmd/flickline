@@ -346,7 +346,7 @@ export function AboutDialog(props: { onClose: () => void }): JSX.Element {
     'specta (MIT)',
     'rtrb, ebur128, realfft (MIT/Apache-2.0)',
     'Noto Emoji (system font, OFL/Apache-2.0) for built-in stickers',
-    'Built-in effects, transitions, LUTs and SFX: original Flickline work (MPL-2.0 / CC0)',
+    'Built-in effects, transitions, LUTs and SFX: original Flickline work (MIT / CC0)',
   ];
   return (
     <Dialog title="About Flickline" width={480} onClose={props.onClose}>

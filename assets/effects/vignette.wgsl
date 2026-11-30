@@ -1,4 +1,4 @@
-// Vignette — Cutline built-in effect (original work, MPL-2.0).
+// Vignette — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let d = length((uv - 0.5) * vec2<f32>(fx.aspect, 1.0)) / length(vec2<f32>(fx.aspect, 1.0) * 0.5);

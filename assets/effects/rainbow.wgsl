@@ -1,4 +1,4 @@
-// Rainbow Sweep — Cutline built-in effect (original work, MPL-2.0).
+// Rainbow Sweep — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let h = fract(uv.x * 0.7 + uv.y * 0.3 - fx.time * p_speed() / 100.0);

@@ -1,4 +1,4 @@
-// Strobe — Cutline built-in effect (original work, MPL-2.0).
+// Strobe — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let on = step(0.5, fract(fx.time * (1.0 + p_speed() / 8.0)));

@@ -1,4 +1,4 @@
-// Sketch — Cutline built-in effect (original work, MPL-2.0).
+// Sketch — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let o = px() * 1.5;
     let l0 = luma(sample_src(uv).rgb);

@@ -1,4 +1,4 @@
-// Fireworks — Cutline built-in effect (original work, MPL-2.0).
+// Fireworks — Cutline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     var c = sample_src(uv).rgb;
     let a = vec2<f32>(fx.aspect, 1.0);

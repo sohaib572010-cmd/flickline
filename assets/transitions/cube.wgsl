@@ -1,4 +1,4 @@
-// Cube — Cutline built-in transition (original work, MPL-2.0).
+// Cube — Cutline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let edge = 1.0 - p;
