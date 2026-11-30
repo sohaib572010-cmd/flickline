@@ -1,0 +1,9 @@
+{
+  "id": "tr.circleclose",
+  "name": "Circle Close",
+  "category": "Mask",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,32 @@
+{
+  "id": "fx.vignette",
+  "name": "Vignette",
+  "category": "Lens",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "animatable": true
+    },
+    {
+      "id": "size",
+      "name": "Size",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    }
+  ],
+  "colors": [
+    {
+      "id": "tint",
+      "name": "Color",
+      "default": "#000000"
+    }
+  ],
+  "defaultDuration": 3.0
+}

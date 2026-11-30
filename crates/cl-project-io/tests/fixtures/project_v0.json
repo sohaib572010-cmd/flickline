@@ -1,0 +1,7 @@
+{
+  "id": "0195f000-0000-7000-8000-000000000001",
+  "name": "Old draft",
+  "settings": { "canvas": { "width": 1920, "height": 1080, "preset": "16:9" }, "fps": 29.97, "sampleRate": 48000 },
+  "media": {},
+  "timeline": { "tracks": [ { "id": "0195f000-0000-7000-8000-000000000002", "type": "video", "isMain": true, "clips": [] } ] }
+}

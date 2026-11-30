@@ -1,0 +1,9 @@
+{
+  "id": "tr.swirl",
+  "name": "Swirl",
+  "category": "Distortion",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

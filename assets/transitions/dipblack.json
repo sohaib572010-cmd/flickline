@@ -1,0 +1,9 @@
+{
+  "id": "tr.dipblack",
+  "name": "Dip to Black",
+  "category": "Basic",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

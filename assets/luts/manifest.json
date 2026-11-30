@@ -1,0 +1,236 @@
+[
+  {
+    "category": "Featured",
+    "file": "clean.cube",
+    "id": "lut.clean",
+    "name": "Clean"
+  },
+  {
+    "category": "Featured",
+    "file": "pop.cube",
+    "id": "lut.pop",
+    "name": "Pop"
+  },
+  {
+    "category": "Featured",
+    "file": "warmglow.cube",
+    "id": "lut.warmglow",
+    "name": "Warm Glow"
+  },
+  {
+    "category": "Featured",
+    "file": "coolbreeze.cube",
+    "id": "lut.coolbreeze",
+    "name": "Cool Breeze"
+  },
+  {
+    "category": "Featured",
+    "file": "softmatte.cube",
+    "id": "lut.softmatte",
+    "name": "Soft Matte"
+  },
+  {
+    "category": "Featured",
+    "file": "vivid.cube",
+    "id": "lut.vivid",
+    "name": "Vivid"
+  },
+  {
+    "category": "Life",
+    "file": "daylight.cube",
+    "id": "lut.daylight",
+    "name": "Daylight"
+  },
+  {
+    "category": "Life",
+    "file": "goldenhour.cube",
+    "id": "lut.goldenhour",
+    "name": "Golden Hour"
+  },
+  {
+    "category": "Life",
+    "file": "pastel.cube",
+    "id": "lut.pastel",
+    "name": "Pastel"
+  },
+  {
+    "category": "Life",
+    "file": "fresh.cube",
+    "id": "lut.fresh",
+    "name": "Fresh"
+  },
+  {
+    "category": "Life",
+    "file": "bloom.cube",
+    "id": "lut.bloom",
+    "name": "Bloom"
+  },
+  {
+    "category": "Life",
+    "file": "breeze.cube",
+    "id": "lut.breeze",
+    "name": "Breeze"
+  },
+  {
+    "category": "Food",
+    "file": "savory.cube",
+    "id": "lut.savory",
+    "name": "Savory"
+  },
+  {
+    "category": "Food",
+    "file": "crisp.cube",
+    "id": "lut.crisp",
+    "name": "Crisp"
+  },
+  {
+    "category": "Food",
+    "file": "honey.cube",
+    "id": "lut.honey",
+    "name": "Honey"
+  },
+  {
+    "category": "Food",
+    "file": "berry.cube",
+    "id": "lut.berry",
+    "name": "Berry"
+  },
+  {
+    "category": "Food",
+    "file": "citrus.cube",
+    "id": "lut.citrus",
+    "name": "Citrus"
+  },
+  {
+    "category": "Movies",
+    "file": "tealorange.cube",
+    "id": "lut.tealorange",
+    "name": "Teal & Orange"
+  },
+  {
+    "category": "Movies",
+    "file": "noirgold.cube",
+    "id": "lut.noirgold",
+    "name": "Noir Gold"
+  },
+  {
+    "category": "Movies",
+    "file": "blockbuster.cube",
+    "id": "lut.blockbuster",
+    "name": "Blockbuster"
+  },
+  {
+    "category": "Movies",
+    "file": "indiefade.cube",
+    "id": "lut.indiefade",
+    "name": "Indie Fade"
+  },
+  {
+    "category": "Movies",
+    "file": "desert.cube",
+    "id": "lut.desert",
+    "name": "Desert"
+  },
+  {
+    "category": "Movies",
+    "file": "arctic.cube",
+    "id": "lut.arctic",
+    "name": "Arctic"
+  },
+  {
+    "category": "Retro",
+    "file": "film70.cube",
+    "id": "lut.film70",
+    "name": "Film 70s"
+  },
+  {
+    "category": "Retro",
+    "file": "polar80.cube",
+    "id": "lut.polar80",
+    "name": "Polar 80s"
+  },
+  {
+    "category": "Retro",
+    "file": "crossprocess.cube",
+    "id": "lut.crossprocess",
+    "name": "Cross Process"
+  },
+  {
+    "category": "Retro",
+    "file": "sepiatone.cube",
+    "id": "lut.sepiatone",
+    "name": "Sepia Tone"
+  },
+  {
+    "category": "Retro",
+    "file": "lomo.cube",
+    "id": "lut.lomo",
+    "name": "Lomo"
+  },
+  {
+    "category": "Retro",
+    "file": "polaroid.cube",
+    "id": "lut.polaroid",
+    "name": "Instant"
+  },
+  {
+    "category": "Mono",
+    "file": "mono.cube",
+    "id": "lut.mono",
+    "name": "Mono"
+  },
+  {
+    "category": "Mono",
+    "file": "monocontrast.cube",
+    "id": "lut.monocontrast",
+    "name": "Mono Contrast"
+  },
+  {
+    "category": "Mono",
+    "file": "silver.cube",
+    "id": "lut.silver",
+    "name": "Silver"
+  },
+  {
+    "category": "Mono",
+    "file": "ink.cube",
+    "id": "lut.ink",
+    "name": "Ink"
+  },
+  {
+    "category": "Mono",
+    "file": "monofade.cube",
+    "id": "lut.monofade",
+    "name": "Mono Fade"
+  },
+  {
+    "category": "Night",
+    "file": "nightcity.cube",
+    "id": "lut.nightcity",
+    "name": "Night City"
+  },
+  {
+    "category": "Night",
+    "file": "neon.cube",
+    "id": "lut.neon",
+    "name": "Neon"
+  },
+  {
+    "category": "Night",
+    "file": "moonlight.cube",
+    "id": "lut.moonlight",
+    "name": "Moonlight"
+  },
+  {
+    "category": "Night",
+    "file": "midnight.cube",
+    "id": "lut.midnight",
+    "name": "Midnight Blue"
+  },
+  {
+    "category": "Night",
+    "file": "cyber.cube",
+    "id": "lut.cyber",
+    "name": "Cyber"
+  }
+]

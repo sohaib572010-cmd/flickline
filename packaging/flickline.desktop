@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Flickline
+GenericName=Video Editor
+Comment=Fast, offline video editor
+Exec=flickline %F
+Icon=flickline
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=video;editor;timeline;montage;
+MimeType=video/mp4;video/quicktime;video/x-matroska;video/webm;
+StartupWMClass=flickline

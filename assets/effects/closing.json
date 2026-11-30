@@ -1,0 +1,18 @@
+{
+  "id": "fx.closing",
+  "name": "Closing",
+  "category": "Basic",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 2.0
+}

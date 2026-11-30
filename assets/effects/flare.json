@@ -1,0 +1,34 @@
+{
+  "id": "fx.flare",
+  "name": "Lens Flare",
+  "category": "Light",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "animatable": true
+    },
+    {
+      "id": "x",
+      "name": "Position X",
+      "min": 0,
+      "max": 100,
+      "default": 30,
+      "animatable": true
+    },
+    {
+      "id": "y",
+      "name": "Position Y",
+      "min": 0,
+      "max": 100,
+      "default": 25,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

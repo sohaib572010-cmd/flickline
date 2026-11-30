@@ -1,0 +1,18 @@
+{
+  "id": "fx.mirror",
+  "name": "Mirror",
+  "category": "Distortion",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "mode",
+      "name": "Mode (0=2-way,1=4-way)",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

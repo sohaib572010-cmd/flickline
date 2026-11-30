@@ -1,0 +1,26 @@
+{
+  "id": "fx.rain",
+  "name": "Rain",
+  "category": "Nature",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Amount",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "animatable": true
+    },
+    {
+      "id": "speed",
+      "name": "Speed",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

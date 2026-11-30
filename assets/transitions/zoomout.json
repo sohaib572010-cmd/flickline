@@ -1,0 +1,9 @@
+{
+  "id": "tr.zoomout",
+  "name": "Zoom Out",
+  "category": "Camera",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,32 @@
+[package]
+name = "cl-cli"
+description = "cutline-cli: headless probe, render-frame, export, benchmarks and fixture generators"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cutline-cli"
+path = "src/main.rs"
+
+[dependencies]
+cl-core.workspace = true
+cl-model.workspace = true
+cl-render.workspace = true
+cl-media.workspace = true
+cl-export.workspace = true
+cl-engine.workspace = true
+cl-assets.workspace = true
+cl-project-io.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tungstenite.workspace = true
+image.workspace = true
+
+[lints]
+workspace = true

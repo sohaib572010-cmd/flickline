@@ -1,0 +1,9 @@
+{
+  "id": "tr.wipeleft",
+  "name": "Wipe Left",
+  "category": "Wipe",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,35 @@
+[package]
+name = "cl-app"
+description = "Cutline application core: project sessions, editing, media jobs, playback + audio, export and settings behind one headless API (wrapped by src-tauri)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Real audio device output (cpal); needs alsa-lib-devel or scripts/dev-shim.sh.
+output = ["cl-audio/output"]
+# In-process FFmpeg decoding; needs ffmpeg-devel + clang-devel.
+native = ["cl-media/native"]
+
+[dependencies]
+cl-core.workspace = true
+cl-model.workspace = true
+cl-media.workspace = true
+cl-render.workspace = true
+cl-audio.workspace = true
+cl-engine.workspace = true
+cl-export.workspace = true
+cl-assets.workspace = true
+cl-project-io.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

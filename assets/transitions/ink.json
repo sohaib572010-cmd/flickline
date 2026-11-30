@@ -1,0 +1,9 @@
+{
+  "id": "tr.ink",
+  "name": "Ink Spread",
+  "category": "Mask",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

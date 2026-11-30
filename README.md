@@ -1,0 +1,182 @@
+<p align="center">
+  <img src="packaging/icons/flickline.png" alt="Flickline Logo" width="112" />
+</p>
+
+<h1 align="center">Flickline</h1>
+
+<p align="center">
+  <strong>A fast, offline, GPU-accelerated video editor for Linux.</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Linux-222226?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
+  <img src="https://img.shields.io/badge/engine-Rust%20%2B%20wgpu-00c3cc?style=flat-square&logo=rust&logoColor=white" alt="Rust + wgpu" />
+  <img src="https://img.shields.io/badge/UI-SolidJS%20%2B%20Tauri%202-ff8a1f?style=flat-square&logo=tauri&logoColor=white" alt="SolidJS + Tauri 2" />
+  <img src="https://img.shields.io/badge/license-MPL--2.0-blue?style=flat-square" alt="MPL-2.0 License" />
+</p>
+
+<p align="center">
+  Multi-track timeline with main-track magnet and linkage, keyframes, 51 GPU effects, 42 transitions, 39 LUT filters, color grading (Basic / HSL / Curves / Color Wheels), masks, chroma key, styled text &amp; captions (SRT/VTT/LRC), speed curves, voice effects, EBU R128 loudness normalization, and hardware-accelerated export.<br />
+  <strong>No account. No cloud. No AI bloat. No telemetry.</strong>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/editor-workspace.png" alt="Flickline Main Editing Workspace" width="100%" />
+</p>
+
+> Flickline is an independent open-source project and is not affiliated with CapCut or ByteDance.
+
+---
+
+## Showcase
+
+### Effects, Transitions & Real-Time GPU Shaders
+Apply from **51 built-in WGSL video effects** (Blur, Distortion, Glitch, Lens, Light, Nature, Party, Retro) and **42 transitions** (3D, Blur, Camera, Wipe, Slide, Light) with live parameter sliders and keyframe animation.
+
+<p align="center">
+  <img src="docs/screenshots/effects-transitions.png" alt="Flickline Video Effects and Special Effects Inspector" width="100%" />
+</p>
+
+### Color Grading & 3D LUT Filters
+Grade footage with **Lift / Gamma / Gain / Offset color wheels**, **RGB & Luma curves**, **8-band HSL**, basic tone controls, and **39 procedural 3D LUT filters** — plus custom `.cube` LUT import.
+
+<p align="center">
+  <img src="docs/screenshots/color-grading.png" alt="Flickline Color Grading Wheels and LUT Filters" width="100%" />
+</p>
+
+### Typography, Text Effects & Captions
+Design titles with bundled open-source fonts, styled text presets (solid, outline, shadow, neon, box, gradient), on-canvas transform gizmos, enter/exit/loop animations, and timed **SRT / VTT / LRC** captions.
+
+<p align="center">
+  <img src="docs/screenshots/text-captions.png" alt="Flickline Text Effects and Typography Inspector" width="100%" />
+</p>
+
+### Export & Project Hub
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/export-dialog.png" alt="Flickline Export Dialog" width="100%" />
+      <p align="center"><strong>Hardware-Accelerated Export</strong><br /><sub>1080p / 4K, H.264, H.265, AV1, VP9, ProRes &amp; GIF with VAAPI/NVENC support and live size estimation.</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/home-screen.png" alt="Flickline Project Home Screen" width="100%" />
+      <p align="center"><strong>Offline Project Hub</strong><br /><sub>Instant local project management with cover thumbnails, search, sorting, and drag-and-drop project creation.</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Highlights
+
+- **Rust + `wgpu` Compositor**: Vulkan / OpenGL GPU rendering pipeline with WGSL shaders for effects, transitions, masks, chroma key, and color grading (`crates/cl-render`).
+- **Precision Timeline**: Flick-based exact timing (no floating-point drift), main-track magnet & A/V linkage, ripple/roll/slip trimming, filmstrip thumbnails, real-time audio waveforms, markers, compound clips, and diff-based undo/redo (`crates/cl-model`).
+- **Real-Time Audio Engine**: Lock-free multi-track mixer, real-time device playback via `cpal` (PipeWire/ALSA), time-stretch with pitch preservation, voice FX, beat detection, and EBU R128 loudness normalization (`crates/cl-audio`).
+- **Headless CLI**: Scriptable `cutline-cli` for probing media, assembling projects, rendering single GPU frames, proxy generation, benchmarking, and headless video export (`crates/cl-cli`).
+- **Privacy First**: 100% local execution. Projects, autosaves, backups, and media stay strictly on your machine.
+
+---
+
+## Requirements
+
+### Fedora
+```bash
+sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libsoup3-devel javascriptcoregtk4.1-devel \
+    openssl-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel \
+    ffmpeg-devel clang-devel alsa-lib-devel pipewire-devel libva-utils
+```
+
+### Ubuntu / Debian
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+    libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+    libxdo-dev libdbus-1-dev libasound2-dev ffmpeg pkg-config
+```
+
+- `ffmpeg` and `ffprobe` 7+ on `PATH`, Node 22+, and `pnpm` 10.
+- Rust toolchain (pinned in [`rust-toolchain.toml`](rust-toolchain.toml)): install via [rustup](https://rustup.rs).
+
+---
+
+## Build & Run
+
+### Desktop App (Tauri 2)
+```bash
+pnpm install
+pnpm --filter cutline-ui build          # Build the SolidJS frontend bundle
+
+cd src-tauri
+cargo run --release                     # Launch Flickline desktop app
+```
+
+Feature flags for `src-tauri`:
+- `output` *(default)*: real-time audio output via `cpal` (PipeWire / ALSA).
+- `native`: in-process FFmpeg decoding with VAAPI/CUDA hardware acceleration (requires `ffmpeg-devel` + `clang-devel`). Without `native`, Flickline uses the FFmpeg CLI backend (`ADR-0004`).
+
+> **Without `-devel` packages (development only):** If runtime libraries are present without `-devel` headers, run `eval "$(scripts/dev-shim.sh)"` before `cargo run` in `src-tauri/` (`ADR-0016`).
+
+### Browser UI Mode (WASM Model)
+Run the UI directly in a browser against the real Rust editing model compiled to WebAssembly (`ADR-0005`):
+```bash
+pnpm wasm          # Rebuild ui/src/core/wasm after editing cl-model
+pnpm dev:mock      # Opens at http://localhost:1420
+```
+
+### Command Line (`cutline-cli`)
+```bash
+cargo run -p cl-cli --release -- --help
+cargo run -p cl-cli --release -- probe clip.mp4
+cargo run -p cl-cli --release -- new-project --media clip1.mp4 clip2.mp4 --title "Hello" --transition tr.mix --out demo.json
+cargo run -p cl-cli --release -- render-frame demo.json --time 00:00:02:00 --out frame.png
+cargo run -p cl-cli --release -- export demo.json --preset 1080p-h264 --out demo.mp4
+cargo run -p cl-cli --release -- bench --help    # render, scrub, model, playback, decode
+```
+
+---
+
+## Tests & Verification
+
+```bash
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo nextest run --workspace           # or: cargo test --workspace
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
+scripts/e2e/run.sh                      # UI regression suite in offscreen WebKitGTK
+
+# Tauri shell checks
+cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+The Rust test suite includes 10,000-case property tests of the editing model (`PROPTEST_CASES=1000` for shorter runs), golden-image tests of the `wgpu` renderer, frame-accurate seek verification, `ffprobe` export validation, and end-to-end playback/autosave/export tests.
+
+---
+
+## Architecture & Layout
+
+See [`docs/PLAN.md`](docs/PLAN.md) for full architecture details, [`docs/adr/`](docs/adr/) for design decisions, and [`docs/PROGRESS.md`](docs/PROGRESS.md) for status and benchmarks.
+
+| Path | Contents |
+|---|---|
+| `crates/cl-core` | Exact time (flicks), IDs, rationals, geometry, color types |
+| `crates/cl-model` | Project model, commands, diff-based undo/redo, frame evaluation (also compiled to WASM) |
+| `crates/cl-media` | Media probing, decoding, frame caches, filmstrips, waveforms, proxies |
+| `crates/cl-render` | `wgpu` GPU compositor, WGSL effects/transitions runtime, `cosmic-text` renderer |
+| `crates/cl-audio` | Multi-track mixer, DSP, time-stretch, voice FX, EBU R128 loudness, beat detection, audio output |
+| `crates/cl-engine` | Playback scheduler, audio clock sync, preview frame transport |
+| `crates/cl-export` | Export pipeline, hardware/software encoder selection |
+| `crates/cl-assets` | Built-in effects, transitions, 3D LUT recipes, SFX, stickers, text presets |
+| `crates/cl-project-io` | Persistence, autosave, backups, crash recovery, migrations, SRT/VTT/LRC captions |
+| `crates/cl-app` | Headless application core wrapped by the desktop shell |
+| `crates/cl-cli` | `cutline-cli` headless tool (probe, render, export, benchmarks) |
+| `crates/cl-wasm`, `crates/cl-bindings` | WebAssembly model for browser mock mode & Specta TypeScript type generation |
+| `src-tauri/` | Tauri 2 desktop shell, IPC commands, events, `cl-frame://` & `cl-media://` custom schemes |
+| `ui/` | SolidJS + TypeScript reactive desktop interface |
+| `assets/` | Bundled effects, transitions, LUTs, CC0 sound effects, and open-source fonts |
+| `packaging/` | Linux `.desktop` entry, AppStream metainfo, application icon, Flatpak manifest |
+
+---
+
+## Licensing
+
+Flickline is licensed under the **Mozilla Public License 2.0 (MPL-2.0)** — see [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. Flickline uses the system (or Flatpak runtime) FFmpeg and does not statically bundle GPL codecs.

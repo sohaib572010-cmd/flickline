@@ -1,0 +1,3 @@
+# Share build artifacts with the engine workspace.
+[build]
+target-dir = "../target/tauri"

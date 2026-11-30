@@ -1,0 +1,9 @@
+{
+  "id": "tr.flip",
+  "name": "Flip",
+  "category": "3D",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

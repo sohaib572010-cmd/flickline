@@ -1,0 +1,9 @@
+{
+  "id": "tr.crosszoom",
+  "name": "Cross Zoom",
+  "category": "Camera",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,5 @@
+Bundled Sound Effects — CC0 1.0 Universal (Public Domain)
+
+These sound effects are sourced from SFX Kit (https://github.com/wyzowl/sfx-kit)
+and dedicated to the public domain under CC0 1.0 Universal.
+Free for any personal or commercial use with no attribution required.

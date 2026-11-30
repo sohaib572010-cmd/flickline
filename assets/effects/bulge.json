@@ -1,0 +1,26 @@
+{
+  "id": "fx.bulge",
+  "name": "Bulge / Pinch",
+  "category": "Distortion",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "amount",
+      "name": "Amount",
+      "min": -100,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    },
+    {
+      "id": "radius",
+      "name": "Radius",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

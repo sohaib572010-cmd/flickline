@@ -1,0 +1,8249 @@
+{
+  "animations": [
+    {
+      "id": "fade",
+      "kind": "in",
+      "name": "Fade",
+      "textOnly": false
+    },
+    {
+      "id": "zoom1",
+      "kind": "in",
+      "name": "Zoom 1",
+      "textOnly": false
+    },
+    {
+      "id": "zoom2",
+      "kind": "in",
+      "name": "Zoom 2",
+      "textOnly": false
+    },
+    {
+      "id": "zoomOutIn",
+      "kind": "in",
+      "name": "Zoom Out",
+      "textOnly": false
+    },
+    {
+      "id": "slideLeft",
+      "kind": "in",
+      "name": "Slide Left",
+      "textOnly": false
+    },
+    {
+      "id": "slideRight",
+      "kind": "in",
+      "name": "Slide Right",
+      "textOnly": false
+    },
+    {
+      "id": "slideUp",
+      "kind": "in",
+      "name": "Slide Up",
+      "textOnly": false
+    },
+    {
+      "id": "slideDown",
+      "kind": "in",
+      "name": "Slide Down",
+      "textOnly": false
+    },
+    {
+      "id": "rotate",
+      "kind": "in",
+      "name": "Rotate",
+      "textOnly": false
+    },
+    {
+      "id": "spin",
+      "kind": "in",
+      "name": "Spin",
+      "textOnly": false
+    },
+    {
+      "id": "bounce",
+      "kind": "in",
+      "name": "Bounce",
+      "textOnly": false
+    },
+    {
+      "id": "pop",
+      "kind": "in",
+      "name": "Pop",
+      "textOnly": false
+    },
+    {
+      "id": "elastic",
+      "kind": "in",
+      "name": "Elastic",
+      "textOnly": false
+    },
+    {
+      "id": "blurIn",
+      "kind": "in",
+      "name": "Blur In",
+      "textOnly": false
+    },
+    {
+      "id": "flip",
+      "kind": "in",
+      "name": "Flip",
+      "textOnly": false
+    },
+    {
+      "id": "flipV",
+      "kind": "in",
+      "name": "Flip Vertical",
+      "textOnly": false
+    },
+    {
+      "id": "swing",
+      "kind": "in",
+      "name": "Swing",
+      "textOnly": false
+    },
+    {
+      "id": "shake",
+      "kind": "in",
+      "name": "Shake",
+      "textOnly": false
+    },
+    {
+      "id": "wobble",
+      "kind": "in",
+      "name": "Wobble",
+      "textOnly": false
+    },
+    {
+      "id": "riseFade",
+      "kind": "in",
+      "name": "Rise",
+      "textOnly": false
+    },
+    {
+      "id": "dropFade",
+      "kind": "in",
+      "name": "Drop",
+      "textOnly": false
+    },
+    {
+      "id": "zoomRotate",
+      "kind": "in",
+      "name": "Zoom Rotate",
+      "textOnly": false
+    },
+    {
+      "id": "stretch",
+      "kind": "in",
+      "name": "Stretch",
+      "textOnly": false
+    },
+    {
+      "id": "textFade",
+      "kind": "in",
+      "name": "Fade",
+      "textOnly": true
+    },
+    {
+      "id": "typewriter",
+      "kind": "in",
+      "name": "Typewriter",
+      "textOnly": true
+    },
+    {
+      "id": "popUp",
+      "kind": "in",
+      "name": "Pop Up",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideL",
+      "kind": "in",
+      "name": "Slide In Left",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideR",
+      "kind": "in",
+      "name": "Slide In Right",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideU",
+      "kind": "in",
+      "name": "Slide In Up",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideD",
+      "kind": "in",
+      "name": "Slide In Down",
+      "textOnly": true
+    },
+    {
+      "id": "textZoom",
+      "kind": "in",
+      "name": "Zoom",
+      "textOnly": true
+    },
+    {
+      "id": "textBlur",
+      "kind": "in",
+      "name": "Blur In",
+      "textOnly": true
+    },
+    {
+      "id": "letterRise",
+      "kind": "in",
+      "name": "Letter Rise",
+      "textOnly": true
+    },
+    {
+      "id": "letterPop",
+      "kind": "in",
+      "name": "Letter Pop",
+      "textOnly": true
+    },
+    {
+      "id": "textSpread",
+      "kind": "in",
+      "name": "Spread",
+      "textOnly": true
+    },
+    {
+      "id": "textBounce",
+      "kind": "in",
+      "name": "Bounce",
+      "textOnly": true
+    },
+    {
+      "id": "textRotate",
+      "kind": "in",
+      "name": "Rotate",
+      "textOnly": true
+    },
+    {
+      "id": "textSpring",
+      "kind": "in",
+      "name": "Spring",
+      "textOnly": true
+    },
+    {
+      "id": "textGlitch",
+      "kind": "in",
+      "name": "Glitch",
+      "textOnly": true
+    },
+    {
+      "id": "textFlip",
+      "kind": "in",
+      "name": "Flip",
+      "textOnly": true
+    },
+    {
+      "id": "fadeOut",
+      "kind": "out",
+      "name": "Fade",
+      "textOnly": false
+    },
+    {
+      "id": "zoom1Out",
+      "kind": "out",
+      "name": "Zoom 1",
+      "textOnly": false
+    },
+    {
+      "id": "zoom2Out",
+      "kind": "out",
+      "name": "Zoom 2",
+      "textOnly": false
+    },
+    {
+      "id": "zoomOutInOut",
+      "kind": "out",
+      "name": "Zoom Out",
+      "textOnly": false
+    },
+    {
+      "id": "slideLeftOut",
+      "kind": "out",
+      "name": "Slide Left",
+      "textOnly": false
+    },
+    {
+      "id": "slideRightOut",
+      "kind": "out",
+      "name": "Slide Right",
+      "textOnly": false
+    },
+    {
+      "id": "slideUpOut",
+      "kind": "out",
+      "name": "Slide Up",
+      "textOnly": false
+    },
+    {
+      "id": "slideDownOut",
+      "kind": "out",
+      "name": "Slide Down",
+      "textOnly": false
+    },
+    {
+      "id": "rotateOut",
+      "kind": "out",
+      "name": "Rotate",
+      "textOnly": false
+    },
+    {
+      "id": "spinOut",
+      "kind": "out",
+      "name": "Spin",
+      "textOnly": false
+    },
+    {
+      "id": "bounceOut",
+      "kind": "out",
+      "name": "Bounce",
+      "textOnly": false
+    },
+    {
+      "id": "popOut",
+      "kind": "out",
+      "name": "Pop",
+      "textOnly": false
+    },
+    {
+      "id": "elasticOut",
+      "kind": "out",
+      "name": "Elastic",
+      "textOnly": false
+    },
+    {
+      "id": "blurInOut",
+      "kind": "out",
+      "name": "Blur In",
+      "textOnly": false
+    },
+    {
+      "id": "flipOut",
+      "kind": "out",
+      "name": "Flip",
+      "textOnly": false
+    },
+    {
+      "id": "flipVOut",
+      "kind": "out",
+      "name": "Flip Vertical",
+      "textOnly": false
+    },
+    {
+      "id": "swingOut",
+      "kind": "out",
+      "name": "Swing",
+      "textOnly": false
+    },
+    {
+      "id": "shakeOut",
+      "kind": "out",
+      "name": "Shake",
+      "textOnly": false
+    },
+    {
+      "id": "wobbleOut",
+      "kind": "out",
+      "name": "Wobble",
+      "textOnly": false
+    },
+    {
+      "id": "riseFadeOut",
+      "kind": "out",
+      "name": "Rise",
+      "textOnly": false
+    },
+    {
+      "id": "dropFadeOut",
+      "kind": "out",
+      "name": "Drop",
+      "textOnly": false
+    },
+    {
+      "id": "zoomRotateOut",
+      "kind": "out",
+      "name": "Zoom Rotate",
+      "textOnly": false
+    },
+    {
+      "id": "stretchOut",
+      "kind": "out",
+      "name": "Stretch",
+      "textOnly": false
+    },
+    {
+      "id": "textFadeOut",
+      "kind": "out",
+      "name": "Fade",
+      "textOnly": true
+    },
+    {
+      "id": "typewriterOut",
+      "kind": "out",
+      "name": "Typewriter",
+      "textOnly": true
+    },
+    {
+      "id": "popUpOut",
+      "kind": "out",
+      "name": "Pop Up",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideLOut",
+      "kind": "out",
+      "name": "Slide In Left",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideROut",
+      "kind": "out",
+      "name": "Slide In Right",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideUOut",
+      "kind": "out",
+      "name": "Slide In Up",
+      "textOnly": true
+    },
+    {
+      "id": "textSlideDOut",
+      "kind": "out",
+      "name": "Slide In Down",
+      "textOnly": true
+    },
+    {
+      "id": "textZoomOut",
+      "kind": "out",
+      "name": "Zoom",
+      "textOnly": true
+    },
+    {
+      "id": "textBlurOut",
+      "kind": "out",
+      "name": "Blur In",
+      "textOnly": true
+    },
+    {
+      "id": "letterRiseOut",
+      "kind": "out",
+      "name": "Letter Rise",
+      "textOnly": true
+    },
+    {
+      "id": "letterPopOut",
+      "kind": "out",
+      "name": "Letter Pop",
+      "textOnly": true
+    },
+    {
+      "id": "textSpreadOut",
+      "kind": "out",
+      "name": "Spread",
+      "textOnly": true
+    },
+    {
+      "id": "textBounceOut",
+      "kind": "out",
+      "name": "Bounce",
+      "textOnly": true
+    },
+    {
+      "id": "textRotateOut",
+      "kind": "out",
+      "name": "Rotate",
+      "textOnly": true
+    },
+    {
+      "id": "textSpringOut",
+      "kind": "out",
+      "name": "Spring",
+      "textOnly": true
+    },
+    {
+      "id": "textGlitchOut",
+      "kind": "out",
+      "name": "Glitch",
+      "textOnly": true
+    },
+    {
+      "id": "textFlipOut",
+      "kind": "out",
+      "name": "Flip",
+      "textOnly": true
+    },
+    {
+      "id": "comboPulse",
+      "kind": "combo",
+      "name": "Pulse",
+      "textOnly": false
+    },
+    {
+      "id": "comboSway",
+      "kind": "combo",
+      "name": "Sway",
+      "textOnly": false
+    },
+    {
+      "id": "comboFloat",
+      "kind": "combo",
+      "name": "Float",
+      "textOnly": false
+    },
+    {
+      "id": "comboShake",
+      "kind": "combo",
+      "name": "Jitter",
+      "textOnly": false
+    },
+    {
+      "id": "comboBreath",
+      "kind": "combo",
+      "name": "Breathe",
+      "textOnly": false
+    },
+    {
+      "id": "comboSpin",
+      "kind": "combo",
+      "name": "Spin Loop",
+      "textOnly": false
+    },
+    {
+      "id": "comboZoomInOut",
+      "kind": "combo",
+      "name": "Zoom In Out",
+      "textOnly": false
+    },
+    {
+      "id": "comboSlideLR",
+      "kind": "combo",
+      "name": "Glide",
+      "textOnly": false
+    },
+    {
+      "id": "comboBounce",
+      "kind": "combo",
+      "name": "Hop",
+      "textOnly": false
+    },
+    {
+      "id": "comboFlicker",
+      "kind": "combo",
+      "name": "Flicker",
+      "textOnly": false
+    },
+    {
+      "id": "comboTilt",
+      "kind": "combo",
+      "name": "Tilt",
+      "textOnly": false
+    },
+    {
+      "id": "comboRock",
+      "kind": "combo",
+      "name": "Rock",
+      "textOnly": false
+    },
+    {
+      "id": "comboSquash",
+      "kind": "combo",
+      "name": "Squash",
+      "textOnly": false
+    },
+    {
+      "id": "comboOrbit",
+      "kind": "combo",
+      "name": "Orbit",
+      "textOnly": false
+    },
+    {
+      "id": "comboDrift",
+      "kind": "combo",
+      "name": "Drift",
+      "textOnly": false
+    },
+    {
+      "id": "comboHeartbeat",
+      "kind": "combo",
+      "name": "Heartbeat",
+      "textOnly": false
+    },
+    {
+      "id": "textWaveLoop",
+      "kind": "loop",
+      "name": "Wave",
+      "textOnly": true
+    },
+    {
+      "id": "textShakeLoop",
+      "kind": "loop",
+      "name": "Shake",
+      "textOnly": true
+    },
+    {
+      "id": "textFlickerLoop",
+      "kind": "loop",
+      "name": "Flicker",
+      "textOnly": true
+    },
+    {
+      "id": "textPulseLoop",
+      "kind": "loop",
+      "name": "Pulse",
+      "textOnly": true
+    },
+    {
+      "id": "textSwingLoop",
+      "kind": "loop",
+      "name": "Swing",
+      "textOnly": true
+    },
+    {
+      "id": "textFloatLoop",
+      "kind": "loop",
+      "name": "Float",
+      "textOnly": true
+    }
+  ],
+  "blendModes": [
+    "normal",
+    "darken",
+    "multiply",
+    "colorBurn",
+    "lighten",
+    "screen",
+    "colorDodge",
+    "add",
+    "overlay",
+    "softLight",
+    "hardLight",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity"
+  ],
+  "bubbles": [
+    {
+      "id": "rounded",
+      "name": "Rounded"
+    },
+    {
+      "id": "pill",
+      "name": "Pill"
+    },
+    {
+      "id": "speech",
+      "name": "Speech"
+    },
+    {
+      "id": "speechLeft",
+      "name": "Speech (left)"
+    },
+    {
+      "id": "thought",
+      "name": "Thought"
+    },
+    {
+      "id": "burst",
+      "name": "Burst"
+    },
+    {
+      "id": "banner",
+      "name": "Banner"
+    },
+    {
+      "id": "tag",
+      "name": "Tag"
+    },
+    {
+      "id": "hexagon",
+      "name": "Hexagon"
+    },
+    {
+      "id": "circle",
+      "name": "Circle"
+    },
+    {
+      "id": "underline",
+      "name": "Underline"
+    },
+    {
+      "id": "brackets",
+      "name": "Brackets"
+    }
+  ],
+  "curvePresets": [
+    {
+      "id": "custom",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 1.0
+        },
+        {
+          "x": 0.25,
+          "y": 1.0
+        },
+        {
+          "x": 0.5,
+          "y": 1.0
+        },
+        {
+          "x": 0.75,
+          "y": 1.0
+        },
+        {
+          "x": 1.0,
+          "y": 1.0
+        }
+      ]
+    },
+    {
+      "id": "montage",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 1.0
+        },
+        {
+          "x": 0.20000000298023224,
+          "y": 3.0
+        },
+        {
+          "x": 0.44999998807907104,
+          "y": 0.4000000059604645
+        },
+        {
+          "x": 0.6000000238418579,
+          "y": 0.4000000059604645
+        },
+        {
+          "x": 0.800000011920929,
+          "y": 3.0
+        },
+        {
+          "x": 1.0,
+          "y": 1.0
+        }
+      ]
+    },
+    {
+      "id": "hero",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 2.5
+        },
+        {
+          "x": 0.3499999940395355,
+          "y": 2.5
+        },
+        {
+          "x": 0.5,
+          "y": 0.25
+        },
+        {
+          "x": 0.6499999761581421,
+          "y": 2.5
+        },
+        {
+          "x": 1.0,
+          "y": 2.5
+        }
+      ]
+    },
+    {
+      "id": "bullet",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 3.0
+        },
+        {
+          "x": 0.30000001192092896,
+          "y": 3.0
+        },
+        {
+          "x": 0.44999998807907104,
+          "y": 0.20000000298023224
+        },
+        {
+          "x": 0.699999988079071,
+          "y": 0.20000000298023224
+        },
+        {
+          "x": 0.8500000238418579,
+          "y": 3.0
+        },
+        {
+          "x": 1.0,
+          "y": 3.0
+        }
+      ]
+    },
+    {
+      "id": "jumpCut",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 1.0
+        },
+        {
+          "x": 0.30000001192092896,
+          "y": 1.0
+        },
+        {
+          "x": 0.4000000059604645,
+          "y": 8.0
+        },
+        {
+          "x": 0.6000000238418579,
+          "y": 8.0
+        },
+        {
+          "x": 0.699999988079071,
+          "y": 1.0
+        },
+        {
+          "x": 1.0,
+          "y": 1.0
+        }
+      ]
+    },
+    {
+      "id": "flashIn",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 6.0
+        },
+        {
+          "x": 0.30000001192092896,
+          "y": 4.0
+        },
+        {
+          "x": 0.6000000238418579,
+          "y": 1.0
+        },
+        {
+          "x": 1.0,
+          "y": 1.0
+        }
+      ]
+    },
+    {
+      "id": "flashOut",
+      "points": [
+        {
+          "x": 0.0,
+          "y": 1.0
+        },
+        {
+          "x": 0.4000000059604645,
+          "y": 1.0
+        },
+        {
+          "x": 0.699999988079071,
+          "y": 4.0
+        },
+        {
+          "x": 1.0,
+          "y": 6.0
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 2.0,
+      "id": "fx.closing",
+      "kind": "effect",
+      "name": "Closing",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 2.0,
+      "id": "fx.opening",
+      "kind": "effect",
+      "name": "Opening",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.shake",
+      "kind": "effect",
+      "name": "Shake",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.zoomlens",
+      "kind": "effect",
+      "name": "Zoom Lens",
+      "params": [
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Zoom"
+        }
+      ]
+    },
+    {
+      "category": "Blur",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.gaussian",
+      "kind": "effect",
+      "name": "Gaussian Blur",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Blur",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.motionblur",
+      "kind": "effect",
+      "name": "Motion Blur",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 0.0,
+          "id": "angle",
+          "max": 360.0,
+          "min": 0.0,
+          "name": "Angle"
+        }
+      ]
+    },
+    {
+      "category": "Blur",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.radialblur",
+      "kind": "effect",
+      "name": "Spin Blur",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Blur",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.tiltshift",
+      "kind": "effect",
+      "name": "Tilt-Shift",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "focus",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Focus band"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "position",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Position"
+        }
+      ]
+    },
+    {
+      "category": "Blur",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.zoomblur",
+      "kind": "effect",
+      "name": "Zoom Blur",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.bulge",
+      "kind": "effect",
+      "name": "Bulge / Pinch",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "amount",
+          "max": 100.0,
+          "min": -100.0,
+          "name": "Amount"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "radius",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Radius"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [
+        {
+          "default": "#ffffff",
+          "id": "tint",
+          "name": "Color"
+        }
+      ],
+      "defaultDuration": 3.0,
+      "id": "fx.edge",
+      "kind": "effect",
+      "name": "Edge Detect",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.halftone",
+      "kind": "effect",
+      "name": "Halftone",
+      "params": [
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "size",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Dot size"
+        },
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.invert",
+      "kind": "effect",
+      "name": "Invert",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.kaleidoscope",
+      "kind": "effect",
+      "name": "Kaleidoscope",
+      "params": [
+        {
+          "animatable": true,
+          "default": 6.0,
+          "id": "segments",
+          "max": 16.0,
+          "min": 2.0,
+          "name": "Segments"
+        },
+        {
+          "animatable": true,
+          "default": 20.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.mirror",
+      "kind": "effect",
+      "name": "Mirror",
+      "params": [
+        {
+          "animatable": true,
+          "default": 0.0,
+          "id": "mode",
+          "max": 1.0,
+          "min": 0.0,
+          "name": "Mode (0=2-way,1=4-way)"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.mosaic",
+      "kind": "effect",
+      "name": "Mosaic",
+      "params": [
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "size",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Size"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.pixelate",
+      "kind": "effect",
+      "name": "Pixelate",
+      "params": [
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "size",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Size"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.posterize",
+      "kind": "effect",
+      "name": "Posterize",
+      "params": [
+        {
+          "animatable": true,
+          "default": 5.0,
+          "id": "levels",
+          "max": 16.0,
+          "min": 2.0,
+          "name": "Levels"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.ripple",
+      "kind": "effect",
+      "name": "Ripple",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.sketch",
+      "kind": "effect",
+      "name": "Sketch",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.swirl",
+      "kind": "effect",
+      "name": "Swirl",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "radius",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Radius"
+        }
+      ]
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.wave",
+      "kind": "effect",
+      "name": "Wave",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "frequency",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Frequency"
+        }
+      ]
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.blockglitch",
+      "kind": "effect",
+      "name": "Block Glitch",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.digitalnoise",
+      "kind": "effect",
+      "name": "Digital Noise",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.pixelsort",
+      "kind": "effect",
+      "name": "Pixel Sort",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "threshold",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Threshold"
+        }
+      ]
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.rgbsplit",
+      "kind": "effect",
+      "name": "RGB Split",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.shakergb",
+      "kind": "effect",
+      "name": "Shake + RGB",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Lens",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.bokeh",
+      "kind": "effect",
+      "name": "Bokeh Glow",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 70.0,
+          "id": "threshold",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Threshold"
+        }
+      ]
+    },
+    {
+      "category": "Lens",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.chromatic",
+      "kind": "effect",
+      "name": "Chromatic Aberration",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Lens",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.fisheye",
+      "kind": "effect",
+      "name": "Fisheye",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Lens",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.lensdistort",
+      "kind": "effect",
+      "name": "Lens Distortion",
+      "params": [
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "amount",
+          "max": 100.0,
+          "min": -100.0,
+          "name": "Amount"
+        }
+      ]
+    },
+    {
+      "category": "Lens",
+      "colors": [
+        {
+          "default": "#000000",
+          "id": "tint",
+          "name": "Color"
+        }
+      ],
+      "defaultDuration": 3.0,
+      "id": "fx.vignette",
+      "kind": "effect",
+      "name": "Vignette",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "size",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Size"
+        }
+      ]
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.flash",
+      "kind": "effect",
+      "name": "Flash",
+      "params": [
+        {
+          "animatable": true,
+          "default": 80.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.glow",
+      "kind": "effect",
+      "name": "Glow",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "radius",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Radius"
+        }
+      ]
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.flare",
+      "kind": "effect",
+      "name": "Lens Flare",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "x",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Position X"
+        },
+        {
+          "animatable": true,
+          "default": 25.0,
+          "id": "y",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Position Y"
+        }
+      ]
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.lightleak",
+      "kind": "effect",
+      "name": "Light Leak",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.rainbow",
+      "kind": "effect",
+      "name": "Rainbow Sweep",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.strobe",
+      "kind": "effect",
+      "name": "Strobe",
+      "params": [
+        {
+          "animatable": true,
+          "default": 70.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Nature",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.rain",
+      "kind": "effect",
+      "name": "Rain",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Amount"
+        },
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Party",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.confetti",
+      "kind": "effect",
+      "name": "Confetti",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Amount"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Party",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.fireworks",
+      "kind": "effect",
+      "name": "Fireworks",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Party",
+      "colors": [
+        {
+          "default": "#ff4f7b",
+          "id": "tint",
+          "name": "Color"
+        }
+      ],
+      "defaultDuration": 3.0,
+      "id": "fx.hearts",
+      "kind": "effect",
+      "name": "Hearts",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Amount"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Party",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.snow",
+      "kind": "effect",
+      "name": "Snow",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Amount"
+        },
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Party",
+      "colors": [
+        {
+          "default": "#fff3c4",
+          "id": "tint",
+          "name": "Color"
+        }
+      ],
+      "defaultDuration": 3.0,
+      "id": "fx.sparkles",
+      "kind": "effect",
+      "name": "Sparkles",
+      "params": [
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Amount"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.bw",
+      "kind": "effect",
+      "name": "Black & White",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "contrast",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Contrast"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.grain",
+      "kind": "effect",
+      "name": "Film Grain",
+      "params": [
+        {
+          "animatable": true,
+          "default": 40.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 30.0,
+          "id": "size",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Size"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.oldtv",
+      "kind": "effect",
+      "name": "Old TV",
+      "params": [
+        {
+          "animatable": true,
+          "default": 70.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 36.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.retrodv",
+      "kind": "effect",
+      "name": "Retro DV",
+      "params": [
+        {
+          "animatable": true,
+          "default": 70.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.sepia",
+      "kind": "effect",
+      "name": "Sepia",
+      "params": [
+        {
+          "animatable": true,
+          "default": 100.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.super8",
+      "kind": "effect",
+      "name": "Super 8",
+      "params": [
+        {
+          "animatable": true,
+          "default": 70.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "category": "Retro",
+      "colors": [],
+      "defaultDuration": 3.0,
+      "id": "fx.vhs",
+      "kind": "effect",
+      "name": "VHS",
+      "params": [
+        {
+          "animatable": true,
+          "default": 60.0,
+          "id": "intensity",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Intensity"
+        },
+        {
+          "animatable": true,
+          "default": 50.0,
+          "id": "speed",
+          "max": 100.0,
+          "min": 0.0,
+          "name": "Speed"
+        }
+      ]
+    }
+  ],
+  "filters": [
+    {
+      "category": "Featured",
+      "id": "lut.clean",
+      "name": "Clean"
+    },
+    {
+      "category": "Featured",
+      "id": "lut.pop",
+      "name": "Pop"
+    },
+    {
+      "category": "Featured",
+      "id": "lut.warmglow",
+      "name": "Warm Glow"
+    },
+    {
+      "category": "Featured",
+      "id": "lut.coolbreeze",
+      "name": "Cool Breeze"
+    },
+    {
+      "category": "Featured",
+      "id": "lut.softmatte",
+      "name": "Soft Matte"
+    },
+    {
+      "category": "Featured",
+      "id": "lut.vivid",
+      "name": "Vivid"
+    },
+    {
+      "category": "Life",
+      "id": "lut.daylight",
+      "name": "Daylight"
+    },
+    {
+      "category": "Life",
+      "id": "lut.goldenhour",
+      "name": "Golden Hour"
+    },
+    {
+      "category": "Life",
+      "id": "lut.pastel",
+      "name": "Pastel"
+    },
+    {
+      "category": "Life",
+      "id": "lut.fresh",
+      "name": "Fresh"
+    },
+    {
+      "category": "Life",
+      "id": "lut.bloom",
+      "name": "Bloom"
+    },
+    {
+      "category": "Life",
+      "id": "lut.breeze",
+      "name": "Breeze"
+    },
+    {
+      "category": "Food",
+      "id": "lut.savory",
+      "name": "Savory"
+    },
+    {
+      "category": "Food",
+      "id": "lut.crisp",
+      "name": "Crisp"
+    },
+    {
+      "category": "Food",
+      "id": "lut.honey",
+      "name": "Honey"
+    },
+    {
+      "category": "Food",
+      "id": "lut.berry",
+      "name": "Berry"
+    },
+    {
+      "category": "Food",
+      "id": "lut.citrus",
+      "name": "Citrus"
+    },
+    {
+      "category": "Movies",
+      "id": "lut.tealorange",
+      "name": "Teal & Orange"
+    },
+    {
+      "category": "Movies",
+      "id": "lut.noirgold",
+      "name": "Noir Gold"
+    },
+    {
+      "category": "Movies",
+      "id": "lut.blockbuster",
+      "name": "Blockbuster"
+    },
+    {
+      "category": "Movies",
+      "id": "lut.indiefade",
+      "name": "Indie Fade"
+    },
+    {
+      "category": "Movies",
+      "id": "lut.desert",
+      "name": "Desert"
+    },
+    {
+      "category": "Movies",
+      "id": "lut.arctic",
+      "name": "Arctic"
+    },
+    {
+      "category": "Retro",
+      "id": "lut.film70",
+      "name": "Film 70s"
+    },
+    {
+      "category": "Retro",
+      "id": "lut.polar80",
+      "name": "Polar 80s"
+    },
+    {
+      "category": "Retro",
+      "id": "lut.crossprocess",
+      "name": "Cross Process"
+    },
+    {
+      "category": "Retro",
+      "id": "lut.sepiatone",
+      "name": "Sepia Tone"
+    },
+    {
+      "category": "Retro",
+      "id": "lut.lomo",
+      "name": "Lomo"
+    },
+    {
+      "category": "Retro",
+      "id": "lut.polaroid",
+      "name": "Instant"
+    },
+    {
+      "category": "Mono",
+      "id": "lut.mono",
+      "name": "Mono"
+    },
+    {
+      "category": "Mono",
+      "id": "lut.monocontrast",
+      "name": "Mono Contrast"
+    },
+    {
+      "category": "Mono",
+      "id": "lut.silver",
+      "name": "Silver"
+    },
+    {
+      "category": "Mono",
+      "id": "lut.ink",
+      "name": "Ink"
+    },
+    {
+      "category": "Mono",
+      "id": "lut.monofade",
+      "name": "Mono Fade"
+    },
+    {
+      "category": "Night",
+      "id": "lut.nightcity",
+      "name": "Night City"
+    },
+    {
+      "category": "Night",
+      "id": "lut.neon",
+      "name": "Neon"
+    },
+    {
+      "category": "Night",
+      "id": "lut.moonlight",
+      "name": "Moonlight"
+    },
+    {
+      "category": "Night",
+      "id": "lut.midnight",
+      "name": "Midnight Blue"
+    },
+    {
+      "category": "Night",
+      "id": "lut.cyber",
+      "name": "Cyber"
+    }
+  ],
+  "sfx": [
+    {
+      "category": "Transitions",
+      "duration": 0.550000011920929,
+      "file": "sfx/whoosh.wav",
+      "id": "whoosh",
+      "name": "Whoosh"
+    },
+    {
+      "category": "Transitions",
+      "duration": 0.20000000298023224,
+      "file": "sfx/swoosh.wav",
+      "id": "swoosh",
+      "name": "Swoosh"
+    },
+    {
+      "category": "Transitions",
+      "duration": 0.8399999737739563,
+      "file": "sfx/reverse_whoosh.wav",
+      "id": "reverse_whoosh",
+      "name": "Reverse Whoosh"
+    },
+    {
+      "category": "Transitions",
+      "duration": 2.190000057220459,
+      "file": "sfx/rise.wav",
+      "id": "rise",
+      "name": "Cinematic Riser"
+    },
+    {
+      "category": "Transitions",
+      "duration": 0.5699999928474426,
+      "file": "sfx/zoom_in.wav",
+      "id": "zoom_in",
+      "name": "Zoom In"
+    },
+    {
+      "category": "Transitions",
+      "duration": 0.2800000011920929,
+      "file": "sfx/swipe.wav",
+      "id": "swipe",
+      "name": "Screen Swipe"
+    },
+    {
+      "category": "Impacts",
+      "duration": 1.2000000476837158,
+      "file": "sfx/impact.wav",
+      "id": "impact",
+      "name": "Deep Impact"
+    },
+    {
+      "category": "Impacts",
+      "duration": 0.3199999928474426,
+      "file": "sfx/thud.wav",
+      "id": "thud",
+      "name": "Heavy Thud"
+    },
+    {
+      "category": "Impacts",
+      "duration": 1.690000057220459,
+      "file": "sfx/cinematic_boom.wav",
+      "id": "cinematic_boom",
+      "name": "Cinematic Boom"
+    },
+    {
+      "category": "Impacts",
+      "duration": 2.180000066757202,
+      "file": "sfx/trailer_hit.wav",
+      "id": "trailer_hit",
+      "name": "Trailer Drum Hit"
+    },
+    {
+      "category": "Impacts",
+      "duration": 1.1799999475479126,
+      "file": "sfx/sub_drop.wav",
+      "id": "sub_drop",
+      "name": "Bass Sub Drop"
+    },
+    {
+      "category": "UI & Clicks",
+      "duration": 0.05999999865889549,
+      "file": "sfx/pop.wav",
+      "id": "pop",
+      "name": "Pop"
+    },
+    {
+      "category": "UI & Clicks",
+      "duration": 0.12999999523162842,
+      "file": "sfx/bubble.wav",
+      "id": "bubble",
+      "name": "Bubble Pop"
+    },
+    {
+      "category": "UI & Clicks",
+      "duration": 0.09000000357627869,
+      "file": "sfx/click.wav",
+      "id": "click",
+      "name": "Mouse Click"
+    },
+    {
+      "category": "UI & Clicks",
+      "duration": 0.019999999552965164,
+      "file": "sfx/button.wav",
+      "id": "button",
+      "name": "Button Press"
+    },
+    {
+      "category": "UI & Clicks",
+      "duration": 3.0399999618530273,
+      "file": "sfx/tick.wav",
+      "id": "tick",
+      "name": "Clock Tick"
+    },
+    {
+      "category": "UI & Clicks",
+      "duration": 0.23999999463558197,
+      "file": "sfx/glitch.wav",
+      "id": "glitch",
+      "name": "Digital Glitch"
+    },
+    {
+      "category": "Alerts",
+      "duration": 1.059999942779541,
+      "file": "sfx/ding.wav",
+      "id": "ding",
+      "name": "Bell Ding"
+    },
+    {
+      "category": "Alerts",
+      "duration": 0.9599999785423279,
+      "file": "sfx/chime.wav",
+      "id": "chime",
+      "name": "Bright Chime"
+    },
+    {
+      "category": "Alerts",
+      "duration": 0.6100000143051147,
+      "file": "sfx/notification.wav",
+      "id": "notification",
+      "name": "Message Ping"
+    },
+    {
+      "category": "Alerts",
+      "duration": 0.6100000143051147,
+      "file": "sfx/success.wav",
+      "id": "success",
+      "name": "Success Fanfare"
+    },
+    {
+      "category": "Alerts",
+      "duration": 0.8999999761581421,
+      "file": "sfx/error.wav",
+      "id": "error",
+      "name": "Error Tone"
+    },
+    {
+      "category": "Alerts",
+      "duration": 1.100000023841858,
+      "file": "sfx/sparkle.wav",
+      "id": "sparkle",
+      "name": "Magic Sparkle"
+    },
+    {
+      "category": "Alerts",
+      "duration": 3.5999999046325684,
+      "file": "sfx/countdown.wav",
+      "id": "countdown",
+      "name": "3-2-1 Countdown"
+    },
+    {
+      "category": "Foley",
+      "duration": 1.659999966621399,
+      "file": "sfx/typing.wav",
+      "id": "typing",
+      "name": "Keyboard Typing"
+    },
+    {
+      "category": "Foley",
+      "duration": 0.18000000715255737,
+      "file": "sfx/shutter.wav",
+      "id": "shutter",
+      "name": "Camera Shutter"
+    },
+    {
+      "category": "Foley",
+      "duration": 0.5400000214576721,
+      "file": "sfx/page_turn.wav",
+      "id": "page_turn",
+      "name": "Page Flip"
+    },
+    {
+      "category": "Foley",
+      "duration": 1.7100000381469727,
+      "file": "sfx/doorbell.wav",
+      "id": "doorbell",
+      "name": "Doorbell"
+    },
+    {
+      "category": "Foley",
+      "duration": 0.6800000071525574,
+      "file": "sfx/coin.wav",
+      "id": "coin",
+      "name": "Coin Drop"
+    },
+    {
+      "category": "Foley",
+      "duration": 0.9100000262260437,
+      "file": "sfx/cash_register.wav",
+      "id": "cash_register",
+      "name": "Cash Register"
+    },
+    {
+      "category": "Celebration",
+      "duration": 4.579999923706055,
+      "file": "sfx/applause.wav",
+      "id": "applause",
+      "name": "Crowd Applause"
+    },
+    {
+      "category": "Celebration",
+      "duration": 0.949999988079071,
+      "file": "sfx/party_popper.wav",
+      "id": "party_popper",
+      "name": "Party Popper"
+    },
+    {
+      "category": "Celebration",
+      "duration": 0.17000000178813934,
+      "file": "sfx/clap.wav",
+      "id": "clap",
+      "name": "Hand Clap"
+    },
+    {
+      "category": "Celebration",
+      "duration": 0.6200000047683716,
+      "file": "sfx/poof.wav",
+      "id": "poof",
+      "name": "Magic Poof"
+    },
+    {
+      "category": "Playful",
+      "duration": 0.8999999761581421,
+      "file": "sfx/boing.wav",
+      "id": "boing",
+      "name": "Spring Boing"
+    },
+    {
+      "category": "Playful",
+      "duration": 0.9300000071525574,
+      "file": "sfx/bounce.wav",
+      "id": "bounce",
+      "name": "Ball Bounce"
+    }
+  ],
+  "stickers": [
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😀",
+      "id": "builtin:😀"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😃",
+      "id": "builtin:😃"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😄",
+      "id": "builtin:😄"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😁",
+      "id": "builtin:😁"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😆",
+      "id": "builtin:😆"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😅",
+      "id": "builtin:😅"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😂",
+      "id": "builtin:😂"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤣",
+      "id": "builtin:🤣"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😊",
+      "id": "builtin:😊"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😇",
+      "id": "builtin:😇"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙂",
+      "id": "builtin:🙂"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙃",
+      "id": "builtin:🙃"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😉",
+      "id": "builtin:😉"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😌",
+      "id": "builtin:😌"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😍",
+      "id": "builtin:😍"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥰",
+      "id": "builtin:🥰"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😘",
+      "id": "builtin:😘"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😗",
+      "id": "builtin:😗"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😙",
+      "id": "builtin:😙"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😚",
+      "id": "builtin:😚"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😋",
+      "id": "builtin:😋"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😛",
+      "id": "builtin:😛"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😝",
+      "id": "builtin:😝"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😜",
+      "id": "builtin:😜"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤪",
+      "id": "builtin:🤪"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤨",
+      "id": "builtin:🤨"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🧐",
+      "id": "builtin:🧐"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤓",
+      "id": "builtin:🤓"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😎",
+      "id": "builtin:😎"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥳",
+      "id": "builtin:🥳"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😏",
+      "id": "builtin:😏"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😒",
+      "id": "builtin:😒"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😞",
+      "id": "builtin:😞"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😔",
+      "id": "builtin:😔"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😟",
+      "id": "builtin:😟"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😕",
+      "id": "builtin:😕"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙁",
+      "id": "builtin:🙁"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😣",
+      "id": "builtin:😣"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😖",
+      "id": "builtin:😖"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😫",
+      "id": "builtin:😫"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😩",
+      "id": "builtin:😩"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥺",
+      "id": "builtin:🥺"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😢",
+      "id": "builtin:😢"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😭",
+      "id": "builtin:😭"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😤",
+      "id": "builtin:😤"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😠",
+      "id": "builtin:😠"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😡",
+      "id": "builtin:😡"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤬",
+      "id": "builtin:🤬"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤯",
+      "id": "builtin:🤯"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😳",
+      "id": "builtin:😳"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥵",
+      "id": "builtin:🥵"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥶",
+      "id": "builtin:🥶"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😱",
+      "id": "builtin:😱"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😨",
+      "id": "builtin:😨"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😰",
+      "id": "builtin:😰"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😥",
+      "id": "builtin:😥"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😓",
+      "id": "builtin:😓"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤗",
+      "id": "builtin:🤗"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤔",
+      "id": "builtin:🤔"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤭",
+      "id": "builtin:🤭"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤫",
+      "id": "builtin:🤫"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤥",
+      "id": "builtin:🤥"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😶",
+      "id": "builtin:😶"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😐",
+      "id": "builtin:😐"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😑",
+      "id": "builtin:😑"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😬",
+      "id": "builtin:😬"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙄",
+      "id": "builtin:🙄"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😯",
+      "id": "builtin:😯"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😦",
+      "id": "builtin:😦"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😧",
+      "id": "builtin:😧"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😮",
+      "id": "builtin:😮"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😲",
+      "id": "builtin:😲"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥱",
+      "id": "builtin:🥱"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😴",
+      "id": "builtin:😴"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤤",
+      "id": "builtin:🤤"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😪",
+      "id": "builtin:😪"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😵",
+      "id": "builtin:😵"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤐",
+      "id": "builtin:🤐"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥴",
+      "id": "builtin:🥴"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤢",
+      "id": "builtin:🤢"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤮",
+      "id": "builtin:🤮"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤧",
+      "id": "builtin:🤧"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😷",
+      "id": "builtin:😷"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤒",
+      "id": "builtin:🤒"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤕",
+      "id": "builtin:🤕"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤑",
+      "id": "builtin:🤑"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤠",
+      "id": "builtin:🤠"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😈",
+      "id": "builtin:😈"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👿",
+      "id": "builtin:👿"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👹",
+      "id": "builtin:👹"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👺",
+      "id": "builtin:👺"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤡",
+      "id": "builtin:🤡"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💩",
+      "id": "builtin:💩"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👻",
+      "id": "builtin:👻"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💀",
+      "id": "builtin:💀"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👽",
+      "id": "builtin:👽"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👾",
+      "id": "builtin:👾"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤖",
+      "id": "builtin:🤖"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎃",
+      "id": "builtin:🎃"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😺",
+      "id": "builtin:😺"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😸",
+      "id": "builtin:😸"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😹",
+      "id": "builtin:😹"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😻",
+      "id": "builtin:😻"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😼",
+      "id": "builtin:😼"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😽",
+      "id": "builtin:😽"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙀",
+      "id": "builtin:🙀"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😿",
+      "id": "builtin:😿"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "😾",
+      "id": "builtin:😾"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👋",
+      "id": "builtin:👋"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤚",
+      "id": "builtin:🤚"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🖐",
+      "id": "builtin:🖐"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "✋",
+      "id": "builtin:✋"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🖖",
+      "id": "builtin:🖖"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👌",
+      "id": "builtin:👌"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤏",
+      "id": "builtin:🤏"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "✌",
+      "id": "builtin:✌"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤞",
+      "id": "builtin:🤞"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤟",
+      "id": "builtin:🤟"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤘",
+      "id": "builtin:🤘"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤙",
+      "id": "builtin:🤙"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👈",
+      "id": "builtin:👈"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👉",
+      "id": "builtin:👉"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👆",
+      "id": "builtin:👆"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👇",
+      "id": "builtin:👇"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "☝",
+      "id": "builtin:☝"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👍",
+      "id": "builtin:👍"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👎",
+      "id": "builtin:👎"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "✊",
+      "id": "builtin:✊"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👊",
+      "id": "builtin:👊"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤛",
+      "id": "builtin:🤛"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤜",
+      "id": "builtin:🤜"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👏",
+      "id": "builtin:👏"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙌",
+      "id": "builtin:🙌"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "👐",
+      "id": "builtin:👐"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🤲",
+      "id": "builtin:🤲"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🙏",
+      "id": "builtin:🙏"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💪",
+      "id": "builtin:💪"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🦾",
+      "id": "builtin:🦾"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🔥",
+      "id": "builtin:🔥"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "✨",
+      "id": "builtin:✨"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌟",
+      "id": "builtin:🌟"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💫",
+      "id": "builtin:💫"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "⭐",
+      "id": "builtin:⭐"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌈",
+      "id": "builtin:🌈"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "☀",
+      "id": "builtin:☀"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌙",
+      "id": "builtin:🌙"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "⚡",
+      "id": "builtin:⚡"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "❄",
+      "id": "builtin:❄"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "☔",
+      "id": "builtin:☔"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌸",
+      "id": "builtin:🌸"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌺",
+      "id": "builtin:🌺"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌻",
+      "id": "builtin:🌻"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌹",
+      "id": "builtin:🌹"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍀",
+      "id": "builtin:🍀"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍁",
+      "id": "builtin:🍁"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍂",
+      "id": "builtin:🍂"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍕",
+      "id": "builtin:🍕"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍔",
+      "id": "builtin:🍔"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍟",
+      "id": "builtin:🍟"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🌮",
+      "id": "builtin:🌮"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍩",
+      "id": "builtin:🍩"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍪",
+      "id": "builtin:🍪"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎂",
+      "id": "builtin:🎂"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍰",
+      "id": "builtin:🍰"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🧁",
+      "id": "builtin:🧁"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍦",
+      "id": "builtin:🍦"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍓",
+      "id": "builtin:🍓"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍉",
+      "id": "builtin:🍉"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍒",
+      "id": "builtin:🍒"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍑",
+      "id": "builtin:🍑"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥑",
+      "id": "builtin:🥑"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "☕",
+      "id": "builtin:☕"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍷",
+      "id": "builtin:🍷"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🍺",
+      "id": "builtin:🍺"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎉",
+      "id": "builtin:🎉"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎊",
+      "id": "builtin:🎊"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎈",
+      "id": "builtin:🎈"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎁",
+      "id": "builtin:🎁"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎀",
+      "id": "builtin:🎀"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🏆",
+      "id": "builtin:🏆"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🥇",
+      "id": "builtin:🥇"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎵",
+      "id": "builtin:🎵"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎶",
+      "id": "builtin:🎶"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎤",
+      "id": "builtin:🎤"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎧",
+      "id": "builtin:🎧"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "🎬",
+      "id": "builtin:🎬"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "📷",
+      "id": "builtin:📷"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💡",
+      "id": "builtin:💡"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💎",
+      "id": "builtin:💎"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💰",
+      "id": "builtin:💰"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "📌",
+      "id": "builtin:📌"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "📍",
+      "id": "builtin:📍"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "✅",
+      "id": "builtin:✅"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "❌",
+      "id": "builtin:❌"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "❓",
+      "id": "builtin:❓"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "❗",
+      "id": "builtin:❗"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💯",
+      "id": "builtin:💯"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💥",
+      "id": "builtin:💥"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💢",
+      "id": "builtin:💢"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💤",
+      "id": "builtin:💤"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💬",
+      "id": "builtin:💬"
+    },
+    {
+      "animation": null,
+      "category": "Emoji",
+      "glyph": "💭",
+      "id": "builtin:💭"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "●",
+      "id": "builtin:●"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "○",
+      "id": "builtin:○"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "◆",
+      "id": "builtin:◆"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "◇",
+      "id": "builtin:◇"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "■",
+      "id": "builtin:■"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "□",
+      "id": "builtin:□"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "▲",
+      "id": "builtin:▲"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "△",
+      "id": "builtin:△"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "▼",
+      "id": "builtin:▼"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "▽",
+      "id": "builtin:▽"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "★",
+      "id": "builtin:★"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "☆",
+      "id": "builtin:☆"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "♥",
+      "id": "builtin:♥"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "♡",
+      "id": "builtin:♡"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "♦",
+      "id": "builtin:♦"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "♣",
+      "id": "builtin:♣"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "♠",
+      "id": "builtin:♠"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "✦",
+      "id": "builtin:✦"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "✧",
+      "id": "builtin:✧"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "✪",
+      "id": "builtin:✪"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "✿",
+      "id": "builtin:✿"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "❀",
+      "id": "builtin:❀"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "❖",
+      "id": "builtin:❖"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "◉",
+      "id": "builtin:◉"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "◎",
+      "id": "builtin:◎"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "⬤",
+      "id": "builtin:⬤"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "⬟",
+      "id": "builtin:⬟"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "⬢",
+      "id": "builtin:⬢"
+    },
+    {
+      "animation": null,
+      "category": "Shapes",
+      "glyph": "⬣",
+      "id": "builtin:⬣"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "←",
+      "id": "builtin:←"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↑",
+      "id": "builtin:↑"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "→",
+      "id": "builtin:→"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↓",
+      "id": "builtin:↓"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↖",
+      "id": "builtin:↖"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↗",
+      "id": "builtin:↗"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↘",
+      "id": "builtin:↘"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↙",
+      "id": "builtin:↙"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↔",
+      "id": "builtin:↔"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↕",
+      "id": "builtin:↕"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⇦",
+      "id": "builtin:⇦"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⇧",
+      "id": "builtin:⇧"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⇨",
+      "id": "builtin:⇨"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⇩",
+      "id": "builtin:⇩"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➜",
+      "id": "builtin:➜"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➔",
+      "id": "builtin:➔"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➝",
+      "id": "builtin:➝"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➞",
+      "id": "builtin:➞"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➟",
+      "id": "builtin:➟"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➠",
+      "id": "builtin:➠"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "➡",
+      "id": "builtin:➡"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⬅",
+      "id": "builtin:⬅"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⬆",
+      "id": "builtin:⬆"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⬇",
+      "id": "builtin:⬇"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⤴",
+      "id": "builtin:⤴"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⤵",
+      "id": "builtin:⤵"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↩",
+      "id": "builtin:↩"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "↪",
+      "id": "builtin:↪"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⟲",
+      "id": "builtin:⟲"
+    },
+    {
+      "animation": null,
+      "category": "Arrows",
+      "glyph": "⟳",
+      "id": "builtin:⟳"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "✔",
+      "id": "builtin:✔"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "✖",
+      "id": "builtin:✖"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "✓",
+      "id": "builtin:✓"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "✗",
+      "id": "builtin:✗"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "☑",
+      "id": "builtin:☑"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "☒",
+      "id": "builtin:☒"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "⚠",
+      "id": "builtin:⚠"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "⛔",
+      "id": "builtin:⛔"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🆕",
+      "id": "builtin:🆕"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🆒",
+      "id": "builtin:🆒"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🆗",
+      "id": "builtin:🆗"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🆙",
+      "id": "builtin:🆙"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🔝",
+      "id": "builtin:🔝"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🔞",
+      "id": "builtin:🔞"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🔴",
+      "id": "builtin:🔴"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🟠",
+      "id": "builtin:🟠"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🟡",
+      "id": "builtin:🟡"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🟢",
+      "id": "builtin:🟢"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🔵",
+      "id": "builtin:🔵"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🟣",
+      "id": "builtin:🟣"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "⚫",
+      "id": "builtin:⚫"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "⚪",
+      "id": "builtin:⚪"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🏷",
+      "id": "builtin:🏷"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "🔖",
+      "id": "builtin:🔖"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "📢",
+      "id": "builtin:📢"
+    },
+    {
+      "animation": null,
+      "category": "Badges",
+      "glyph": "📣",
+      "id": "builtin:📣"
+    },
+    {
+      "animation": "comboHeartbeat",
+      "category": "Animated",
+      "glyph": "❤",
+      "id": "builtin:❤"
+    },
+    {
+      "animation": "comboSpin",
+      "category": "Animated",
+      "glyph": "⭐",
+      "id": "builtin:⭐"
+    },
+    {
+      "animation": "comboFlicker",
+      "category": "Animated",
+      "glyph": "🔥",
+      "id": "builtin:🔥"
+    },
+    {
+      "animation": "comboSlideLR",
+      "category": "Animated",
+      "glyph": "👉",
+      "id": "builtin:👉"
+    },
+    {
+      "animation": "comboBounce",
+      "category": "Animated",
+      "glyph": "🎉",
+      "id": "builtin:🎉"
+    },
+    {
+      "animation": "comboPulse",
+      "category": "Animated",
+      "glyph": "💡",
+      "id": "builtin:💡"
+    },
+    {
+      "animation": "comboFloat",
+      "category": "Animated",
+      "glyph": "⬇",
+      "id": "builtin:⬇"
+    },
+    {
+      "animation": "comboBreath",
+      "category": "Animated",
+      "glyph": "✨",
+      "id": "builtin:✨"
+    },
+    {
+      "animation": "comboShake",
+      "category": "Animated",
+      "glyph": "😂",
+      "id": "builtin:😂"
+    },
+    {
+      "animation": "comboSway",
+      "category": "Animated",
+      "glyph": "🎵",
+      "id": "builtin:🎵"
+    }
+  ],
+  "templates": [
+    {
+      "category": "Titles",
+      "id": "tpl.title.bold",
+      "layers": [
+        {
+          "animIn": "popUp",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 120.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.10000000149011612
+          },
+          "preset": "text.pop.snow",
+          "start": 0.0,
+          "text": "YOUR TITLE"
+        },
+        {
+          "animIn": "textSlideU",
+          "animOut": "textFadeOut",
+          "duration": 3.700000047683716,
+          "fontSize": 52.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.15000000596046448
+          },
+          "preset": "text.subtitle.snow",
+          "start": 0.30000001192092896,
+          "text": "subtitle goes here"
+        }
+      ],
+      "name": "Bold Title"
+    },
+    {
+      "category": "Titles",
+      "id": "tpl.title.neon",
+      "layers": [
+        {
+          "animIn": "textFlickerLoop",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 150.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.05000000074505806
+          },
+          "preset": "text.neon.cyan",
+          "start": 0.0,
+          "text": "NEON"
+        },
+        {
+          "animIn": "textFade",
+          "animOut": "textFadeOut",
+          "duration": 3.5,
+          "fontSize": 60.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.20000000298023224
+          },
+          "preset": "text.neon.rose",
+          "start": 0.5,
+          "text": "night vibes"
+        }
+      ],
+      "name": "Neon Night"
+    },
+    {
+      "category": "Lower thirds",
+      "id": "tpl.lower.third",
+      "layers": [
+        {
+          "animIn": "textSlideL",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 64.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.6200000047683716
+          },
+          "preset": "text.box.cyan",
+          "start": 0.0,
+          "text": "Jane Doe"
+        },
+        {
+          "animIn": "textSlideL",
+          "animOut": "textFadeOut",
+          "duration": 3.799999952316284,
+          "fontSize": 44.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.75
+          },
+          "preset": "text.subtitle.snow",
+          "start": 0.20000000298023224,
+          "text": "Director"
+        }
+      ],
+      "name": "Lower Third"
+    },
+    {
+      "category": "Lower thirds",
+      "id": "tpl.lower.minimal",
+      "layers": [
+        {
+          "animIn": "textSpread",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 56.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.699999988079071
+          },
+          "preset": "text.solid.snow",
+          "start": 0.0,
+          "text": "Location"
+        }
+      ],
+      "name": "Minimal Lower Third"
+    },
+    {
+      "category": "Intro",
+      "id": "tpl.intro.countdown",
+      "layers": [
+        {
+          "animIn": "popUp",
+          "animOut": "textFadeOut",
+          "duration": 1.0,
+          "fontSize": 220.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "preset": "text.pop.sunset",
+          "start": 0.0,
+          "text": "3"
+        },
+        {
+          "animIn": "popUp",
+          "animOut": "textFadeOut",
+          "duration": 1.0,
+          "fontSize": 220.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "preset": "text.pop.sunset",
+          "start": 1.0,
+          "text": "2"
+        },
+        {
+          "animIn": "popUp",
+          "animOut": "textFadeOut",
+          "duration": 1.0,
+          "fontSize": 220.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "preset": "text.pop.sunset",
+          "start": 2.0,
+          "text": "1"
+        }
+      ],
+      "name": "Countdown"
+    },
+    {
+      "category": "Intro",
+      "id": "tpl.intro.typewriter",
+      "layers": [
+        {
+          "animIn": "typewriter",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 72.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "preset": "text.mono.typewriter",
+          "start": 0.0,
+          "text": "Once upon a time..."
+        }
+      ],
+      "name": "Typewriter Intro"
+    },
+    {
+      "category": "Outro",
+      "id": "tpl.outro.subscribe",
+      "layers": [
+        {
+          "animIn": "letterRise",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 90.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.10000000149011612
+          },
+          "preset": "text.outline.snow",
+          "start": 0.0,
+          "text": "THANKS FOR WATCHING"
+        },
+        {
+          "animIn": "textFade",
+          "animOut": "textFadeOut",
+          "duration": 3.4000000953674316,
+          "fontSize": 54.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.15000000596046448
+          },
+          "preset": "text.gradient.cyan",
+          "start": 0.6000000238418579,
+          "text": "see you next time"
+        }
+      ],
+      "name": "Thanks for Watching"
+    },
+    {
+      "category": "Vlog",
+      "id": "tpl.vlog.date",
+      "layers": [
+        {
+          "animIn": "textZoom",
+          "animOut": "textFadeOut",
+          "duration": 3.0,
+          "fontSize": 130.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.07999999821186066
+          },
+          "preset": "text.headline.heavy",
+          "start": 0.0,
+          "text": "DAY 01"
+        },
+        {
+          "animIn": "textSlideU",
+          "animOut": "textFadeOut",
+          "duration": 2.799999952316284,
+          "fontSize": 56.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.14000000059604645
+          },
+          "preset": "text.box.sunset",
+          "start": 0.20000000298023224,
+          "text": "SUMMER TRIP"
+        }
+      ],
+      "name": "Vlog Date"
+    },
+    {
+      "category": "Social",
+      "id": "tpl.quote",
+      "layers": [
+        {
+          "animIn": "textBlur",
+          "animOut": "textFadeOut",
+          "duration": 4.0,
+          "fontSize": 84.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.05000000074505806
+          },
+          "preset": "text.classic.serif",
+          "start": 0.0,
+          "text": "“Make it simple.”"
+        },
+        {
+          "animIn": "textFade",
+          "animOut": "textFadeOut",
+          "duration": 3.200000047683716,
+          "fontSize": 44.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.15000000596046448
+          },
+          "preset": "text.subtitle.snow",
+          "start": 0.800000011920929,
+          "text": "— someone wise"
+        }
+      ],
+      "name": "Quote"
+    },
+    {
+      "category": "Social",
+      "id": "tpl.sale",
+      "layers": [
+        {
+          "animIn": "textBounce",
+          "animOut": "textFadeOut",
+          "duration": 3.0,
+          "fontSize": 160.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.05000000074505806
+          },
+          "preset": "text.pop.rose",
+          "start": 0.0,
+          "text": "SALE"
+        },
+        {
+          "animIn": "popUp",
+          "animOut": "textFadeOut",
+          "duration": 2.700000047683716,
+          "fontSize": 70.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.20000000298023224
+          },
+          "preset": "text.box.lime",
+          "start": 0.30000001192092896,
+          "text": "50% OFF"
+        }
+      ],
+      "name": "Sale Badge"
+    },
+    {
+      "category": "Titles",
+      "id": "tpl.retro",
+      "layers": [
+        {
+          "animIn": "textGlitchOut",
+          "animOut": "textFadeOut",
+          "duration": 3.5,
+          "fontSize": 140.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "preset": "text.retro.glow",
+          "start": 0.0,
+          "text": "RETRO"
+        }
+      ],
+      "name": "Retro Wave"
+    },
+    {
+      "category": "Vlog",
+      "id": "tpl.chapter",
+      "layers": [
+        {
+          "animIn": "textSpread",
+          "animOut": "textFadeOut",
+          "duration": 3.0,
+          "fontSize": 48.0,
+          "position": {
+            "x": 0.0,
+            "y": -0.07999999821186066
+          },
+          "preset": "text.solid.snow",
+          "start": 0.0,
+          "text": "CHAPTER ONE"
+        },
+        {
+          "animIn": "textFade",
+          "animOut": "textFadeOut",
+          "duration": 2.700000047683716,
+          "fontSize": 90.0,
+          "position": {
+            "x": 0.0,
+            "y": 0.05999999865889549
+          },
+          "preset": "text.classic.serif",
+          "start": 0.30000001192092896,
+          "text": "The Beginning"
+        }
+      ],
+      "name": "Chapter"
+    }
+  ],
+  "textPresets": [
+    {
+      "id": "text.solid.snow",
+      "name": "Solid Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.solid.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.outline.snow",
+      "name": "Outline Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.outline.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.06666667014360428,
+            "g": 0.06666667014360428,
+            "r": 0.06666667014360428
+          },
+          "enabled": true,
+          "width": 8.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.shadow.snow",
+      "name": "Shadow Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.shadow.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 6.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.06666667014360428,
+            "g": 0.06666667014360428,
+            "r": 0.06666667014360428
+          },
+          "distance": 8.0,
+          "enabled": true,
+          "opacity": 0.800000011920929
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.neon.snow",
+      "name": "Neon Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "intensity": 1.0,
+          "radius": 22.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.neon.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.box.snow",
+      "name": "Box Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "opacity": 1.0,
+          "paddingX": 28.0,
+          "paddingY": 14.0,
+          "roundness": 0.25
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.06666667014360428,
+          "g": 0.06666667014360428,
+          "r": 0.06666667014360428
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.box.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.gradient.snow",
+      "name": "Gradient Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": {
+          "a": 1.0,
+          "b": 0.005605391692370176,
+          "g": 0.005605391692370176,
+          "r": 0.005605391692370176
+        },
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.gradient.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "width": 4.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.pop.snow",
+      "name": "Pop Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.pop.snow",
+        "shadow": {
+          "angle": 60.0,
+          "blur": 0.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.06666667014360428,
+            "g": 0.06666667014360428,
+            "r": 0.06666667014360428
+          },
+          "distance": 10.0,
+          "enabled": true,
+          "opacity": 1.0
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.06666667014360428,
+            "g": 0.06666667014360428,
+            "r": 0.06666667014360428
+          },
+          "enabled": true,
+          "width": 10.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.subtitle.snow",
+      "name": "Subtitle Snow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": true,
+          "opacity": 0.550000011920929,
+          "paddingX": 18.0,
+          "paddingY": 8.0,
+          "roundness": 0.15000000596046448
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 56.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.subtitle.snow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.solid.cyan",
+      "name": "Solid Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.8470588326454163,
+          "g": 0.8274509906768799,
+          "r": 0.13333334028720856
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.solid.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.outline.cyan",
+      "name": "Outline Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.8470588326454163,
+          "g": 0.8274509906768799,
+          "r": 0.13333334028720856
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.outline.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.1725490242242813,
+            "g": 0.16470588743686676,
+            "r": 0.0235294122248888
+          },
+          "enabled": true,
+          "width": 8.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.shadow.cyan",
+      "name": "Shadow Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.8470588326454163,
+          "g": 0.8274509906768799,
+          "r": 0.13333334028720856
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.shadow.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 6.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.1725490242242813,
+            "g": 0.16470588743686676,
+            "r": 0.0235294122248888
+          },
+          "distance": 8.0,
+          "enabled": true,
+          "opacity": 0.800000011920929
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.neon.cyan",
+      "name": "Neon Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8470588326454163,
+            "g": 0.8274509906768799,
+            "r": 0.13333334028720856
+          },
+          "enabled": true,
+          "intensity": 1.0,
+          "radius": 22.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.neon.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.box.cyan",
+      "name": "Box Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8470588326454163,
+            "g": 0.8274509906768799,
+            "r": 0.13333334028720856
+          },
+          "enabled": true,
+          "opacity": 1.0,
+          "paddingX": 28.0,
+          "paddingY": 14.0,
+          "roundness": 0.25
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.1725490242242813,
+          "g": 0.16470588743686676,
+          "r": 0.0235294122248888
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.box.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.gradient.cyan",
+      "name": "Gradient Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.8470588326454163,
+          "g": 0.8274509906768799,
+          "r": 0.13333334028720856
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": {
+          "a": 1.0,
+          "b": 0.02518685720860958,
+          "g": 0.023153364658355713,
+          "r": 0.0018211619462817907
+        },
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.gradient.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "width": 4.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.pop.cyan",
+      "name": "Pop Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.8470588326454163,
+          "g": 0.8274509906768799,
+          "r": 0.13333334028720856
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.pop.cyan",
+        "shadow": {
+          "angle": 60.0,
+          "blur": 0.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.1725490242242813,
+            "g": 0.16470588743686676,
+            "r": 0.0235294122248888
+          },
+          "distance": 10.0,
+          "enabled": true,
+          "opacity": 1.0
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.1725490242242813,
+            "g": 0.16470588743686676,
+            "r": 0.0235294122248888
+          },
+          "enabled": true,
+          "width": 10.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.subtitle.cyan",
+      "name": "Subtitle Cyan",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": true,
+          "opacity": 0.550000011920929,
+          "paddingX": 18.0,
+          "paddingY": 8.0,
+          "roundness": 0.15000000596046448
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.8470588326454163,
+          "g": 0.8274509906768799,
+          "r": 0.13333334028720856
+        },
+        "fontFamily": "Sans",
+        "fontSize": 56.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.subtitle.cyan",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.solid.sunset",
+      "name": "Solid Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.27843138575553894,
+          "g": 0.7019608020782471,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.solid.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.outline.sunset",
+      "name": "Outline Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.27843138575553894,
+          "g": 0.7019608020782471,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.outline.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.05882352963089943,
+            "g": 0.11372549086809158,
+            "r": 0.3529411852359772
+          },
+          "enabled": true,
+          "width": 8.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.shadow.sunset",
+      "name": "Shadow Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.27843138575553894,
+          "g": 0.7019608020782471,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.shadow.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 6.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.05882352963089943,
+            "g": 0.11372549086809158,
+            "r": 0.3529411852359772
+          },
+          "distance": 8.0,
+          "enabled": true,
+          "opacity": 0.800000011920929
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.neon.sunset",
+      "name": "Neon Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.27843138575553894,
+            "g": 0.7019608020782471,
+            "r": 1.0
+          },
+          "enabled": true,
+          "intensity": 1.0,
+          "radius": 22.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.neon.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.box.sunset",
+      "name": "Box Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.27843138575553894,
+            "g": 0.7019608020782471,
+            "r": 1.0
+          },
+          "enabled": true,
+          "opacity": 1.0,
+          "paddingX": 28.0,
+          "paddingY": 14.0,
+          "roundness": 0.25
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.05882352963089943,
+          "g": 0.11372549086809158,
+          "r": 0.3529411852359772
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.box.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.gradient.sunset",
+      "name": "Gradient Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.27843138575553894,
+          "g": 0.7019608020782471,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": {
+          "a": 1.0,
+          "b": 0.004776953253895044,
+          "g": 0.01228648703545332,
+          "r": 0.10224174708127975
+        },
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.gradient.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "width": 4.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.pop.sunset",
+      "name": "Pop Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.27843138575553894,
+          "g": 0.7019608020782471,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.pop.sunset",
+        "shadow": {
+          "angle": 60.0,
+          "blur": 0.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.05882352963089943,
+            "g": 0.11372549086809158,
+            "r": 0.3529411852359772
+          },
+          "distance": 10.0,
+          "enabled": true,
+          "opacity": 1.0
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.05882352963089943,
+            "g": 0.11372549086809158,
+            "r": 0.3529411852359772
+          },
+          "enabled": true,
+          "width": 10.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.subtitle.sunset",
+      "name": "Subtitle Sunset",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": true,
+          "opacity": 0.550000011920929,
+          "paddingX": 18.0,
+          "paddingY": 8.0,
+          "roundness": 0.15000000596046448
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.27843138575553894,
+          "g": 0.7019608020782471,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 56.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.subtitle.sunset",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.solid.rose",
+      "name": "Solid Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.5411764979362488,
+          "g": 0.3607843220233917,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.solid.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.outline.rose",
+      "name": "Outline Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.5411764979362488,
+          "g": 0.3607843220233917,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.outline.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.10980392247438431,
+            "g": 0.04313725605607033,
+            "r": 0.22745098173618317
+          },
+          "enabled": true,
+          "width": 8.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.shadow.rose",
+      "name": "Shadow Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.5411764979362488,
+          "g": 0.3607843220233917,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.shadow.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 6.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.10980392247438431,
+            "g": 0.04313725605607033,
+            "r": 0.22745098173618317
+          },
+          "distance": 8.0,
+          "enabled": true,
+          "opacity": 0.800000011920929
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.neon.rose",
+      "name": "Neon Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5411764979362488,
+            "g": 0.3607843220233917,
+            "r": 1.0
+          },
+          "enabled": true,
+          "intensity": 1.0,
+          "radius": 22.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.neon.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.box.rose",
+      "name": "Box Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5411764979362488,
+            "g": 0.3607843220233917,
+            "r": 1.0
+          },
+          "enabled": true,
+          "opacity": 1.0,
+          "paddingX": 28.0,
+          "paddingY": 14.0,
+          "roundness": 0.25
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.10980392247438431,
+          "g": 0.04313725605607033,
+          "r": 0.22745098173618317
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.box.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.gradient.rose",
+      "name": "Gradient Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.5411764979362488,
+          "g": 0.3607843220233917,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": {
+          "a": 1.0,
+          "b": 0.011612244881689548,
+          "g": 0.003346535610035062,
+          "r": 0.0423114113509655
+        },
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.gradient.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "width": 4.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.pop.rose",
+      "name": "Pop Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.5411764979362488,
+          "g": 0.3607843220233917,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.pop.rose",
+        "shadow": {
+          "angle": 60.0,
+          "blur": 0.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.10980392247438431,
+            "g": 0.04313725605607033,
+            "r": 0.22745098173618317
+          },
+          "distance": 10.0,
+          "enabled": true,
+          "opacity": 1.0
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.10980392247438431,
+            "g": 0.04313725605607033,
+            "r": 0.22745098173618317
+          },
+          "enabled": true,
+          "width": 10.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.subtitle.rose",
+      "name": "Subtitle Rose",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": true,
+          "opacity": 0.550000011920929,
+          "paddingX": 18.0,
+          "paddingY": 8.0,
+          "roundness": 0.15000000596046448
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.5411764979362488,
+          "g": 0.3607843220233917,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 56.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.subtitle.rose",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.solid.lime",
+      "name": "Solid Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.239215686917305,
+          "g": 1.0,
+          "r": 0.7764706015586853
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.solid.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.outline.lime",
+      "name": "Outline Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.239215686917305,
+          "g": 1.0,
+          "r": 0.7764706015586853
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.outline.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.019607843831181526,
+            "g": 0.16470588743686676,
+            "r": 0.10196078568696976
+          },
+          "enabled": true,
+          "width": 8.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.shadow.lime",
+      "name": "Shadow Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.239215686917305,
+          "g": 1.0,
+          "r": 0.7764706015586853
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.shadow.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 6.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.019607843831181526,
+            "g": 0.16470588743686676,
+            "r": 0.10196078568696976
+          },
+          "distance": 8.0,
+          "enabled": true,
+          "opacity": 0.800000011920929
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.neon.lime",
+      "name": "Neon Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.239215686917305,
+            "g": 1.0,
+            "r": 0.7764706015586853
+          },
+          "enabled": true,
+          "intensity": 1.0,
+          "radius": 22.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.neon.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.box.lime",
+      "name": "Box Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.239215686917305,
+            "g": 1.0,
+            "r": 0.7764706015586853
+          },
+          "enabled": true,
+          "opacity": 1.0,
+          "paddingX": 28.0,
+          "paddingY": 14.0,
+          "roundness": 0.25
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.019607843831181526,
+          "g": 0.16470588743686676,
+          "r": 0.10196078568696976
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.box.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.gradient.lime",
+      "name": "Gradient Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.239215686917305,
+          "g": 1.0,
+          "r": 0.7764706015586853
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": {
+          "a": 1.0,
+          "b": 0.0015176349552348256,
+          "g": 0.023153364658355713,
+          "r": 0.01032982300966978
+        },
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.gradient.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "enabled": true,
+          "width": 4.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.pop.lime",
+      "name": "Pop Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.239215686917305,
+          "g": 1.0,
+          "r": 0.7764706015586853
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.pop.lime",
+        "shadow": {
+          "angle": 60.0,
+          "blur": 0.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.019607843831181526,
+            "g": 0.16470588743686676,
+            "r": 0.10196078568696976
+          },
+          "distance": 10.0,
+          "enabled": true,
+          "opacity": 1.0
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.019607843831181526,
+            "g": 0.16470588743686676,
+            "r": 0.10196078568696976
+          },
+          "enabled": true,
+          "width": 10.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.subtitle.lime",
+      "name": "Subtitle Lime",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": true,
+          "opacity": 0.550000011920929,
+          "paddingX": 18.0,
+          "paddingY": 8.0,
+          "roundness": 0.15000000596046448
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.239215686917305,
+          "g": 1.0,
+          "r": 0.7764706015586853
+        },
+        "fontFamily": "Sans",
+        "fontSize": 56.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.subtitle.lime",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.classic.serif",
+      "name": "Classic Serif",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Serif",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": true,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.classic.serif",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.mono.typewriter",
+      "name": "Typewriter",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": false,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.9490196108818054,
+          "g": 0.9490196108818054,
+          "r": 0.9490196108818054
+        },
+        "fontFamily": "Monospace",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.mono.typewriter",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.headline.heavy",
+      "name": "Headline Heavy",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 1.0,
+          "g": 1.0,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 110.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8500000238418579,
+            "g": 0.8299999833106995,
+            "r": 0.12999999523162842
+          },
+          "enabled": false,
+          "intensity": 0.800000011920929,
+          "radius": 16.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 4.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.headline.heavy",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    },
+    {
+      "id": "text.retro.glow",
+      "name": "Retro Glow",
+      "style": {
+        "align": "center",
+        "background": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "opacity": 1.0,
+          "paddingX": 24.0,
+          "paddingY": 12.0,
+          "roundness": 0.20000000298023224
+        },
+        "bold": true,
+        "case": "default",
+        "color": {
+          "a": 1.0,
+          "b": 0.7803921699523926,
+          "g": 0.4313725531101227,
+          "r": 1.0
+        },
+        "fontFamily": "Sans",
+        "fontSize": 72.0,
+        "glow": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.3607843220233917,
+            "r": 0.47843137383461
+          },
+          "enabled": true,
+          "intensity": 1.2000000476837158,
+          "radius": 26.0
+        },
+        "gradient": null,
+        "italic": false,
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.2000000476837158,
+        "presetId": "text.retro.glow",
+        "shadow": {
+          "angle": 45.0,
+          "blur": 8.0,
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "distance": 6.0,
+          "enabled": false,
+          "opacity": 0.6000000238418579
+        },
+        "stroke": {
+          "color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "enabled": false,
+          "width": 6.0
+        },
+        "underline": false,
+        "valign": "middle"
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "category": "3D",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.cube",
+      "kind": "transition",
+      "name": "Cube",
+      "params": []
+    },
+    {
+      "category": "3D",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.doorway",
+      "kind": "transition",
+      "name": "Doorway",
+      "params": []
+    },
+    {
+      "category": "3D",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.flip",
+      "kind": "transition",
+      "name": "Flip",
+      "params": []
+    },
+    {
+      "category": "3D",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.rotate3d",
+      "kind": "transition",
+      "name": "Rotate 3D",
+      "params": []
+    },
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.dipblack",
+      "kind": "transition",
+      "name": "Dip to Black",
+      "params": []
+    },
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.dipwhite",
+      "kind": "transition",
+      "name": "Dip to White",
+      "params": []
+    },
+    {
+      "category": "Basic",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.mix",
+      "kind": "transition",
+      "name": "Mix",
+      "params": []
+    },
+    {
+      "category": "Blur",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.blur",
+      "kind": "transition",
+      "name": "Blur",
+      "params": []
+    },
+    {
+      "category": "Camera",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.crosszoom",
+      "kind": "transition",
+      "name": "Cross Zoom",
+      "params": []
+    },
+    {
+      "category": "Camera",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.spin",
+      "kind": "transition",
+      "name": "Spin",
+      "params": []
+    },
+    {
+      "category": "Camera",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.zoomin",
+      "kind": "transition",
+      "name": "Zoom In",
+      "params": []
+    },
+    {
+      "category": "Camera",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.zoomout",
+      "kind": "transition",
+      "name": "Zoom Out",
+      "params": []
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.ripple",
+      "kind": "transition",
+      "name": "Ripple",
+      "params": []
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.squeeze",
+      "kind": "transition",
+      "name": "Squeeze",
+      "params": []
+    },
+    {
+      "category": "Distortion",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.swirl",
+      "kind": "transition",
+      "name": "Swirl",
+      "params": []
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.glitch",
+      "kind": "transition",
+      "name": "Glitch",
+      "params": []
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.mosaic",
+      "kind": "transition",
+      "name": "Mosaic",
+      "params": []
+    },
+    {
+      "category": "Glitch",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.pixelate",
+      "kind": "transition",
+      "name": "Pixelate",
+      "params": []
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.burn",
+      "kind": "transition",
+      "name": "Burn",
+      "params": []
+    },
+    {
+      "category": "Light",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.flash",
+      "kind": "transition",
+      "name": "Flash",
+      "params": []
+    },
+    {
+      "category": "Mask",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.circleclose",
+      "kind": "transition",
+      "name": "Circle Close",
+      "params": []
+    },
+    {
+      "category": "Mask",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.circleopen",
+      "kind": "transition",
+      "name": "Circle Open",
+      "params": []
+    },
+    {
+      "category": "Mask",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.heartwipe",
+      "kind": "transition",
+      "name": "Heart Wipe",
+      "params": []
+    },
+    {
+      "category": "Mask",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.ink",
+      "kind": "transition",
+      "name": "Ink Spread",
+      "params": []
+    },
+    {
+      "category": "Mask",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.starwipe",
+      "kind": "transition",
+      "name": "Star Wipe",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.filmroll",
+      "kind": "transition",
+      "name": "Film Roll",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.pushdown",
+      "kind": "transition",
+      "name": "Push Down",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.pushleft",
+      "kind": "transition",
+      "name": "Push Left",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.pushright",
+      "kind": "transition",
+      "name": "Push Right",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.pushup",
+      "kind": "transition",
+      "name": "Push Up",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.slidedown",
+      "kind": "transition",
+      "name": "Slide Down",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.slideleft",
+      "kind": "transition",
+      "name": "Slide Left",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.slideright",
+      "kind": "transition",
+      "name": "Slide Right",
+      "params": []
+    },
+    {
+      "category": "Slide",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.slideup",
+      "kind": "transition",
+      "name": "Slide Up",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.blinds",
+      "kind": "transition",
+      "name": "Blinds",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.clockwipe",
+      "kind": "transition",
+      "name": "Clock Wipe",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.lumawipe",
+      "kind": "transition",
+      "name": "Luma Wipe",
+      "params": [
+        {
+          "animatable": true,
+          "default": 0.0,
+          "id": "pattern",
+          "max": 3.0,
+          "min": 0.0,
+          "name": "Pattern (0 noise,1 radial,2 clock,3 bars)"
+        }
+      ]
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.wipediagonal",
+      "kind": "transition",
+      "name": "Wipe Diagonal",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.wipedown",
+      "kind": "transition",
+      "name": "Wipe Down",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.wipeleft",
+      "kind": "transition",
+      "name": "Wipe Left",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.wiperight",
+      "kind": "transition",
+      "name": "Wipe Right",
+      "params": []
+    },
+    {
+      "category": "Wipe",
+      "colors": [],
+      "defaultDuration": 0.5,
+      "id": "tr.wipeup",
+      "kind": "transition",
+      "name": "Wipe Up",
+      "params": []
+    }
+  ],
+  "voicePresets": [
+    "chipmunk",
+    "deep",
+    "robot",
+    "echo",
+    "reverb",
+    "megaphone",
+    "telephone",
+    "tremble",
+    "synth",
+    "alien"
+  ]
+}

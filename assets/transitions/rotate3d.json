@@ -1,0 +1,9 @@
+{
+  "id": "tr.rotate3d",
+  "name": "Rotate 3D",
+  "category": "3D",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

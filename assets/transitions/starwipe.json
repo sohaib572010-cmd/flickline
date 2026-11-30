@@ -1,0 +1,9 @@
+{
+  "id": "tr.starwipe",
+  "name": "Star Wipe",
+  "category": "Mask",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

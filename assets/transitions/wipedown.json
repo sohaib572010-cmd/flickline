@@ -1,0 +1,9 @@
+{
+  "id": "tr.wipedown",
+  "name": "Wipe Down",
+  "category": "Wipe",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,9 @@
+{
+  "id": "tr.flash",
+  "name": "Flash",
+  "category": "Light",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

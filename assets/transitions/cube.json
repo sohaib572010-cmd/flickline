@@ -1,0 +1,9 @@
+{
+  "id": "tr.cube",
+  "name": "Cube",
+  "category": "3D",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

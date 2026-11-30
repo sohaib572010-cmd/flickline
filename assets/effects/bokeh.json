@@ -1,0 +1,26 @@
+{
+  "id": "fx.bokeh",
+  "name": "Bokeh Glow",
+  "category": "Lens",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    },
+    {
+      "id": "threshold",
+      "name": "Threshold",
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

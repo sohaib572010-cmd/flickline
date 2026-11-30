@@ -1,0 +1,26 @@
+{
+  "id": "fx.swirl",
+  "name": "Swirl",
+  "category": "Distortion",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    },
+    {
+      "id": "radius",
+      "name": "Radius",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

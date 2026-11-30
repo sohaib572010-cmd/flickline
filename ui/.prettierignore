@@ -1,0 +1,7 @@
+dist
+dist-mock
+src/core/wasm
+src/core/ipc/bindings.ts
+src/core/ipc/model.ts
+src/core/ipc/catalog.json
+tests/vectors

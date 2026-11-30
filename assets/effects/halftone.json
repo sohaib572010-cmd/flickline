@@ -1,0 +1,26 @@
+{
+  "id": "fx.halftone",
+  "name": "Halftone",
+  "category": "Distortion",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "size",
+      "name": "Dot size",
+      "min": 0,
+      "max": 100,
+      "default": 30,
+      "animatable": true
+    },
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

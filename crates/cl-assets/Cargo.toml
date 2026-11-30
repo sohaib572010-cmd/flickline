@@ -1,0 +1,23 @@
+[package]
+name = "cl-assets"
+description = "Cutline built-in content: effect/transition manifests + WGSL, procedural LUTs and SFX, text presets, stickers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+cl-core.workspace = true
+cl-model.workspace = true
+cl-render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+
+[lints]
+workspace = true

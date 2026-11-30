@@ -1,0 +1,18 @@
+{
+  "id": "tr.lumawipe",
+  "name": "Luma Wipe",
+  "category": "Wipe",
+  "kind": "transition",
+  "params": [
+    {
+      "id": "pattern",
+      "name": "Pattern (0 noise,1 radial,2 clock,3 bars)",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 0.5
+}

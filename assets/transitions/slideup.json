@@ -1,0 +1,9 @@
+{
+  "id": "tr.slideup",
+  "name": "Slide Up",
+  "category": "Slide",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

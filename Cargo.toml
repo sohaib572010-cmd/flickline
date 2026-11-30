@@ -1,0 +1,132 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/cl-core",
+    "crates/cl-model",
+    "crates/cl-media",
+    "crates/cl-render",
+    "crates/cl-audio",
+    "crates/cl-engine",
+    "crates/cl-export",
+    "crates/cl-assets",
+    "crates/cl-project-io",
+    "crates/cl-cli",
+    "crates/cl-app",
+    "crates/cl-wasm",
+    "crates/cl-bindings",
+]
+# src-tauri needs webkit2gtk/gtk/libsoup dev headers; it is built separately
+# (`cargo build --manifest-path src-tauri/Cargo.toml`) so the engine workspace
+# compiles on machines without them. See docs/adr/0014-workspace-isolation.md.
+exclude = ["src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "warn"
+dbg_macro = "deny"
+todo = "deny"
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+cast_lossless = "allow"
+similar_names = "allow"
+too_many_lines = "allow"
+float_cmp = "allow"
+struct_excessive_bools = "allow"
+many_single_char_names = "allow"
+items_after_statements = "allow"
+needless_pass_by_value = "allow"
+return_self_not_must_use = "allow"
+doc_markdown = "allow"
+too_many_arguments = "allow"
+fn_params_excessive_bools = "allow"
+match_same_arms = "allow"
+large_enum_variant = "allow"
+unreadable_literal = "allow"
+default_trait_access = "allow"
+
+[workspace.dependencies]
+cl-core = { path = "crates/cl-core" }
+cl-model = { path = "crates/cl-model" }
+cl-media = { path = "crates/cl-media" }
+cl-render = { path = "crates/cl-render" }
+cl-audio = { path = "crates/cl-audio" }
+cl-engine = { path = "crates/cl-engine" }
+cl-export = { path = "crates/cl-export" }
+cl-assets = { path = "crates/cl-assets" }
+cl-project-io = { path = "crates/cl-project-io" }
+cl-app = { path = "crates/cl-app" }
+
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1.29", features = ["v7", "serde"] }
+indexmap = { version = "2.14", features = ["serde"] }
+glam = { version = "0.34", features = ["serde"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive", "uuid", "indexmap", "serde_json"] }
+specta-typescript = "=0.0.15"
+specta-serde = "=0.0.15"
+arc-swap = "1.9"
+crossbeam-channel = "0.5"
+rayon = "1.12"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+wgpu = "30.0.2"
+pollster = "1"
+bytemuck = { version = "1.25", features = ["derive"] }
+half = { version = "2.7", features = ["bytemuck"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+cosmic-text = "0.19"
+rtrb = "0.4"
+ebur128 = "0.1"
+realfft = "3.5"
+clap = { version = "4.6", features = ["derive"] }
+proptest = "1.12"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+tempfile = "3.27"
+tungstenite = "0.30"
+rand = "0.9"
+lru = "0.19"
+chardetng = "1"
+encoding_rs = "0.8"
+wasm-bindgen = "=0.2.130"
+# Native backends (need system dev packages, see ADR-0014).
+cpal = "0.18.2"
+ffmpeg-next = { version = "9.1.0", default-features = false, features = ["codec", "format", "software-resampling", "software-scaling"] }
+serde-wasm-bindgen = "0.6"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.test]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"

@@ -1,0 +1,9 @@
+{
+  "id": "tr.pushright",
+  "name": "Push Right",
+  "category": "Slide",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,9 @@
+{
+  "id": "tr.filmroll",
+  "name": "Film Roll",
+  "category": "Slide",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

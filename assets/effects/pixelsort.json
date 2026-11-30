@@ -1,0 +1,26 @@
+{
+  "id": "fx.pixelsort",
+  "name": "Pixel Sort",
+  "category": "Glitch",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    },
+    {
+      "id": "threshold",
+      "name": "Threshold",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

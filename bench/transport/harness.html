@@ -1,0 +1,117 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>cutline transport bench</title></head>
+<body style="background:#111;color:#ddd;font:12px monospace">
+<canvas id="c" width="1920" height="1080" style="width:480px;height:270px"></canvas>
+<pre id="log"></pre>
+<script>
+// Phase 0 transport benchmark (ADR-0007). Runs inside real WebKitGTK via
+// scripts/bench-transport.py. Measures per-frame latency and throughput of
+// 1080p I420 frames (3,110,400 bytes) and the WebGL2 upload of 3 R8 planes.
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 1920), H = +(q.get('h') || 1080), FRAME = W * H * 3 / 2;
+const N = 240;
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+
+const gl = document.getElementById('c').getContext('webgl2', { antialias: false, alpha: false });
+function mkTex(w, h) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, w, h);
+  return t;
+}
+const texY = mkTex(W, H), texU = mkTex(W / 2, H / 2), texV = mkTex(W / 2, H / 2);
+gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+const px = new Uint8Array(4);
+function upload(buf) {
+  const t0 = performance.now();
+  const y = new Uint8Array(buf, 0, W * H);
+  const u = new Uint8Array(buf, W * H, W * H / 4);
+  const v = new Uint8Array(buf, W * H * 5 / 4, W * H / 4);
+  gl.bindTexture(gl.TEXTURE_2D, texY); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED, gl.UNSIGNED_BYTE, y);
+  gl.bindTexture(gl.TEXTURE_2D, texU); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W / 2, H / 2, gl.RED, gl.UNSIGNED_BYTE, u);
+  gl.bindTexture(gl.TEXTURE_2D, texV); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W / 2, H / 2, gl.RED, gl.UNSIGNED_BYTE, v);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // sync point
+  return performance.now() - t0;
+}
+
+function stats(name, a) {
+  const s = a.slice().sort((x, y) => x - y);
+  const p = (f) => s[Math.min(s.length - 1, Math.round((s.length - 1) * f))];
+  const mean = a.reduce((x, y) => x + y, 0) / a.length;
+  return { name, mean_ms: mean, p50_ms: p(0.5), p95_ms: p(0.95), p99_ms: p(0.99), max_ms: s[s.length - 1] };
+}
+
+async function benchScheme(notify) {
+  const lat = [], up = [];
+  let bytes = 0;
+  const t0 = performance.now();
+  for (let i = 0; i < N; i++) {
+    const a = performance.now();
+    if (notify) await new Promise((r) => { window.__notify = r; window.webkit.messageHandlers.bench.postMessage('notify'); });
+    const r = await fetch('clbench://frame/next?seq=' + i);
+    const buf = await r.arrayBuffer();
+    lat.push(performance.now() - a);
+    bytes += buf.byteLength;
+    up.push(upload(buf));
+  }
+  const secs = (performance.now() - t0) / 1000;
+  return { transport: notify ? 'channel-emulated (notify + custom scheme fetch)' : 'custom-uri-scheme', frames: N, mb_per_s: bytes / secs / 1e6, fps: N / secs, latency: stats('latency', lat), upload: stats('webgl2 upload', up) };
+}
+
+async function benchSchemePipelined() {
+  // Two requests in flight (playback read-ahead).
+  let bytes = 0; const lat = [];
+  const t0 = performance.now();
+  let inflight = [];
+  for (let i = 0; i < N; i++) {
+    const a = performance.now();
+    inflight.push(fetch('clbench://frame/next?seq=' + i).then((r) => r.arrayBuffer()).then((b) => { lat.push(performance.now() - a); bytes += b.byteLength; return b; }));
+    if (inflight.length >= 2) { upload(await inflight.shift()); }
+  }
+  for (const p of inflight) upload(await p);
+  const secs = (performance.now() - t0) / 1000;
+  return { transport: 'custom-uri-scheme (2 in flight)', frames: N, mb_per_s: bytes / secs / 1e6, fps: N / secs, latency: stats('latency', lat) };
+}
+
+async function benchWs(port, token) {
+  const ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.binaryType = 'arraybuffer';
+  await new Promise((r, e) => { ws.onopen = r; ws.onerror = e; });
+  ws.send(token);
+  const lat = [], up = [];
+  let bytes = 0;
+  const t0 = performance.now();
+  for (let i = 0; i < N; i++) {
+    const a = performance.now();
+    const buf = await new Promise((r) => { ws.onmessage = (ev) => r(ev.data); ws.send('next'); });
+    lat.push(performance.now() - a);
+    bytes += buf.byteLength;
+    up.push(upload(buf));
+  }
+  const secs = (performance.now() - t0) / 1000;
+  ws.close();
+  return { transport: 'localhost-websocket', frames: N, mb_per_s: bytes / secs / 1e6, fps: N / secs, latency: stats('latency', lat), upload: stats('webgl2 upload', up) };
+}
+
+(async () => {
+  document.getElementById('c').width = W; document.getElementById('c').height = H;
+  const results = { userAgent: navigator.userAgent, width: W, height: H, frame_bytes: FRAME, results: [] };
+  try {
+    // warm-up
+    for (let i = 0; i < 10; i++) await (await fetch('clbench://frame/next?seq=w' + i)).arrayBuffer();
+    results.results.push(await benchScheme(false));
+    results.results.push(await benchSchemePipelined());
+    results.results.push(await benchScheme(true));
+    if (q.get('wsport')) results.results.push(await benchWs(q.get('wsport'), q.get('token')));
+  } catch (e) {
+    results.error = String(e);
+  }
+  log(JSON.stringify(results, null, 1));
+  window.webkit.messageHandlers.bench.postMessage(JSON.stringify(results));
+})();
+</script>
+</body></html>

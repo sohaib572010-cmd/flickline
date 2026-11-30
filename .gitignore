@@ -1,0 +1,26 @@
+# Rust / Cargo build outputs
+/target/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+**/*.rs.bk
+
+# Prebuilt local binaries
+/release/
+
+# Node / pnpm / Vite build outputs
+node_modules/
+ui/dist/
+ui/dist-mock/
+.pnpm-store/
+
+# Design reference & raw scratch assets (not redistributed)
+/docs/imgs/
+/icon/
+
+# OS & editor files
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/

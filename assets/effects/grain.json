@@ -1,0 +1,26 @@
+{
+  "id": "fx.grain",
+  "name": "Film Grain",
+  "category": "Retro",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 40,
+      "animatable": true
+    },
+    {
+      "id": "size",
+      "name": "Size",
+      "min": 0,
+      "max": 100,
+      "default": 30,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

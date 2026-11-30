@@ -1,0 +1,109 @@
+//! Shared engine services: GPU renderer, media/PCM pools, mixer, built-in
+//! content registration.
+
+use crate::EngineError;
+use crate::packet::FramePacket;
+use cl_audio::mixer::Mixer;
+use cl_core::Time;
+use cl_media::{MediaPool, PcmPool};
+use cl_model::Project;
+use cl_render::{AdapterPref, GpuContext, Quality, RenderOptions, Renderer};
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+pub struct Services {
+    pub renderer: Mutex<Renderer>,
+    pub media: Arc<MediaPool>,
+    pub pcm: Arc<PcmPool>,
+    pub mixer: Arc<Mixer>,
+    /// Hash of the project's media table (ids, paths, proxy paths). Lets
+    /// `sync_project` skip acquiring write locks and stat-ing proxy files on
+    /// every visual/slider edit.
+    media_sig: AtomicU64,
+}
+
+impl std::fmt::Debug for Services {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Services").finish_non_exhaustive()
+    }
+}
+
+/// Bakes and registers the built-in filter LUTs.
+pub fn register_builtin_luts(media: &MediaPool) {
+    for r in cl_assets::luts::recipes() {
+        media.register_lut(r.id, cl_assets::luts::bake(&r, 33));
+    }
+}
+
+impl Services {
+    pub fn new(pref: &AdapterPref, cpu_cache_bytes: usize, gpu_cache_bytes: usize) -> Result<Self, EngineError> {
+        let ctx = GpuContext::new(pref)?;
+        let mut renderer = Renderer::new(ctx, cl_assets::shader_library())?;
+        renderer.set_cache_budget(gpu_cache_bytes);
+        let media = Arc::new(MediaPool::new(cpu_cache_bytes));
+        register_builtin_luts(&media);
+        Ok(Self {
+            renderer: Mutex::new(renderer),
+            media,
+            pcm: Arc::new(PcmPool::default()),
+            mixer: Arc::new(Mixer::new()),
+            media_sig: AtomicU64::new(0),
+        })
+    }
+
+    /// Compiles all effect pipelines incrementally (yielding the renderer lock
+    /// between shaders so preview frames are never starved at startup).
+    pub fn warm_up(&self) -> Vec<(String, String)> {
+        let ids = self.renderer.lock().map_or_default(|r| r.shader_ids());
+        let mut errors = Vec::new();
+        for id in ids {
+            let res = self.renderer.lock().map(|mut r| r.warm_up_one(&id));
+            if let Ok(Err(e)) = res {
+                errors.push((id, e.to_string()));
+            }
+            std::thread::yield_now();
+        }
+        errors
+    }
+
+    /// Updates media registries from a project snapshot (no-op when media has not changed).
+    pub fn sync_project(&self, p: &Project) {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        p.media.len().hash(&mut h);
+        for (id, a) in &p.media {
+            id.hash(&mut h);
+            a.path.hash(&mut h);
+            a.proxy.path.hash(&mut h);
+            a.info.rotation.hash(&mut h);
+        }
+        let sig = h.finish().max(1);
+        if self.media_sig.load(Ordering::Acquire) == sig {
+            return;
+        }
+        self.media.sync_assets(p.media.values());
+        self.pcm.sync_assets(p.media.values());
+        self.media_sig.store(sig, Ordering::Release);
+    }
+
+    /// Renders a preview frame as an I420 packet (single-submit render + convert).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_packet(
+        &self,
+        p: &Project,
+        t: Time,
+        width: u32,
+        height: u32,
+        quality: Quality,
+        seq: u64,
+        flags: u32,
+    ) -> Result<FramePacket, EngineError> {
+        let t0 = Instant::now();
+        let f = cl_model::eval::evaluate(p, t);
+        let mut r = self.renderer.lock().map_err(|_| EngineError::Stopped)?;
+        let i420 = r.render_i420(&f, self.media.as_ref(), RenderOptions { width, height, quality })?;
+        let us = t0.elapsed().as_micros().min(u128::from(u32::MAX)) as u32;
+        Ok(FramePacket::new(seq, t.0, flags, i420.width, i420.height, i420.y_stride, i420.c_stride, us, &i420.data))
+    }
+}

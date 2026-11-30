@@ -1,0 +1,9 @@
+{
+  "id": "tr.mix",
+  "name": "Mix",
+  "category": "Basic",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

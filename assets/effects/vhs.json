@@ -1,0 +1,26 @@
+{
+  "id": "fx.vhs",
+  "name": "VHS",
+  "category": "Retro",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "animatable": true
+    },
+    {
+      "id": "speed",
+      "name": "Speed",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

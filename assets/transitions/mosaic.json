@@ -1,0 +1,9 @@
+{
+  "id": "tr.mosaic",
+  "name": "Mosaic",
+  "category": "Glitch",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

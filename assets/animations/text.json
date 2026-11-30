@@ -1,0 +1,28 @@
+{
+  "comment": "Cutline text animation presets. In addition to clip fields, text presets may set a glyph mode: typewriter (reveal glyphs), rise (per-glyph rise+fade), wave (per-glyph sine offset), pop (per-glyph scale), and spread (letter spacing). 'reveal' is the 0..1 fraction of glyphs shown.",
+  "presets": [
+    {"id": "textFade", "name": "Fade", "kind": "in", "ease": "outQuad", "mirrorOut": true, "keys": [{"t": 0, "opacity": 0}, {"t": 1, "opacity": 1}]},
+    {"id": "typewriter", "name": "Typewriter", "kind": "in", "ease": "linear", "mirrorOut": true, "glyph": "typewriter", "keys": [{"t": 0, "reveal": 0}, {"t": 1, "reveal": 1}]},
+    {"id": "popUp", "name": "Pop Up", "kind": "in", "ease": "outBack", "mirrorOut": true, "keys": [{"t": 0, "scale": 0, "opacity": 0}, {"t": 0.4, "opacity": 1}, {"t": 1, "scale": 1}]},
+    {"id": "textSlideL", "name": "Slide In Left", "kind": "in", "ease": "outCubic", "mirrorOut": true, "keys": [{"t": 0, "x": -0.6, "opacity": 0}, {"t": 1, "x": 0, "opacity": 1}]},
+    {"id": "textSlideR", "name": "Slide In Right", "kind": "in", "ease": "outCubic", "mirrorOut": true, "keys": [{"t": 0, "x": 0.6, "opacity": 0}, {"t": 1, "x": 0, "opacity": 1}]},
+    {"id": "textSlideU", "name": "Slide In Up", "kind": "in", "ease": "outCubic", "mirrorOut": true, "keys": [{"t": 0, "y": 0.4, "opacity": 0}, {"t": 1, "y": 0, "opacity": 1}]},
+    {"id": "textSlideD", "name": "Slide In Down", "kind": "in", "ease": "outCubic", "mirrorOut": true, "keys": [{"t": 0, "y": -0.4, "opacity": 0}, {"t": 1, "y": 0, "opacity": 1}]},
+    {"id": "textZoom", "name": "Zoom", "kind": "in", "ease": "outExpo", "mirrorOut": true, "keys": [{"t": 0, "scale": 3, "opacity": 0}, {"t": 1, "scale": 1, "opacity": 1}]},
+    {"id": "textBlur", "name": "Blur In", "kind": "in", "ease": "outQuad", "mirrorOut": true, "keys": [{"t": 0, "blur": 1, "opacity": 0}, {"t": 1, "blur": 0, "opacity": 1}]},
+    {"id": "letterRise", "name": "Letter Rise", "kind": "in", "ease": "outCubic", "mirrorOut": true, "glyph": "rise", "keys": [{"t": 0, "reveal": 0}, {"t": 1, "reveal": 1}]},
+    {"id": "letterPop", "name": "Letter Pop", "kind": "in", "ease": "outBack", "mirrorOut": true, "glyph": "pop", "keys": [{"t": 0, "reveal": 0}, {"t": 1, "reveal": 1}]},
+    {"id": "textSpread", "name": "Spread", "kind": "in", "ease": "outCubic", "mirrorOut": true, "glyph": "spread", "keys": [{"t": 0, "reveal": 0, "opacity": 0}, {"t": 1, "reveal": 1, "opacity": 1}]},
+    {"id": "textBounce", "name": "Bounce", "kind": "in", "ease": "outBounce", "mirrorOut": true, "keys": [{"t": 0, "y": -0.5}, {"t": 1, "y": 0}]},
+    {"id": "textRotate", "name": "Rotate", "kind": "in", "ease": "outBack", "mirrorOut": true, "keys": [{"t": 0, "rotation": -180, "scale": 0.2, "opacity": 0}, {"t": 1, "rotation": 0, "scale": 1, "opacity": 1}]},
+    {"id": "textSpring", "name": "Spring", "kind": "in", "ease": "outElastic", "mirrorOut": true, "keys": [{"t": 0, "scaleY": 0}, {"t": 1, "scaleY": 1}]},
+    {"id": "textGlitch", "name": "Glitch", "kind": "in", "ease": "linear", "mirrorOut": true, "keys": [{"t": 0, "opacity": 0, "x": 0.03}, {"t": 0.2, "opacity": 1, "x": -0.03}, {"t": 0.4, "opacity": 0.4, "x": 0.02}, {"t": 0.6, "opacity": 1, "x": -0.01}, {"t": 1, "opacity": 1, "x": 0}]},
+    {"id": "textFlip", "name": "Flip", "kind": "in", "ease": "outCubic", "mirrorOut": true, "keys": [{"t": 0, "scaleX": 0}, {"t": 1, "scaleX": 1}]},
+    {"id": "textWaveLoop", "name": "Wave", "kind": "loop", "ease": "linear", "glyph": "wave", "keys": [{"t": 0, "phase": 0}, {"t": 1, "phase": 1}]},
+    {"id": "textShakeLoop", "name": "Shake", "kind": "loop", "ease": "linear", "keys": [{"t": 0, "x": 0}, {"t": 0.25, "x": 0.01}, {"t": 0.5, "x": -0.01}, {"t": 0.75, "x": 0.01}, {"t": 1, "x": 0}]},
+    {"id": "textFlickerLoop", "name": "Flicker", "kind": "loop", "ease": "linear", "keys": [{"t": 0, "opacity": 1}, {"t": 0.1, "opacity": 0.2}, {"t": 0.2, "opacity": 1}, {"t": 0.7, "opacity": 1}, {"t": 0.75, "opacity": 0.4}, {"t": 0.8, "opacity": 1}, {"t": 1, "opacity": 1}]},
+    {"id": "textPulseLoop", "name": "Pulse", "kind": "loop", "ease": "inOutQuad", "keys": [{"t": 0, "scale": 1}, {"t": 0.5, "scale": 1.1}, {"t": 1, "scale": 1}]},
+    {"id": "textSwingLoop", "name": "Swing", "kind": "loop", "ease": "inOutQuad", "keys": [{"t": 0, "rotation": -5}, {"t": 0.5, "rotation": 5}, {"t": 1, "rotation": -5}]},
+    {"id": "textFloatLoop", "name": "Float", "kind": "loop", "ease": "inOutQuad", "keys": [{"t": 0, "y": 0}, {"t": 0.5, "y": -0.03}, {"t": 1, "y": 0}]}
+  ]
+}

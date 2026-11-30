@@ -1,0 +1,9 @@
+{
+  "id": "tr.wipediagonal",
+  "name": "Wipe Diagonal",
+  "category": "Wipe",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

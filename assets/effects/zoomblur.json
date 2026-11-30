@@ -1,0 +1,26 @@
+{
+  "id": "fx.zoomblur",
+  "name": "Zoom Blur",
+  "category": "Blur",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    },
+    {
+      "id": "speed",
+      "name": "Speed",
+      "min": 0,
+      "max": 100,
+      "default": 40,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

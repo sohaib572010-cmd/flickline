@@ -1,0 +1,26 @@
+{
+  "id": "fx.bw",
+  "name": "Black & White",
+  "category": "Retro",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "animatable": true
+    },
+    {
+      "id": "contrast",
+      "name": "Contrast",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

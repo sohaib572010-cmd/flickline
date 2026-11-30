@@ -1,0 +1,9 @@
+{
+  "id": "tr.slideright",
+  "name": "Slide Right",
+  "category": "Slide",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

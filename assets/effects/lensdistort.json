@@ -1,0 +1,18 @@
+{
+  "id": "fx.lensdistort",
+  "name": "Lens Distortion",
+  "category": "Lens",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "amount",
+      "name": "Amount",
+      "min": -100,
+      "max": 100,
+      "default": 30,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

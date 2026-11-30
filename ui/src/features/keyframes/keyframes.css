@@ -1,0 +1,87 @@
+.kf-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.kf-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line, #2a2a2d);
+  font-size: 12px;
+  flex: none;
+}
+.kf-head .title {
+  font-weight: 600;
+}
+.kf-head .close {
+  margin-left: auto;
+}
+.kf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  padding: 6px 10px;
+}
+.kf-body .graph {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--well, #232326);
+  border-radius: 6px;
+  touch-action: none;
+}
+.kf-body .grid {
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.kf-body .curve {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.kf-body .curve.y {
+  stroke: var(--magenta, #ff4fd8);
+}
+.kf-body .playhead {
+  stroke: #fff;
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.kf-body .kf {
+  fill: #d9d9de;
+  stroke: #111;
+  stroke-width: 1;
+  cursor: ew-resize;
+}
+.kf-body .kf.on {
+  fill: var(--accent);
+}
+.bezier {
+  flex: none;
+  background: var(--well, #232326);
+  border-radius: 6px;
+  touch-action: none;
+}
+.bezier .frame {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.15);
+}
+.bezier .arm {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 1;
+}
+.bezier .curve {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.bezier .knob {
+  fill: #fff;
+  stroke: #111;
+  cursor: grab;
+}

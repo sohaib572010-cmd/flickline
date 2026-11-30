@@ -1,0 +1,9 @@
+{
+  "id": "tr.ripple",
+  "name": "Ripple",
+  "category": "Distortion",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

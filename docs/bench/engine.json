@@ -1,0 +1,50 @@
+{
+  "recordedAt": "2026-11-30",
+  "adapter": "NVIDIA GeForce RTX 2050 (Vulkan)",
+  "render1080p3LayersText": {
+    "renderMeanMs": 1.252,
+    "renderP95Ms": 1.510,
+    "readbackMeanMs": 1.511,
+    "readbackP95Ms": 1.903,
+    "totalMeanMs": 2.763,
+    "totalP95Ms": 3.301
+  },
+  "model1000Clips20Tracks": {
+    "loadMs": 110.2,
+    "applyMeanMs": 2.440,
+    "applyP95Ms": 2.974,
+    "evalMeanMs": 0.010,
+    "evalP95Ms": 0.016
+  },
+  "decode1080pH264Cli": {
+    "sequentialFps": 137.8,
+    "randomSeekP50Ms": 440.5,
+    "randomSeekP95Ms": 477.2
+  },
+  "playback1080p30": {
+    "seconds": 10.0,
+    "rendered": 311,
+    "expected": 300,
+    "dropped": 0,
+    "avgRenderMs": 14.23
+  },
+  "scrub1080pH264": {
+    "dragP50Ms": 7.50,
+    "dragP95Ms": 12.33,
+    "farJumpP50Ms": 479.8,
+    "farJumpP95Ms": 531.9
+  },
+  "export1080p30H264": {
+    "encoder": "h264_nvenc",
+    "frames": 450,
+    "seconds": 4.95,
+    "fps": 90.9,
+    "realtimeFactor": 3.03
+  },
+  "derivation60s1080p": {
+    "filmstripSec": 0.95,
+    "waveformSec": 0.48,
+    "combinedSec": 1.43,
+    "extrapolated10MinParallelSec": 9.5
+  }
+}

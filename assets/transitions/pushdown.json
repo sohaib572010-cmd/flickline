@@ -1,0 +1,9 @@
+{
+  "id": "tr.pushdown",
+  "name": "Push Down",
+  "category": "Slide",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

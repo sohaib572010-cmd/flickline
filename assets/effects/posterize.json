@@ -1,0 +1,18 @@
+{
+  "id": "fx.posterize",
+  "name": "Posterize",
+  "category": "Distortion",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "levels",
+      "name": "Levels",
+      "min": 2,
+      "max": 16,
+      "default": 5,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

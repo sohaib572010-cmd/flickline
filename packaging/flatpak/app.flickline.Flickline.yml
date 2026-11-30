@@ -1,0 +1,44 @@
+# Flatpak manifest (PLAN §22). Build:
+#   pnpm install && pnpm --filter cutline-ui build
+#   flatpak-builder --user --install --force-clean build packaging/flatpak/app.flickline.Flickline.yml
+# Cargo sources must be vendored for offline builds (flatpak-cargo-generator) before publishing.
+app-id: app.flickline.Flickline
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '25.08'
+    add-ld-path: .
+command: flickline
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-videos
+  - --filesystem=xdg-music:ro
+  - --filesystem=xdg-pictures:ro
+  - --env=PATH=/app/bin:/usr/bin:/app/lib/ffmpeg/bin
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  env:
+    CARGO_HOME: /run/build/flickline/cargo
+modules:
+  - name: flickline
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+      - install -Dm755 target/tauri/release/flickline /app/bin/flickline
+      - install -Dm644 packaging/flickline.desktop /app/share/applications/app.flickline.Flickline.desktop
+      - install -Dm644 packaging/icons/flickline.png /app/share/icons/hicolor/512x512/apps/app.flickline.Flickline.png
+      - install -Dm644 packaging/app.flickline.Flickline.metainfo.xml /app/share/metainfo/app.flickline.Flickline.metainfo.xml
+      - sed -i 's/^Icon=flickline$/Icon=app.flickline.Flickline/' /app/share/applications/app.flickline.Flickline.desktop
+    sources:
+      - type: dir
+        path: ../..

@@ -1,0 +1,33 @@
+[package]
+name = "cl-media"
+description = "Cutline media pipeline: probe, decode (FFmpeg CLI backend; ffmpeg-next behind `native`), caches, thumbnails, waveforms, proxies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# In-process FFmpeg via ffmpeg-next (needs ffmpeg-devel + clang). See ADR-0004.
+native = ["dep:ffmpeg-next"]
+
+[dependencies]
+cl-core.workspace = true
+cl-model.workspace = true
+cl-render.workspace = true
+cl-audio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+image.workspace = true
+lru.workspace = true
+bytemuck.workspace = true
+crossbeam-channel.workspace = true
+ffmpeg-next = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,18 @@
+{
+  "id": "fx.super8",
+  "name": "Super 8",
+  "category": "Retro",
+  "kind": "effect",
+  "params": [
+    {
+      "id": "intensity",
+      "name": "Intensity",
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "animatable": true
+    }
+  ],
+  "colors": [],
+  "defaultDuration": 3.0
+}

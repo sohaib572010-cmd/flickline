@@ -1,0 +1,181 @@
+{
+  "webkitgtk": "2.54.3",
+  "runs": [
+    {
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15",
+      "width": 1920,
+      "height": 1080,
+      "frame_bytes": 3110400,
+      "results": [
+        {
+          "transport": "custom-uri-scheme",
+          "frames": 240,
+          "mb_per_s": 386.18520434557684,
+          "fps": 124.15933781686498,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 6.991666666666666,
+            "p50_ms": 6,
+            "p95_ms": 12,
+            "p99_ms": 14,
+            "max_ms": 15
+          },
+          "upload": {
+            "name": "webgl2 upload",
+            "mean_ms": 1.05,
+            "p50_ms": 1,
+            "p95_ms": 2,
+            "p99_ms": 3,
+            "max_ms": 5
+          }
+        },
+        {
+          "transport": "custom-uri-scheme (2 in flight)",
+          "frames": 240,
+          "mb_per_s": 440.4106194690265,
+          "fps": 141.5929203539823,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 12.55,
+            "p50_ms": 12,
+            "p95_ms": 19,
+            "p99_ms": 27,
+            "max_ms": 31
+          }
+        },
+        {
+          "transport": "channel-emulated (notify + custom scheme fetch)",
+          "frames": 240,
+          "mb_per_s": 323.85943600867677,
+          "fps": 104.12147505422993,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 8.470833333333333,
+            "p50_ms": 8,
+            "p95_ms": 12,
+            "p99_ms": 13,
+            "max_ms": 17
+          },
+          "upload": {
+            "name": "webgl2 upload",
+            "mean_ms": 1.1208333333333333,
+            "p50_ms": 1,
+            "p95_ms": 2,
+            "p99_ms": 3,
+            "max_ms": 3
+          }
+        },
+        {
+          "transport": "localhost-websocket",
+          "frames": 240,
+          "mb_per_s": 362.2008733624454,
+          "fps": 116.44832605531296,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 7.225,
+            "p50_ms": 7,
+            "p95_ms": 9,
+            "p99_ms": 11,
+            "max_ms": 13
+          },
+          "upload": {
+            "name": "webgl2 upload",
+            "mean_ms": 1.3583333333333334,
+            "p50_ms": 1,
+            "p95_ms": 2,
+            "p99_ms": 3,
+            "max_ms": 4
+          }
+        }
+      ]
+    },
+    {
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15",
+      "width": 1280,
+      "height": 720,
+      "frame_bytes": 1382400,
+      "results": [
+        {
+          "transport": "custom-uri-scheme",
+          "frames": 240,
+          "mb_per_s": 324.6340508806262,
+          "fps": 234.83365949119374,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 3.066666666666667,
+            "p50_ms": 3,
+            "p95_ms": 5,
+            "p99_ms": 5,
+            "max_ms": 5
+          },
+          "upload": {
+            "name": "webgl2 upload",
+            "mean_ms": 1.175,
+            "p50_ms": 1,
+            "p95_ms": 2,
+            "p99_ms": 2,
+            "max_ms": 3
+          }
+        },
+        {
+          "transport": "custom-uri-scheme (2 in flight)",
+          "frames": 240,
+          "mb_per_s": 578.0069686411151,
+          "fps": 418.11846689895475,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 3.4916666666666667,
+            "p50_ms": 3,
+            "p95_ms": 5,
+            "p99_ms": 8,
+            "max_ms": 8
+          }
+        },
+        {
+          "transport": "channel-emulated (notify + custom scheme fetch)",
+          "frames": 240,
+          "mb_per_s": 295.4372217275156,
+          "fps": 213.713268032057,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 3.2958333333333334,
+            "p50_ms": 3,
+            "p95_ms": 6,
+            "p99_ms": 8,
+            "max_ms": 9
+          },
+          "upload": {
+            "name": "webgl2 upload",
+            "mean_ms": 1.3833333333333333,
+            "p50_ms": 1,
+            "p95_ms": 3,
+            "p99_ms": 4,
+            "max_ms": 4
+          }
+        },
+        {
+          "transport": "localhost-websocket",
+          "frames": 240,
+          "mb_per_s": 299.16681695220916,
+          "fps": 216.4111812443643,
+          "latency": {
+            "name": "latency",
+            "mean_ms": 3.379166666666667,
+            "p50_ms": 3,
+            "p95_ms": 5,
+            "p99_ms": 5,
+            "max_ms": 8
+          },
+          "upload": {
+            "name": "webgl2 upload",
+            "mean_ms": 1.2125,
+            "p50_ms": 1,
+            "p95_ms": 2,
+            "p99_ms": 3,
+            "max_ms": 14
+          }
+        }
+      ]
+    }
+  ]
+}

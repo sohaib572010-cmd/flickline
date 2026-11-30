@@ -1,0 +1,9 @@
+{
+  "id": "tr.zoomin",
+  "name": "Zoom In",
+  "category": "Camera",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

@@ -1,0 +1,51 @@
+/* Cutline design tokens (PLAN §1.1). Dark theme only in P0. */
+:root {
+  --bg: #0c0c0e;
+  --panel: #161619;
+  --panel-2: #1c1c20;
+  --well: #202025;
+  --well-2: #28282e;
+  --hover: #2f2f36;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text: #ececef;
+  --text-2: #92929a;
+  --text-3: #5f5f68;
+  --accent: #00d2dc;
+  --accent-2: #2be4ec;
+  --accent-ink: #052528;
+  --danger: #ff5a5f;
+  --warn: #ffb547;
+  --ok: #3ccf8e;
+  --magenta: #ff3ccf;
+
+  /* Timeline clip colors */
+  --clip-video: #1f6a70;
+  --clip-video-head: #22878f;
+  --clip-text: #a6513e;
+  --clip-effect: #6f55b5;
+  --clip-audio: #1d4f8f;
+  --clip-wave: #4aa3ff;
+  --clip-sticker: #b9822a;
+  --clip-filter: #23826f;
+  --clip-adjust: #4f5b6b;
+  --clip-caption: #8a4f9e;
+
+  --radius: 8px;
+  --radius-sm: 5px;
+  --gutter: 5px;
+  --topbar-h: 38px;
+  --font: 'Inter', 'Adwaita Sans', 'Cantarell', 'Noto Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Adwaita Mono', 'Liberation Mono', monospace;
+  --fs: 12.5px;
+  --fs-sm: 11.5px;
+  --fs-xs: 10.5px;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ease: linear;
+  }
+}

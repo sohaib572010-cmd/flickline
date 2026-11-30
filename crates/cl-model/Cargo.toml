@@ -1,0 +1,31 @@
+[package]
+name = "cl-model"
+description = "Cutline project model, commands, undo, validation and timeline evaluation (pure, no I/O)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+specta = ["dep:specta", "dep:specta-typescript", "cl-core/specta"]
+
+[dependencies]
+cl-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+indexmap.workspace = true
+specta = { workspace = true, optional = true }
+specta-typescript = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "model"
+harness = false
+
+[lints]
+workspace = true

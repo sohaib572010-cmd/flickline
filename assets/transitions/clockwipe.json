@@ -1,0 +1,9 @@
+{
+  "id": "tr.clockwipe",
+  "name": "Clock Wipe",
+  "category": "Wipe",
+  "kind": "transition",
+  "params": [],
+  "colors": [],
+  "defaultDuration": 0.5
+}

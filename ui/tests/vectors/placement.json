@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "commands": [
+        {
+          "at": 0,
+          "duration": 2116800000,
+          "id": "00000000-0000-0000-0000-000000000001",
+          "name": "a",
+          "op": "insertText"
+        },
+        {
+          "at": 705600000,
+          "duration": 1411200000,
+          "id": "00000000-0000-0000-0000-000000000002",
+          "name": "b",
+          "op": "insertText"
+        }
+      ],
+      "expectedTracks": [
+        {
+          "clips": [
+            {
+              "duration": 1411200000,
+              "name": "b",
+              "start": 705600000
+            }
+          ],
+          "isMain": false,
+          "kind": "text"
+        },
+        {
+          "clips": [
+            {
+              "duration": 2116800000,
+              "name": "a",
+              "start": 0
+            }
+          ],
+          "isMain": false,
+          "kind": "text"
+        },
+        {
+          "clips": [],
+          "isMain": true,
+          "kind": "video"
+        }
+      ],
+      "magnet": true,
+      "name": "overlapping_text_auto_tracks"
+    },
+    {
+      "commands": [
+        {
+          "at": 0,
+          "duration": 1411200000,
+          "id": "00000000-0000-0000-0000-000000000003",
+          "name": "a",
+          "op": "insertText"
+        },
+        {
+          "at": 2116800000,
+          "duration": 1411200000,
+          "id": "00000000-0000-0000-0000-000000000004",
+          "name": "b",
+          "op": "insertText"
+        }
+      ],
+      "expectedTracks": [
+        {
+          "clips": [
+            {
+              "duration": 1411200000,
+              "name": "a",
+              "start": 0
+            },
+            {
+              "duration": 1411200000,
+              "name": "b",
+              "start": 2116800000
+            }
+          ],
+          "isMain": false,
+          "kind": "text"
+        },
+        {
+          "clips": [],
+          "isMain": true,
+          "kind": "video"
+        }
+      ],
+      "magnet": true,
+      "name": "non_overlapping_text_same_track"
+    }
+  ]
+}

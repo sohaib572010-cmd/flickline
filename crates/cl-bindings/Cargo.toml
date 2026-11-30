@@ -1,0 +1,27 @@
+[package]
+name = "cl-bindings"
+description = "Generates TypeScript bindings for the Cutline model and IPC types (ADR-0012)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gen-bindings"
+path = "src/main.rs"
+
+[dependencies]
+cl-core = { workspace = true, features = ["specta"] }
+cl-model = { workspace = true, features = ["specta"] }
+cl-project-io = { workspace = true, features = ["specta"] }
+cl-assets.workspace = true
+cl-render.workspace = true
+serde_json.workspace = true
+cl-export = { workspace = true, features = ["specta"] }
+specta.workspace = true
+specta-typescript.workspace = true
+specta-serde.workspace = true
+anyhow.workspace = true
+
+[lints]
+workspace = true
