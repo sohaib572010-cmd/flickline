@@ -652,13 +652,9 @@ impl App {
                 self.derived.sheet(&self.media(id(m)?)?, num(level_ms)? as f64 / 1000.0, num(index)? as usize)
             }
             ["font", "bundled", rest @ ..] if !rest.is_empty() => {
-                let rel: String = rest
-                    .iter()
-                    .map(|seg| crate::media::percent_decode(seg))
-                    .collect::<Vec<_>>()
-                    .join("/");
-                let p = cl_render::text::find_bundled_font(&rel)
-                    .ok_or_else(|| AppError::NotFound(path.to_owned()))?;
+                let rel: String =
+                    rest.iter().map(|seg| crate::media::percent_decode(seg)).collect::<Vec<_>>().join("/");
+                let p = cl_render::text::find_bundled_font(&rel).ok_or_else(|| AppError::NotFound(path.to_owned()))?;
                 let bytes = std::fs::read(&p).map_err(|e| AppError::NotFound(format!("{}: {e}", p.display())))?;
                 let mime = match p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).as_deref() {
                     Some("otf" | "otc") => "font/otf",

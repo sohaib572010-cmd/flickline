@@ -28,6 +28,36 @@
 
 ---
 
+## Download (One-Click Linux Releases)
+
+Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across modern x86_64 Linux distributions.
+
+<p align="center">
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.AppImage">
+    <img src="https://img.shields.io/badge/Download-Universal%20AppImage-00c3cc?style=for-the-badge&logo=linux&logoColor=white" alt="Download Universal AppImage" />
+  </a>
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-amd64.deb">
+    <img src="https://img.shields.io/badge/Download-.deb%20(Ubuntu%2FDebian)-d70a53?style=for-the-badge&logo=debian&logoColor=white" alt="Download .deb" />
+  </a>
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.rpm">
+    <img src="https://img.shields.io/badge/Download-.rpm%20(Fedora%2FopenSUSE)-3c6eb4?style=for-the-badge&logo=fedora&logoColor=white" alt="Download .rpm" />
+  </a>
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.tar.gz">
+    <img src="https://img.shields.io/badge/Download-.tar.gz%20(Arch%2FPortable)-1793d1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Download Portable tar.gz" />
+  </a>
+</p>
+
+| Package | Supported Distributions | Quick Start |
+|---|---|---|
+| [**AppImage** (Universal)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.AppImage) | **All Linux distros** (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) | `chmod +x Flickline-linux-x86_64.AppImage && ./Flickline-linux-x86_64.AppImage` |
+| [**Debian Package** (`.deb`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-amd64.deb) | Debian 12+, Ubuntu 22.04+, Linux Mint, Pop!_OS, Zorin OS, elementary OS | `sudo apt install ./Flickline-linux-amd64.deb` |
+| [**RPM Package** (`.rpm`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.rpm) | Fedora 38+, RHEL 9+, Rocky/AlmaLinux, CentOS Stream, openSUSE | `sudo dnf install ./Flickline-linux-x86_64.rpm` |
+| [**Portable Archive** (`.tar.gz`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.tar.gz) | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users (includes `cutline-cli`) | Extract and run `./flickline` or `./install.sh` |
+
+Verify downloads with [`SHA256SUMS.txt`](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/SHA256SUMS.txt) or browse [all releases](https://github.com/sohaib572010-cmd/flickline/releases). Make sure `ffmpeg` is installed on your system.
+
+---
+
 ## Showcase
 
 ### Effects, Transitions & Real-Time GPU Shaders
@@ -152,9 +182,9 @@ The Rust test suite includes 10,000-case property tests of the editing model (`P
 
 ---
 
-## Architecture & Layout
+## Architecture & Documentation
 
-See [`docs/PLAN.md`](docs/PLAN.md) for full architecture details, [`docs/adr/`](docs/adr/) for design decisions, and [`docs/PROGRESS.md`](docs/PROGRESS.md) for status and benchmarks.
+See [**`docs/DOCUMENTATION.md`**](docs/DOCUMENTATION.md) for the complete user & architecture guide, [`docs/adr/`](docs/adr/) for architectural decision records, and [`docs/PROGRESS.md`](docs/PROGRESS.md) for verified benchmarks and build status.
 
 | Path | Contents |
 |---|---|

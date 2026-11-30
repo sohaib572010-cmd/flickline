@@ -43,9 +43,10 @@ fn user_dirs() -> &'static Mutex<Vec<PathBuf>> {
 
 /// Picks the first candidate family that actually exists in `db`.
 fn pick_existing_family<'a>(db: &cosmic_text::fontdb::Database, candidates: &[&'a str]) -> Option<&'a str> {
-    candidates.iter().copied().find(|name| {
-        db.faces().any(|f| f.families.iter().any(|(fam, _)| fam.eq_ignore_ascii_case(name)))
-    })
+    candidates
+        .iter()
+        .copied()
+        .find(|name| db.faces().any(|f| f.families.iter().any(|(fam, _)| fam.eq_ignore_ascii_case(name))))
 }
 
 fn configure_generic_families(db: &mut cosmic_text::fontdb::Database) {
@@ -111,7 +112,14 @@ pub fn font_dirs() -> Vec<std::path::PathBuf> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        for rel in ["assets/fonts", "../assets/fonts", "../share/flickline/fonts", "../lib/flickline/fonts"] {
+        for rel in [
+            "assets/fonts",
+            "../assets/fonts",
+            "../share/flickline/fonts",
+            "../share/Flickline/fonts",
+            "../lib/flickline/fonts",
+            "../lib/Flickline/fonts",
+        ] {
             let p = dir.join(rel);
             if p.is_dir() {
                 v.push(p);
@@ -263,9 +271,7 @@ pub fn font_catalog() -> Vec<FontInfo> {
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned());
         let bundled_file = path.as_ref().and_then(|p| {
-            bundled_dirs.iter().find_map(|d| {
-                p.strip_prefix(d).ok().map(|rel| rel.to_string_lossy().replace('\\', "/"))
-            })
+            bundled_dirs.iter().find_map(|d| p.strip_prefix(d).ok().map(|rel| rel.to_string_lossy().replace('\\', "/")))
         });
         let scripts = db
             .with_face_data(face.id, |data, index| {
@@ -684,7 +690,9 @@ pub fn rasterize(content: &str, style: &TextStyle, scale: f32, anim: &AnimSample
                         let dy = if anim.glyph == GlyphMode::Rise { (1.0 - e) * font_px * 0.4 } else { 0.0 };
                         (e, 0.0, dy)
                     }
-                    GlyphMode::Wave => (1.0, 0.0, (anim.phase * std::f32::consts::TAU + i * 0.6).sin() * font_px * 0.15),
+                    GlyphMode::Wave => {
+                        (1.0, 0.0, (anim.phase * std::f32::consts::TAU + i * 0.6).sin() * font_px * 0.15)
+                    }
                     GlyphMode::Spread => (1.0, (1.0 - anim.reveal) * font_px * 0.5 * (i - (n - 1.0) * 0.5), 0.0),
                 };
                 if alpha_k <= 0.0 {
@@ -1064,10 +1072,8 @@ mod tests {
             let opaque: usize = pixels.iter().filter(|p| p[3] > 128).count();
             assert!(opaque > 500, "emoji {emoji} rendered too few pixels: {opaque}");
             // Verify color emoji actually has non-monochrome colorful pixels (R != B or R != G).
-            let colorful: usize = pixels
-                .iter()
-                .filter(|p| p[3] > 128 && (p[0].abs_diff(p[2]) > 20 || p[0].abs_diff(p[1]) > 20))
-                .count();
+            let colorful: usize =
+                pixels.iter().filter(|p| p[3] > 128 && (p[0].abs_diff(p[2]) > 20 || p[0].abs_diff(p[1]) > 20)).count();
             assert!(colorful > 200, "emoji {emoji} was not rendered in color: colorful={colorful}");
         }
     }

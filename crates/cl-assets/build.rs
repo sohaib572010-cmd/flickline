@@ -27,7 +27,9 @@ fn main() {
             }
         }
     }
-    out.push_str("];\n\n/// (filename, wav bytes) pairs for bundled CC0 sound effects.\npub static SFX: &[(&str, &[u8])] = &[\n");
+    out.push_str(
+        "];\n\n/// (filename, wav bytes) pairs for bundled CC0 sound effects.\npub static SFX: &[(&str, &[u8])] = &[\n",
+    );
     let sfx_dir = root.join("sfx");
     println!("cargo:rerun-if-changed={}", sfx_dir.display());
     let mut wavs: Vec<_> = std::fs::read_dir(&sfx_dir).map_or_default(|rd| rd.flatten().map(|e| e.path()).collect());

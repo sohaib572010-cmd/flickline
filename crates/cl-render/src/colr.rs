@@ -51,14 +51,7 @@ pub fn render_colr_glyph(font_data: &[u8], face_index: u32, glyph_id: u16, font_
     }
 
     let palette = load_palette(&font);
-    let root = Mat2d {
-        xx: scale,
-        xy: 0.0,
-        yx: 0.0,
-        yy: -scale,
-        dx: -(left as f32),
-        dy: top as f32,
-    };
+    let root = Mat2d { xx: scale, xy: 0.0, yx: 0.0, yy: -scale, dx: -(left as f32), dy: top as f32 };
 
     let mut painter = Painter::new(&font, &palette, width, height, root);
     let _ = colr_glyph.paint(LocationRef::default(), &mut painter);

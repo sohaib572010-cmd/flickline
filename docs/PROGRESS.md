@@ -1,7 +1,7 @@
-# Cutline — implementation progress
+# Flickline — implementation progress
 
-Source of truth: `docs/PLAN.md` (phases and gates in §23), decisions in `docs/adr/` (0001–0017).
-This file records the status per phase, verified checks/measurements, and remaining host-blocked items.
+Documentation: [`docs/DOCUMENTATION.md`](DOCUMENTATION.md); architectural decisions in [`docs/adr/`](adr/) (0001–0017).
+This file records implementation status, verified checks/measurements, and remaining host-blocked items.
 
 Last updated: 2026-11-30 (Session 4: stability & UX overhaul, part 1).
 

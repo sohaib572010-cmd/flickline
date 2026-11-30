@@ -1784,12 +1784,7 @@ impl Renderer {
         self.staging[i].clone()
     }
 
-    fn encode_convert(
-        &mut self,
-        enc: &mut wgpu::CommandEncoder,
-        tex: &Tex,
-        i420: bool,
-    ) -> (wgpu::Buffer, u64, u64) {
+    fn encode_convert(&mut self, enc: &mut wgpu::CommandEncoder, tex: &Tex, i420: bool) -> (wgpu::Buffer, u64, u64) {
         let (w, h) = (tex.width, tex.height);
         let (y_stride, c_stride, y_size, c_size, total) = I420Frame::layout(w, h);
         let size = if i420 { total as u64 } else { u64::from(w) * u64::from(h) * 4 };
