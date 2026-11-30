@@ -44,9 +44,6 @@ jobs:
             . -> target
             src-tauri -> src-tauri/target
 
-      - name: Install Tauri CLI
-        uses: taiki-e/install-action@tauri-cli
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -70,7 +67,7 @@ jobs:
         working-directory: src-tauri
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: cargo tauri build --bundles deb,rpm,appimage
+        run: pnpm dlx @tauri-apps/cli@^2 build --bundles deb,rpm,appimage
 
       - name: Stage multi-distro release artifacts
         shell: bash
