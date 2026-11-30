@@ -31,8 +31,8 @@ export function Editor(): JSX.Element {
   };
   onMount(() => {
     const onRecord = (): void => setUi('dialog', 'record');
-    window.addEventListener('cutline:record', onRecord);
-    onCleanup(() => window.removeEventListener('cutline:record', onRecord));
+    window.addEventListener('flickline:record', onRecord);
+    onCleanup(() => window.removeEventListener('flickline:record', onRecord));
   });
   return (
     <div class="editor">

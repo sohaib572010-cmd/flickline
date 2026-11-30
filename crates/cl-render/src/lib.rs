@@ -1,4 +1,4 @@
-//! Cutline GPU compositor (§9) on wgpu.
+//! Flickline GPU compositor (§9) on wgpu.
 
 pub(crate) mod colr;
 pub mod effects;

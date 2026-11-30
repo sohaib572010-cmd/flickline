@@ -1,6 +1,6 @@
 [package]
 name = "cl-model"
-description = "Cutline project model, commands, undo, validation and timeline evaluation (pure, no I/O)"
+description = "Flickline project model, commands, undo, validation and timeline evaluation (pure, no I/O)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

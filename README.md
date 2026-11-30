@@ -30,6 +30,8 @@
 
 ## Download (One-Click Linux Releases)
 
+Ready to use out of the box — **you do not need Rust, Node.js, or any development libraries** to run Flickline. Just download the package for your distribution below and make sure `ffmpeg` is installed on your system.
+
 Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across modern x86_64 Linux distributions.
 
 <p align="center">
@@ -52,9 +54,11 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 | [**AppImage** (Universal)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.AppImage) | **All Linux distros** (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) | `chmod +x Flickline-linux-x86_64.AppImage && ./Flickline-linux-x86_64.AppImage` |
 | [**Debian Package** (`.deb`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-amd64.deb) | Debian 12+, Ubuntu 22.04+, Linux Mint, Pop!_OS, Zorin OS, elementary OS | `sudo apt install ./Flickline-linux-amd64.deb` |
 | [**RPM Package** (`.rpm`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.rpm) | Fedora 38+, RHEL 9+, Rocky/AlmaLinux, CentOS Stream, openSUSE | `sudo dnf install ./Flickline-linux-x86_64.rpm` |
-| [**Portable Archive** (`.tar.gz`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.tar.gz) | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users (includes `cutline-cli`) | Extract and run `./flickline` or `./install.sh` |
+| [**Portable Archive** (`.tar.gz`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.tar.gz) | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users (includes `flickline-cli`) | Extract and run `./flickline` or `./install.sh` |
 
-Verify downloads with [`SHA256SUMS.txt`](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/SHA256SUMS.txt) or browse [all releases](https://github.com/sohaib572010-cmd/flickline/releases). Make sure `ffmpeg` is installed on your system.
+Verify downloads with [`SHA256SUMS.txt`](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/SHA256SUMS.txt) or browse [all releases](https://github.com/sohaib572010-cmd/flickline/releases).
+
+> **Runtime requirement:** Only `ffmpeg` is required on your system (pulled in automatically by `.deb` and `.rpm`; for AppImage or `.tar.gz`, install via `sudo apt install ffmpeg`, `sudo dnf install ffmpeg-free`, or `sudo pacman -S ffmpeg`).
 
 ---
 
@@ -102,39 +106,60 @@ Design titles with bundled open-source fonts, styled text presets (solid, outlin
 
 - **Rust + `wgpu` Compositor**: Vulkan / OpenGL GPU rendering pipeline with WGSL shaders for effects, transitions, masks, chroma key, and color grading (`crates/cl-render`).
 - **Precision Timeline**: Flick-based exact timing (no floating-point drift), main-track magnet & A/V linkage, ripple/roll/slip trimming, filmstrip thumbnails, real-time audio waveforms, markers, compound clips, and diff-based undo/redo (`crates/cl-model`).
-- **Real-Time Audio Engine**: Lock-free multi-track mixer, real-time device playback via `cpal` (PipeWire/ALSA), time-stretch with pitch preservation, voice FX, beat detection, and EBU R128 loudness normalization (`crates/cl-audio`).
-- **Headless CLI**: Scriptable `cutline-cli` for probing media, assembling projects, rendering single GPU frames, proxy generation, benchmarking, and headless video export (`crates/cl-cli`).
+- **Real-Time Audio Engine**: Lock-free multi-track mixer, real-time device playback via `cpal` (PipeWire/ALSA), time-stretch with pitch preservation, voice FX, 36 bundled CC0 sound effects, beat detection, and EBU R128 loudness normalization (`crates/cl-audio`).
+- **Headless CLI**: Scriptable `flickline-cli` for probing media, assembling projects, rendering single GPU frames, proxy generation, benchmarking, and headless video export (`crates/cl-cli`).
 - **Privacy First**: 100% local execution. Projects, autosaves, backups, and media stay strictly on your machine.
 
 ---
 
-## Requirements
+## Contributors
 
-### Fedora
+Contributions of all kinds are warmly welcome! Whether you are a Linux enthusiast testing packages, a graphics developer optimizing shaders, or a creator spotting rough edges, your feedback helps make Flickline rock-solid across the Linux ecosystem.
+
+### How You Can Help
+
+- **Test Across Linux Distributions:** Try the AppImage, `.deb`, `.rpm`, or portable `.tar.gz` on your distro (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
+- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and Wayland/X11 sessions. Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your distro, GPU model, driver version, display server (Wayland/X11), and the output of `flickline-cli adapters`.
+- **Submit Pull Requests:** Bug fixes, performance improvements, new WGSL effects or transitions, UI/UX polish, packaging recipes (e.g. AUR / Flatpak / Nix), and documentation improvements are all welcome via [Pull Requests](https://github.com/sohaib572010-cmd/flickline/pulls).
+
+Before opening a PR, please check that formatting, lints, and tests pass (see [Tests & Verification](#tests--verification) below).
+
+---
+
+## Building from Source
+
+> **Note for end users:** You only need the tools below if you want to compile Flickline from source or contribute code. If you simply want to run Flickline, use the prebuilt one-click packages in [Download](#download-one-click-linux-releases) above — no Rust, Node.js, or `-dev`/`-devel` packages are required.
+
+### Build Prerequisites
+
+- Rust toolchain (pinned in [`rust-toolchain.toml`](rust-toolchain.toml)): install via [rustup](https://rustup.rs).
+- Node.js 22+, `pnpm` 10, and `ffmpeg` / `ffprobe` on `PATH`.
+- System development headers:
+
+**Fedora**
 ```bash
 sudo dnf install -y webkit2gtk4.1-devel gtk3-devel libsoup3-devel javascriptcoregtk4.1-devel \
     openssl-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel dbus-devel \
-    ffmpeg-devel clang-devel alsa-lib-devel pipewire-devel libva-utils
+    alsa-lib-devel pipewire-devel ffmpeg
 ```
 
-### Ubuntu / Debian
+**Ubuntu / Debian**
 ```bash
 sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
     libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
     libxdo-dev libdbus-1-dev libasound2-dev ffmpeg pkg-config
 ```
 
-- `ffmpeg` and `ffprobe` 7+ on `PATH`, Node 22+, and `pnpm` 10.
-- Rust toolchain (pinned in [`rust-toolchain.toml`](rust-toolchain.toml)): install via [rustup](https://rustup.rs).
-
----
-
-## Build & Run
+**Arch Linux**
+```bash
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 libsoup3 librsvg libappindicator-gtk3 \
+    xdotool dbus alsa-lib ffmpeg pkgconf
+```
 
 ### Desktop App (Tauri 2)
 ```bash
 pnpm install
-pnpm --filter cutline-ui build          # Build the SolidJS frontend bundle
+pnpm build                              # Build the SolidJS frontend bundle
 
 cd src-tauri
 cargo run --release                     # Launch Flickline desktop app
@@ -153,7 +178,7 @@ pnpm wasm          # Rebuild ui/src/core/wasm after editing cl-model
 pnpm dev:mock      # Opens at http://localhost:1420
 ```
 
-### Command Line (`cutline-cli`)
+### Command Line (`flickline-cli`)
 ```bash
 cargo run -p cl-cli --release -- --help
 cargo run -p cl-cli --release -- probe clip.mp4
@@ -198,12 +223,12 @@ See [**`docs/DOCUMENTATION.md`**](docs/DOCUMENTATION.md) for the complete user &
 | `crates/cl-assets` | Built-in effects, transitions, 3D LUT recipes, SFX, stickers, text presets |
 | `crates/cl-project-io` | Persistence, autosave, backups, crash recovery, migrations, SRT/VTT/LRC captions |
 | `crates/cl-app` | Headless application core wrapped by the desktop shell |
-| `crates/cl-cli` | `cutline-cli` headless tool (probe, render, export, benchmarks) |
+| `crates/cl-cli` | `flickline-cli` headless tool (probe, render, export, benchmarks) |
 | `crates/cl-wasm`, `crates/cl-bindings` | WebAssembly model for browser mock mode & Specta TypeScript type generation |
 | `src-tauri/` | Tauri 2 desktop shell, IPC commands, events, `cl-frame://` & `cl-media://` custom schemes |
 | `ui/` | SolidJS + TypeScript reactive desktop interface |
 | `assets/` | Bundled effects, transitions, LUTs, CC0 sound effects, and open-source fonts |
-| `packaging/` | Linux `.desktop` entry, AppStream metainfo, application icon, Flatpak manifest |
+| `packaging/` | Linux `.desktop` entry, AppStream metainfo, application icon, install scripts, Flatpak manifest |
 
 ---
 

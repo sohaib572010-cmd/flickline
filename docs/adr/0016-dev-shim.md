@@ -15,7 +15,7 @@ only an unversioned `libX.so` to point at the runtime `libX.so.N`.
 
 ## Decision
 `scripts/dev-shim.sh` writes minimal `.pc` files (version from `rpm -q`, `-L<shim>/lib -lX`)
-and `libX.so -> /usr/lib64/libX.so.N` symlinks into `~/.cache/cutline-devshim`, and prints the
+and `libX.so -> /usr/lib64/libX.so.N` symlinks into `~/.cache/flickline-devshim`, and prints the
 `PKG_CONFIG_PATH`/`LIBRARY_PATH` exports. Real `.pc` files always win (a module is skipped when
 pkg-config already finds it without the shim), so the shim becomes a no-op once the owner
 installs the packages.

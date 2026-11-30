@@ -3,7 +3,7 @@
 Status: accepted (2026-11-29)
 
 ## Context
-Cutline needs a desktop shell with a rich UI and a native, GPU-heavy media engine.
+Flickline needs a desktop shell with a rich UI and a native, GPU-heavy media engine.
 
 ## Decision
 Use Tauri 2 (Rust + system WebView, WebKitGTK 4.1 on Linux). The UI is TypeScript/SolidJS

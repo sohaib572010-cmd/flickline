@@ -1,4 +1,4 @@
-/* Cutline design tokens (PLAN §1.1). Dark theme only in P0. */
+/* Flickline design tokens. Dark theme. */
 :root {
   --bg: #0c0c0e;
   --panel: #161619;

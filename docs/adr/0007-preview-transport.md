@@ -41,6 +41,6 @@ responder, long-poll) with up to **2 requests in flight** during playback.
 * The native GTK overlay fallback is **not needed** and is not built.
 
 ## Follow-up
-Re-run the harness inside the real Tauri app (`cutline-cli bench transport` + the app's
+Re-run the harness inside the real Tauri app (`flickline-cli bench transport` + the app's
 debug page) once the Tauri crate builds; update this ADR if Tauri's protocol handler adds
 measurable overhead over raw WebKit.

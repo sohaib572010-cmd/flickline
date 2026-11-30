@@ -106,7 +106,7 @@ fn engine() -> &'static Mutex<Engine> {
 /// Directories containing bundled fonts (`assets/fonts`).
 pub fn font_dirs() -> Vec<std::path::PathBuf> {
     let mut v = Vec::new();
-    if let Ok(d) = std::env::var("CUTLINE_ASSETS") {
+    if let Ok(d) = std::env::var("FLICKLINE_ASSETS") {
         v.push(Path::new(&d).join("fonts"));
     }
     if let Ok(exe) = std::env::current_exe()

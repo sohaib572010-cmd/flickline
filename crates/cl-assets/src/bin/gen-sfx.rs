@@ -9,7 +9,7 @@ fn main() -> std::io::Result<()> {
     }
     std::fs::write(
         dir.join("LICENSE.txt"),
-        "These sound effects were procedurally synthesized for Cutline (crates/cl-assets/src/sfx.rs).\nThey are dedicated to the public domain under CC0 1.0.\n",
+        "These sound effects were procedurally synthesized for Flickline (crates/cl-assets/src/sfx.rs).\nThey are dedicated to the public domain under CC0 1.0.\n",
     )?;
     println!("wrote {} SFX to {}", cl_assets::sfx::ALL.len(), dir.display());
     Ok(())

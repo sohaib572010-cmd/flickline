@@ -153,7 +153,7 @@ impl ProxyReader {
         let mut tail = [0u8; 24];
         f.read_exact(&mut tail)?;
         if &tail[16..24] != MAGIC {
-            return Err(MediaError::Decode("not a cutline proxy".into()));
+            return Err(MediaError::Decode("not a flickline proxy".into()));
         }
         let meta_len = u64::from_le_bytes(tail[0..8].try_into().map_err(|_| MediaError::Decode("bad footer".into()))?);
         let index_offset =

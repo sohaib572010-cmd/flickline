@@ -1,4 +1,4 @@
-// Film Roll — Cutline built-in transition (original work, MIT).
+// Film Roll — Flickline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let y = uv.y + p * 1.05;

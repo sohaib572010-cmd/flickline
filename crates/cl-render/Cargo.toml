@@ -1,6 +1,6 @@
 [package]
 name = "cl-render"
-description = "Cutline GPU compositor on wgpu: YUV conversion, transforms, blend modes, color, masks, effects, transitions, text"
+description = "Flickline GPU compositor on wgpu: YUV conversion, transforms, blend modes, color, masks, effects, transitions, text"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

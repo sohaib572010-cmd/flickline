@@ -1,4 +1,4 @@
-// Flash — Cutline built-in effect (original work, MIT).
+// Flash — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let ph = fract(fx.time * (0.3 + p_speed() / 40.0));

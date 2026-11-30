@@ -34,8 +34,8 @@ Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (
 | UI `eslint src tests` | **pass** | 0 errors, 0 warnings |
 | UI `prettier --check src tests` | **pass** | formatted |
 | UI `vitest run` | **63 passed (10 test files)** | `easing`, `inspector`, `ipc-contract`, `keyframes`, `keymap`, `mock`, `placement`, `store`, `time`, `timeline` |
-| Production UI build (`pnpm --filter cutline-ui build`) | **pass** | `ui/dist/` ready for Tauri shell |
-| Desktop release binary (`src-tauri/target/release/cutline`) | **pass** | built via `scripts/dev-shim.sh` |
+| Production UI build (`pnpm --filter flickline-ui build`) | **pass** | `ui/dist/` ready for Tauri shell |
+| Desktop release binary (`target/tauri/release/flickline`) | **pass** | built via `scripts/dev-shim.sh` |
 
 ## Phase status (PLAN §23)
 

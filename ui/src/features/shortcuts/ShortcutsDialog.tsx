@@ -38,7 +38,7 @@ export function ShortcutsDialog(props: { onClose: () => void }): JSX.Element {
       footer={
         <>
           <Select
-            value="Cutline default"
+            value="Flickline default"
             options={Object.keys(KEYMAP_PRESETS).map((k) => ({ value: k, label: k }))}
             onChange={(k) => save({ ...(KEYMAP_PRESETS[k] ?? {}) })}
           />

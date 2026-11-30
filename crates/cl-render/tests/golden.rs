@@ -206,7 +206,7 @@ fn render(scene: &Scene, t: Time) -> Option<Vec<u8>> {
     let (w, h, data) =
         r.render_rgba8(&f, &scene.provider, RenderOptions { width: W, height: H, quality: Quality::Full }).ok()?;
     assert_eq!((w, h), (W, H));
-    if let Ok(dir) = std::env::var("CUTLINE_DUMP") {
+    if let Ok(dir) = std::env::var("FLICKLINE_DUMP") {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let _ = image::save_buffer(

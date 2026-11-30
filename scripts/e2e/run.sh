@@ -5,10 +5,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source "$HOME/.cargo/env" 2>/dev/null || true
-WORK="${CUTLINE_E2E_DIR:-${TMPDIR:-/tmp}/cutline-e2e}"
+WORK="${FLICKLINE_E2E_DIR:-${TMPDIR:-/tmp}/flickline-e2e}"
 mkdir -p "$WORK"
 if [[ "${1:-}" != "--no-build" ]]; then
-  pnpm --filter cutline-ui build:mock >/dev/null
+  pnpm --filter flickline-ui build:mock >/dev/null
 fi
 [[ -f "$WORK/a.mp4" ]] || ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 \
   -f lavfi -i sine=frequency=440 -t 6 -c:v libx264 -pix_fmt yuv420p -c:a aac "$WORK/a.mp4"

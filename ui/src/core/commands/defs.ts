@@ -123,7 +123,7 @@ export function registerAllCommands(hooks: {
       id: 'player.fit',
       title: 'Fit preview to window',
       category: 'Playback',
-      run: () => window.dispatchEvent(new Event('cutline:player-fit')),
+      run: () => window.dispatchEvent(new Event('flickline:player-fit')),
     },
 
     {

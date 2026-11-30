@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Headless UI harness in real WebKitGTK 4.1 (the engine Tauri uses on Linux).
 
-Loads the mock UI build (ui/dist-mock, `pnpm --filter cutline-ui build:mock`)
+Loads the mock UI build (ui/dist-mock, `pnpm --filter flickline-ui build:mock`)
 in an offscreen WebView, optionally seeds the mock backend with a project
-JSON (`cutline-cli new-project` / `gen-stress`), then runs a JavaScript test
+JSON (`flickline-cli new-project` / `gen-stress`), then runs a JavaScript test
 script. The script is the body of an async function receiving `h` (helpers)
 and returns a JSON-serializable value, which is printed. Exit code 1 when the
 script throws or returns an object with `ok: false`.
@@ -49,7 +49,7 @@ const click = (el, o = {}) => { const r = el.getBoundingClientRect(); const x = 
 const ctxmenu = (el, x, y) => { const r = el.getBoundingClientRect();
   el.dispatchEvent(new MouseEvent('contextmenu', { clientX: x ?? r.left + r.width / 2, clientY: y ?? r.top + r.height / 2, bubbles: true, cancelable: true, button: 2 })); };
 const toasts = () => $$('.toast').map((t) => t.textContent.trim());
-const B = () => window.__cutlineBench;
+const B = () => window.__flicklineBench;
 const h = { sleep, until, $, $$, key, ptr, click, ctxmenu, toasts, B };
 """
 
@@ -74,10 +74,10 @@ def main():
     project = json.load(open(args[1])) if len(args) > 1 else None
 
     ctx = WebKit2.WebContext.get_default()
-    ctx.register_uri_scheme("cutline", on_scheme)
+    ctx.register_uri_scheme("flickline", on_scheme)
     sec = ctx.get_security_manager()
-    sec.register_uri_scheme_as_secure("cutline")
-    sec.register_uri_scheme_as_cors_enabled("cutline")
+    sec.register_uri_scheme_as_secure("flickline")
+    sec.register_uri_scheme_as_cors_enabled("flickline")
     ucm = WebKit2.UserContentManager()
     ucm.register_script_message_handler("harness")
     seed = "localStorage.clear();"
@@ -87,7 +87,7 @@ def main():
         meta = {"id": project["id"], "name": project["name"], "createdMs": now, "modifiedMs": now,
                 "duration": 0, "clipCount": clips, "cover": None}
         store = json.dumps({project["id"]: {"meta": meta, "project": project}})
-        seed += f"localStorage.setItem('cutline.mock.projects', {json.dumps(store)});"
+        seed += f"localStorage.setItem('flickline.mock.projects', {json.dumps(store)});"
     ucm.add_script(WebKit2.UserScript.new(seed, WebKit2.UserContentInjectedFrames.TOP_FRAME,
                                           WebKit2.UserScriptInjectionTime.START, None, None))
     view = WebKit2.WebView.new_with_user_content_manager(ucm)
@@ -129,8 +129,8 @@ def main():
       h.log = (...a) => post({{ log: a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') }});
       window.addEventListener('error', (e) => h.log('window.error: ' + e.message));
       try {{
-        await h.until(() => window.__cutlineBench && window.__cutlineBench.openProject, 10000);
-        if ({pid}) {{ await window.__cutlineBench.openProject({pid}); await h.sleep(800); }}
+        await h.until(() => window.__flicklineBench && window.__flicklineBench.openProject, 10000);
+        if ({pid}) {{ await window.__flicklineBench.openProject({pid}); await h.sleep(800); }}
         const value = await (async (h) => {{ {script} }})(h);
         post({{ value }});
       }} catch (e) {{ post({{ error: String(e && e.stack || e) }}); }}
@@ -146,7 +146,7 @@ def main():
     win.set_default_size(1600, 900)
     win.add(view)
     win.show_all()
-    view.load_uri("cutline://app/index.html")
+    view.load_uri("flickline://app/index.html")
     GLib.timeout_add_seconds(120, lambda: (result.update({"error": "timeout"}), Gtk.main_quit()))
     Gtk.main()
     if logs:

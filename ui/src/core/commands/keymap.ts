@@ -190,7 +190,7 @@ export function effectiveKeymap(overrides: Record<string, string[]>): Record<str
 
 /** Alternative presets offered in the shortcuts dialog. */
 export const KEYMAP_PRESETS: Record<string, Record<string, string[]>> = {
-  'Cutline default': {},
+  'Flickline default': {},
   'Premiere-like': {
     'clip.split': ['Ctrl+K'],
     'clip.splitAll': ['Ctrl+Shift+K'],

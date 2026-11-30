@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "pnpm --filter cutline-ui dev",
-    "beforeBuildCommand": "pnpm --filter cutline-ui build"
+    "beforeDevCommand": "pnpm --filter flickline-ui dev",
+    "beforeBuildCommand": "pnpm --filter flickline-ui build"
   },
   "app": {
     "withGlobalTauri": false,

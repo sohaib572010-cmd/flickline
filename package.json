@@ -1,14 +1,14 @@
 {
-  "name": "cutline-workspace",
+  "name": "flickline-workspace",
   "private": true,
   "packageManager": "pnpm@10.0.0",
   "scripts": {
-    "dev": "pnpm --filter cutline-ui dev",
-    "dev:mock": "pnpm --filter cutline-ui dev:mock",
-    "build": "pnpm --filter cutline-ui build",
-    "lint": "pnpm --filter cutline-ui lint",
-    "typecheck": "pnpm --filter cutline-ui typecheck",
-    "test": "pnpm --filter cutline-ui test",
+    "dev": "pnpm --filter flickline-ui dev",
+    "dev:mock": "pnpm --filter flickline-ui dev:mock",
+    "build": "pnpm --filter flickline-ui build",
+    "lint": "pnpm --filter flickline-ui lint",
+    "typecheck": "pnpm --filter flickline-ui typecheck",
+    "test": "pnpm --filter flickline-ui test",
     "wasm": "bash scripts/build-wasm.sh",
     "bindings": "cargo run -q -p cl-bindings"
   }

@@ -1,4 +1,4 @@
-//! `cutline-cli` — headless entry point for the engine (§6.10).
+//! `flickline-cli` — headless entry point for the engine (§6.10).
 
 mod bench;
 mod commands;
@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "cutline-cli", version, about = "Cutline headless tools")]
+#[command(name = "flickline-cli", version, about = "Flickline headless tools")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -72,7 +72,7 @@ enum Cmd {
     /// and record them in the project file.
     Proxy {
         project: PathBuf,
-        /// Output directory (default: $XDG_CACHE_HOME/cutline/proxies).
+        /// Output directory (default: $XDG_CACHE_HOME/flickline/proxies).
         #[arg(long)]
         dir: Option<PathBuf>,
     },

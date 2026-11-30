@@ -30,8 +30,8 @@ const [catalog, setCatalog] = createSignal<FontInfo[]>(GENERIC_FONTS);
 const [loaded, setLoaded] = createSignal(false);
 export { catalog as fontCatalog, loaded as fontsLoaded };
 
-const LS_RECENT = 'cutline.fonts.recent';
-const LS_FAV = 'cutline.fonts.favorites';
+const LS_RECENT = 'flickline.fonts.recent';
+const LS_FAV = 'flickline.fonts.favorites';
 const readList = (k: string): string[] => {
   try {
     const v = JSON.parse(localStorage.getItem(k) ?? '[]') as unknown;
@@ -76,7 +76,7 @@ function injectFaces(list: FontInfo[]): void {
     .join('\n');
   if (!styleEl) {
     styleEl = document.createElement('style');
-    styleEl.dataset.cutline = 'user-fonts';
+    styleEl.dataset.flickline = 'user-fonts';
     document.head.appendChild(styleEl);
   }
   styleEl.textContent = rules;

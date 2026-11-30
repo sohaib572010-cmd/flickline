@@ -1,4 +1,4 @@
-//! The Cutline project model (§7), commands (§8), undo, validation and pure
+//! The Flickline project model (§7), commands (§8), undo, validation and pure
 //! timeline evaluation (§9.2 step 1). No I/O; compiles to WASM for the UI's
 //! mock backend.
 

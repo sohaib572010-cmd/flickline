@@ -16,7 +16,7 @@ fn have_ffmpeg() -> bool {
 fn fixtures() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("cutline-media-tests-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("flickline-media-tests-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("mkdir");
         let ff = |args: &[&str]| {
             let st = Command::new("ffmpeg")

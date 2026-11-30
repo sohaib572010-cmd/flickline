@@ -1,6 +1,6 @@
 [package]
 name = "cl-media"
-description = "Cutline media pipeline: probe, decode (FFmpeg CLI backend; ffmpeg-next behind `native`), caches, thumbnails, waveforms, proxies"
+description = "Flickline media pipeline: probe, decode (FFmpeg CLI backend; ffmpeg-next behind `native`), caches, thumbnails, waveforms, proxies"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

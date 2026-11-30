@@ -1,6 +1,6 @@
 [package]
 name = "cl-bindings"
-description = "Generates TypeScript bindings for the Cutline model and IPC types (ADR-0012)"
+description = "Generates TypeScript bindings for the Flickline model and IPC types (ADR-0012)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

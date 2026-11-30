@@ -1,5 +1,5 @@
 {
-  "comment": "Cutline text animation presets. In addition to clip fields, text presets may set a glyph mode: typewriter (reveal glyphs), rise (per-glyph rise+fade), wave (per-glyph sine offset), pop (per-glyph scale), and spread (letter spacing). 'reveal' is the 0..1 fraction of glyphs shown.",
+  "comment": "Flickline text animation presets. In addition to clip fields, text presets may set a glyph mode: typewriter (reveal glyphs), rise (per-glyph rise+fade), wave (per-glyph sine offset), pop (per-glyph scale), and spread (letter spacing). 'reveal' is the 0..1 fraction of glyphs shown.",
   "presets": [
     {"id": "textFade", "name": "Fade", "kind": "in", "ease": "outQuad", "mirrorOut": true, "keys": [{"t": 0, "opacity": 0}, {"t": 1, "opacity": 1}]},
     {"id": "typewriter", "name": "Typewriter", "kind": "in", "ease": "linear", "mirrorOut": true, "glyph": "typewriter", "keys": [{"t": 0, "reveal": 0}, {"t": 1, "reveal": 1}]},

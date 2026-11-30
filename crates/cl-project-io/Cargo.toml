@@ -1,6 +1,6 @@
 [package]
 name = "cl-project-io"
-description = "Cutline project storage: atomic save, autosave, backups, recovery, migrations, relink, caption formats"
+description = "Flickline project storage: atomic save, autosave, backups, recovery, migrations, relink, caption formats"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,4 +1,4 @@
-// RGB Split — Cutline built-in effect (original work, MIT).
+// RGB Split — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let k = p_intensity() / 100.0 * 0.03 * (0.6 + 0.4 * sin(fx.time * p_speed() / 10.0));
     let r = sample_src(uv + vec2<f32>(k, 0.0)).r;

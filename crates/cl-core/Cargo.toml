@@ -1,6 +1,6 @@
 [package]
 name = "cl-core"
-description = "Cutline core types: flick time, rationals, ids, geometry, color"
+description = "Flickline core types: flick time, rationals, ids, geometry, color"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

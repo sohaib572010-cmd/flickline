@@ -1,4 +1,4 @@
-// Super 8 — Cutline built-in effect (original work, MIT).
+// Super 8 — Flickline built-in effect (original work, MIT).
 fn effect(uv0: vec2<f32>) -> vec4<f32> {
     let k = p_intensity() / 100.0;
     let f = floor(fx.time * 18.0);

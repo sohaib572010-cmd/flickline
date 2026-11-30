@@ -28,12 +28,13 @@ Flickline is a fast, offline, GPU-accelerated non-linear video editor built nati
    - [Workspace & Crate Map](#42-workspace--crate-map)
    - [Key Architectural Decisions](#43-key-architectural-decisions)
 5. [Keyboard Shortcuts](#5-keyboard-shortcuts)
-6. [Headless CLI (`cutline-cli`)](#6-headless-cli-cutline-cli)
+6. [Headless CLI (`flickline-cli`)](#6-headless-cli-flickline-cli)
 7. [Storage Paths & Environment Variables](#7-storage-paths--environment-variables)
 8. [Performance & Benchmarks](#8-performance--benchmarks)
 9. [Building from Source & Testing](#9-building-from-source--testing)
-10. [Troubleshooting](#10-troubleshooting)
-11. [Licensing & Third-Party Notices](#11-licensing--third-party-notices)
+10. [Contributing & Hardware Testing](#10-contributing--hardware-testing)
+11. [Troubleshooting](#11-troubleshooting)
+12. [Licensing & Third-Party Notices](#12-licensing--third-party-notices)
 
 ---
 
@@ -206,7 +207,7 @@ Color processing runs in linear **`Rgba16Float`** precision with HDR highlight k
 | `crates/cl-assets` | Compile-time embedded WGSL effects (51), transitions (42), procedural 33³ LUTs (39), CC0 WAV SFX (36), stickers (297), text presets |
 | `crates/cl-project-io` | Atomic persistence, autosave, rotating backups, crash recovery, schema migrations, media relinking, SRT/VTT/LRC captions |
 | `crates/cl-app` | Headless application controller orchestrating all subsystems; wrapped by the Tauri shell and testable without a GUI |
-| `crates/cl-cli` | `cutline-cli` scriptable headless CLI for media probing, project creation, frame rendering, proxy generation, export, and benchmarking |
+| `crates/cl-cli` | `flickline-cli` scriptable headless CLI for media probing, project creation, frame rendering, proxy generation, export, and benchmarking |
 | `crates/cl-wasm` | WebAssembly compilation target of `cl-model` powering browser mock-mode UI development |
 | `crates/cl-bindings` | Automatic Specta TypeScript type generator (`ui/src/core/ipc/bindings.ts`) |
 | `src-tauri/` | Isolated Tauri 2 shell (`ADR-0014`), XDG portal dialogs, `cl-frame://` and `cl-media://` custom URI protocols, NVIDIA/Wayland WebKitGTK safeguards |
@@ -294,16 +295,16 @@ Flickline ships with a customizable keymap supporting **Flickline Default**, **P
 
 ---
 
-## 6. Headless CLI (`cutline-cli`)
+## 6. Headless CLI (`flickline-cli`)
 
-Flickline includes a scriptable command-line interface (`cutline-cli`) for automated rendering, batch exports, proxy generation, media inspection, and performance benchmarking:
+Flickline includes a scriptable command-line interface (`flickline-cli`) for automated rendering, batch exports, proxy generation, media inspection, and performance benchmarking:
 
 ```bash
 # Inspect media metadata as JSON
-cutline-cli probe clip.mp4
+flickline-cli probe clip.mp4
 
 # Assemble a project programmatically with transitions, filters, and titles
-cutline-cli new-project \
+flickline-cli new-project \
   --media clip1.mp4 clip2.mp4 \
   --title "Opening Title" \
   --transition tr.mix \
@@ -311,20 +312,20 @@ cutline-cli new-project \
   --out demo.json
 
 # Render a single frame on the GPU to PNG or JPEG
-cutline-cli render-frame demo.json --time 00:00:02:00 --out frame.png
+flickline-cli render-frame demo.json --time 00:00:02:00 --out frame.png
 
 # Generate low-latency indexed MJPEG (.cljpg) editing proxies
-cutline-cli proxy demo.json
+flickline-cli proxy demo.json
 
 # Export a project using a built-in preset (1080p-h264, 720p-hevc, 4k-av1, 1080p-prores, 1080p-vp9)
-cutline-cli export demo.json --preset 1080p-h264 --out output.mp4
+flickline-cli export demo.json --preset 1080p-h264 --out output.mp4
 
 # List detected GPU adapters and built-in shaders/LUTs
-cutline-cli adapters
-cutline-cli assets
+flickline-cli adapters
+flickline-cli assets
 
 # Run engine benchmarks (render, scrub, model, playback, decode)
-cutline-cli bench --help
+flickline-cli bench --help
 ```
 
 ---
@@ -337,11 +338,11 @@ Flickline follows the XDG Base Directory Specification:
 
 | Purpose | Default Path |
 |---|---|
-| Configuration (`settings.json`, `keymap.json`) | `$XDG_CONFIG_HOME/cutline` (`~/.config/cutline`) |
-| Derived caches (thumbnails, waveforms, `.cljpg` proxies) | `$XDG_CACHE_HOME/cutline` (`~/.cache/cutline`) |
-| User assets (imported `.cube` LUTs, stickers, fonts) | `$XDG_DATA_HOME/cutline` (`~/.local/share/cutline`) |
-| State & logs | `$XDG_STATE_HOME/cutline` (`~/.local/state/cutline`) |
-| Projects & default exports | `~/Videos/Cutline/Projects` & `~/Videos/Cutline/Exports` |
+| Configuration (`settings.json`, `keymap.json`) | `$XDG_CONFIG_HOME/flickline` (`~/.config/flickline`) |
+| Derived caches (thumbnails, waveforms, `.cljpg` proxies) | `$XDG_CACHE_HOME/flickline` (`~/.cache/flickline`) |
+| User assets (imported `.cube` LUTs, stickers, fonts) | `$XDG_DATA_HOME/flickline` (`~/.local/share/flickline`) |
+| State & logs | `$XDG_STATE_HOME/flickline` (`~/.local/state/flickline`) |
+| Projects & default exports | `~/Videos/Flickline/Projects` & `~/Videos/Flickline/Exports` |
 
 *(Projects root and export folders are configurable in Settings and the Export dialog.)*
 
@@ -349,9 +350,9 @@ Flickline follows the XDG Base Directory Specification:
 
 | Variable | Description |
 |---|---|
-| `CUTLINE_ADAPTER` | Override `wgpu` GPU adapter selection (e.g. `vulkan`, `gl`, `high`, `low`, or adapter substring) |
-| `CUTLINE_FFMPEG` / `CUTLINE_FFPROBE` | Custom paths to `ffmpeg` and `ffprobe` executables |
-| `CUTLINE_ASSETS` | Override directory searched for bundled runtime assets (e.g. `fonts/`) |
+| `FLICKLINE_ADAPTER` | Override `wgpu` GPU adapter selection (e.g. `vulkan`, `gl`, `high`, `low`, or adapter substring) |
+| `FLICKLINE_FFMPEG` / `FLICKLINE_FFPROBE` | Custom paths to `ffmpeg` and `ffprobe` executables |
+| `FLICKLINE_ASSETS` | Override directory searched for bundled runtime assets (e.g. `fonts/`) |
 | `WEBKIT_DISABLE_DMABUF_RENDERER` | Set to `1` to force WebKitGTK compatibility rendering (auto-enabled on NVIDIA + Wayland) |
 | `RUST_LOG` | Configure tracing log verbosity (default: `info,wgpu_core=warn,wgpu_hal=warn,naga=warn`) |
 
@@ -375,6 +376,8 @@ Measured on Linux with an NVIDIA GeForce RTX 2050 (Vulkan) and WebKitGTK 2.54.3 
 ---
 
 ## 9. Building from Source & Testing
+
+> **Note:** End users do **not** need Rust, Node.js, or `-dev`/`-devel` libraries — simply download a prebuilt package from [Section 2](#2-installation--linux-distribution-support).
 
 ### Prerequisites
 
@@ -445,16 +448,26 @@ scripts/e2e/run.sh
 
 ---
 
-## 10. Troubleshooting
+## 10. Contributing & Hardware Testing
+
+Flickline is community-driven and welcomes Issues and Pull Requests from everyone:
+
+- **Linux Distribution Testing:** Help validate the AppImage, `.deb`, `.rpm`, and portable `.tar.gz` across Debian, Ubuntu, Fedora, Arch, openSUSE, NixOS, Void, Gentoo, Linux Mint, Pop!_OS, and derivative distros.
+- **GPU & Driver Coverage (NVIDIA, AMD, Intel):** Open an Issue or PR sharing test results for Vulkan/OpenGL compositing, timeline scrubbing, and hardware export (NVENC/VAAPI) on **NVIDIA**, **AMD**, and **Intel** GPUs across both **Wayland** and **X11**. Please include your distribution, GPU model, driver version, display server, and the output of `flickline-cli adapters`.
+- **Code, Shaders & Packaging:** Pull Requests for bug fixes, WGSL effects/transitions, UI enhancements, and distribution packaging (AUR, Flatpak, Nix) are always welcome.
+
+---
+
+## 11. Troubleshooting
 
 - **Blank or flickering window on NVIDIA + Wayland:** Flickline automatically sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when `/proc/driver/nvidia` and `WAYLAND_DISPLAY` are detected. You can also toggle *Compatibility rendering* under **Settings → Performance** or export `WEBKIT_DISABLE_DMABUF_RENDERER=1` manually.
-- **Wrong GPU selected on dual-GPU laptops:** Run `cutline-cli adapters` to list available Vulkan/GL devices and set `CUTLINE_ADAPTER=<name>` (or `high` for discrete GPU).
+- **Wrong GPU selected on dual-GPU laptops:** Run `flickline-cli adapters` to list available Vulkan/GL devices and set `FLICKLINE_ADAPTER=<name>` (or `high` for discrete GPU).
 - **Hardware export unavailable:** Verify `ffmpeg -encoders | grep -E "nvenc|vaapi"` works on your system. Flickline automatically falls back to software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `prores_ks`) if hardware acceleration is unavailable.
 - **Long-GOP 4K scrubbing feels slow:** Enable proxy generation from the Media panel right-click menu to generate fast intra-frame `.cljpg` editing proxies.
 - **Audio device not listed or no sound:** Open **Settings → Audio** to select your active PipeWire/ALSA output and input devices without restarting Flickline.
 
 ---
 
-## 11. Licensing & Third-Party Notices
+## 12. Licensing & Third-Party Notices
 
 Flickline is released under the **MIT License** ([`LICENSE`](../LICENSE)). For full third-party dependency licenses, FFmpeg separation notes, and asset attributions (including CC0 sound effects and SIL OFL fonts), see [`docs/LICENSING.md`](LICENSING.md).

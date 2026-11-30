@@ -1,4 +1,4 @@
-// Shake — Cutline built-in effect (original work, MIT).
+// Shake — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let k = p_intensity() / 100.0;
     let t = fx.time * (5.0 + p_speed() / 5.0);

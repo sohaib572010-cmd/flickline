@@ -14,8 +14,8 @@ FONT_DIR="$SHARE_DIR/flickline/fonts"
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR" "$FONT_DIR"
 
 install -m 755 "$SCRIPT_DIR/flickline" "$BIN_DIR/flickline"
-if [[ -f "$SCRIPT_DIR/cutline-cli" ]]; then
-  install -m 755 "$SCRIPT_DIR/cutline-cli" "$BIN_DIR/cutline-cli"
+if [[ -f "$SCRIPT_DIR/flickline-cli" ]]; then
+  install -m 755 "$SCRIPT_DIR/flickline-cli" "$BIN_DIR/flickline-cli"
 fi
 
 if [[ -d "$SCRIPT_DIR/fonts" ]]; then
@@ -36,7 +36,7 @@ command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t 
 
 echo "Flickline installed to $BIN_DIR/flickline"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
-  echo "Note: add $BIN_DIR to your PATH to launch 'flickline' or 'cutline-cli' from a terminal."
+  echo "Note: add $BIN_DIR to your PATH to launch 'flickline' or 'flickline-cli' from a terminal."
 fi
 if ! command -v ffmpeg >/dev/null 2>&1; then
   echo ""

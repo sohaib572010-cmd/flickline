@@ -90,8 +90,8 @@ impl GpuContext {
     /// Creates a device on the best adapter for `pref`, trying candidates in
     /// rank order until one yields a working device.
     pub fn new(pref: &AdapterPref) -> Result<Self, RenderError> {
-        // `CUTLINE_ADAPTER` overrides the preference (tests, troubleshooting).
-        let env_pref = std::env::var("CUTLINE_ADAPTER").ok().map(|v| AdapterPref::parse(&v));
+        // `FLICKLINE_ADAPTER` overrides the preference (tests, troubleshooting).
+        let env_pref = std::env::var("FLICKLINE_ADAPTER").ok().map(|v| AdapterPref::parse(&v));
         let pref = env_pref.as_ref().unwrap_or(pref);
         let inst = instance();
         let mut adapters = pollster::block_on(inst.enumerate_adapters(wgpu::Backends::all()));
@@ -106,7 +106,7 @@ impl GpuContext {
                 features |= wgpu::Features::FLOAT32_FILTERABLE;
             }
             let desc = wgpu::DeviceDescriptor {
-                label: Some("cutline"),
+                label: Some("flickline"),
                 required_features: features,
                 required_limits: limits.clone(),
                 memory_hints: wgpu::MemoryHints::Performance,

@@ -1,13 +1,13 @@
 [package]
 name = "cl-cli"
-description = "cutline-cli: headless probe, render-frame, export, benchmarks and fixture generators"
+description = "flickline-cli: headless probe, render-frame, export, benchmarks and fixture generators"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "cutline-cli"
+name = "flickline-cli"
 path = "src/main.rs"
 
 [dependencies]

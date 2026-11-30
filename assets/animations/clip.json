@@ -1,5 +1,5 @@
 {
-  "comment": "Cutline clip animation presets. Keys are sampled over normalized progress t in [0,1]. Fields are multipliers (opacity, scale) or offsets (x, y in canvas-normalized units, rotation in degrees, blur 0..1). Presets with mirrorOut generate an Out preset by time reversal.",
+  "comment": "Flickline clip animation presets. Keys are sampled over normalized progress t in [0,1]. Fields are multipliers (opacity, scale) or offsets (x, y in canvas-normalized units, rotation in degrees, blur 0..1). Presets with mirrorOut generate an Out preset by time reversal.",
   "presets": [
     {"id": "fade", "name": "Fade", "kind": "in", "ease": "outQuad", "mirrorOut": true, "keys": [{"t": 0, "opacity": 0}, {"t": 1, "opacity": 1}]},
     {"id": "zoom1", "name": "Zoom 1", "kind": "in", "ease": "outCubic", "mirrorOut": true, "keys": [{"t": 0, "scale": 0.6, "opacity": 0}, {"t": 1, "scale": 1, "opacity": 1}]},

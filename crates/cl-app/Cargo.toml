@@ -1,6 +1,6 @@
 [package]
 name = "cl-app"
-description = "Cutline application core: project sessions, editing, media jobs, playback + audio, export and settings behind one headless API (wrapped by src-tauri)"
+description = "Flickline application core: project sessions, editing, media jobs, playback + audio, export and settings behind one headless API (wrapped by src-tauri)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

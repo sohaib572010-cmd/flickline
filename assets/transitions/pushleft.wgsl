@@ -1,4 +1,4 @@
-// Push Left — Cutline built-in transition (original work, MIT).
+// Push Left — Flickline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let dir = vec2<f32>(1.0, 0.0);
     let qa = uv + dir * fx.progress;

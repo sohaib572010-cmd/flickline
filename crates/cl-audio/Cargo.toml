@@ -1,6 +1,6 @@
 [package]
 name = "cl-audio"
-description = "Cutline audio engine: mixer, DSP, time-stretch, voice changer, loudness, beat detection, real-time output"
+description = "Flickline audio engine: mixer, DSP, time-stretch, voice changer, loudness, beat detection, real-time output"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

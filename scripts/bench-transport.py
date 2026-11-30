@@ -6,11 +6,11 @@ uses on Linux) and measures:
   (a) custom URI scheme responses (the mechanism wry/Tauri custom protocols use),
   (b) Tauri Channel emulation: a native->JS notification followed by a
       custom-scheme fetch (how Tauri delivers large Channel payloads),
-  (c) an authenticated localhost WebSocket served by `cutline-cli bench
+  (c) an authenticated localhost WebSocket served by `flickline-cli bench
       transport-server`.
 Results are printed and written to docs/bench/transport.json.
 
-Usage: scripts/bench-transport.py [path/to/cutline-cli]
+Usage: scripts/bench-transport.py [path/to/flickline-cli]
 """
 import json
 import os
@@ -26,7 +26,7 @@ gi.require_version("Soup", "3.0")
 from gi.repository import Gio, GLib, Gtk, Soup, WebKit2  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CLI = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target/release/cutline-cli")
+CLI = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "target/release/flickline-cli")
 SIZES = [(1920, 1080), (1280, 720)]
 FRAME = 0
 HARNESS = open(os.path.join(ROOT, "bench/transport/harness.html"), "rb").read()
@@ -79,7 +79,7 @@ def run_size(w, h):
         Gtk.main_quit()
 
     ucm.connect("script-message-received::bench", on_msg)
-    win = Gtk.Window(title="cutline transport bench")
+    win = Gtk.Window(title="Flickline transport bench")
     win.set_default_size(520, 400)
     win.add(view)
     win.show_all()

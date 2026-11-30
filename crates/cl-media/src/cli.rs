@@ -4,9 +4,9 @@ use crate::{MediaError, Result};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// Path to a tool, honoring `CUTLINE_FFMPEG` / `CUTLINE_FFPROBE`.
+/// Path to a tool, honoring `FLICKLINE_FFMPEG` / `FLICKLINE_FFPROBE`.
 pub fn tool(name: &str) -> PathBuf {
-    let var = format!("CUTLINE_{}", name.to_uppercase());
+    let var = format!("FLICKLINE_{}", name.to_uppercase());
     std::env::var_os(var).map_or_else(|| PathBuf::from(name), PathBuf::from)
 }
 

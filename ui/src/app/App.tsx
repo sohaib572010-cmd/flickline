@@ -59,9 +59,9 @@ export function App(): JSX.Element {
     const unKeys = installKeyHandler(contexts);
     // Headless harness hook (scripts/bench-timeline.py), mock/dev builds only.
     if (api().kind === 'mock') {
-      const w = window as unknown as { __cutlineBench?: Record<string, unknown> };
-      w.__cutlineBench = {
-        ...w.__cutlineBench,
+      const w = window as unknown as { __flicklineBench?: Record<string, unknown> };
+      w.__flicklineBench = {
+        ...w.__flicklineBench,
         openProject,
         // Read-only state probe for UI harness assertions.
         state: () => ({
@@ -114,7 +114,7 @@ export function App(): JSX.Element {
               ? { x: position.x, y: position.y }
               : null;
         if (hit) {
-          window.dispatchEvent(new CustomEvent('cutline:native-file-drop', { detail: { assets, ...hit } }));
+          window.dispatchEvent(new CustomEvent('flickline:native-file-drop', { detail: { assets, ...hit } }));
           return;
         }
       }

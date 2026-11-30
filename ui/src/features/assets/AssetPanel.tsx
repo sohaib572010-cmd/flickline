@@ -31,7 +31,7 @@ const dragData = (e: DragEvent, kind: string, id: string, ids?: string[]): void 
   // Only our own type: a URI list would make the native (wry) handler treat
   // the drag as an OS file drop and swallow it before the timeline sees it.
   dt.clearData();
-  dt.setData('application/x-cutline', JSON.stringify({ kind, id, ids: ids ?? [id] }));
+  dt.setData('application/x-flickline', JSON.stringify({ kind, id, ids: ids ?? [id] }));
   dt.effectAllowed = 'copy';
 };
 

@@ -32,7 +32,7 @@ fn types() -> Types {
 }
 
 /// specta-typescript renders every float as `number | null` (NaN/Infinity
-/// serialize to null). Cutline never emits non-finite floats (the model
+/// serialize to null). Flickline never emits non-finite floats (the model
 /// clamps/validates them), so map f32/f64 to plain `number` while keeping
 /// `Option<_>` nullability intact.
 fn fix_floats(dt: &mut specta::datatype::DataType, number: &specta::datatype::DataType) {

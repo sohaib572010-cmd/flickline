@@ -1,6 +1,6 @@
 [package]
 name = "cl-engine"
-description = "Cutline playback engine: services, scheduler, A/V clock, preview frame producer and transport"
+description = "Flickline playback engine: services, scheduler, A/V clock, preview frame producer and transport"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

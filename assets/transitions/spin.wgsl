@@ -1,4 +1,4 @@
-// Spin — Cutline built-in transition (original work, MIT).
+// Spin — Flickline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let a = vec2<f32>(fx.aspect, 1.0);

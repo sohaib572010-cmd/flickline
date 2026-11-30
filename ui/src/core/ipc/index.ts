@@ -1,6 +1,6 @@
 import type { Backend } from './backend';
 
-declare const __CUTLINE_MOCK__: boolean;
+declare const __FLICKLINE_MOCK__: boolean;
 
 let backend: Backend | null = null;
 
@@ -9,7 +9,7 @@ export const inTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_
 
 export async function initBackend(): Promise<Backend> {
   if (backend) return backend;
-  if (!__CUTLINE_MOCK__ && inTauri()) {
+  if (!__FLICKLINE_MOCK__ && inTauri()) {
     const { TauriBackend } = await import('./tauri');
     backend = new TauriBackend();
   } else {

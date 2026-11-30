@@ -1,4 +1,4 @@
-// Bokeh Glow — Cutline built-in effect (original work, MIT).
+// Bokeh Glow — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let base = sample_src(uv);
     var acc = vec3<f32>(0.0);

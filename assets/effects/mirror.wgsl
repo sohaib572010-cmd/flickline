@@ -1,4 +1,4 @@
-// Mirror — Cutline built-in effect (original work, MIT).
+// Mirror — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     var q = uv;
     q.x = 0.5 - abs(q.x - 0.5);

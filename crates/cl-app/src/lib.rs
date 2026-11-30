@@ -1,4 +1,4 @@
-//! Cutline application core (ADR-0015).
+//! Flickline application core (ADR-0015).
 //!
 //! Everything the desktop shell does, behind one headless, thread-safe API:
 //! project lifecycle (list/create/open/rename/duplicate/delete), the editor

@@ -1,4 +1,4 @@
-// Motion Blur — Cutline built-in effect (original work, MIT).
+// Motion Blur — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let a = radians(p_angle());
     let dir = vec2<f32>(cos(a), sin(a)) * p_intensity() * 0.6 * px();

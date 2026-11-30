@@ -1,4 +1,4 @@
-// Cutline shared WGSL library: color, noise, SDF shapes, blend modes.
+// Flickline shared WGSL library: color, noise, SDF shapes, blend modes.
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,

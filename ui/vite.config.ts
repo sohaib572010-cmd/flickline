@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [solid()],
   clearScreen: false,
   define: {
-    __CUTLINE_MOCK__: JSON.stringify(mode === 'mock'),
+    __FLICKLINE_MOCK__: JSON.stringify(mode === 'mock'),
   },
   server: { port: 1420, strictPort: true },
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 4000 },

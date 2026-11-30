@@ -1,6 +1,6 @@
 [package]
 name = "cl-assets"
-description = "Cutline built-in content: effect/transition manifests + WGSL, procedural LUTs and SFX, text presets, stickers"
+description = "Flickline built-in content: effect/transition manifests + WGSL, procedural LUTs and SFX, text presets, stickers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

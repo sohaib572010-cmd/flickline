@@ -1,4 +1,4 @@
-// Luma Wipe — Cutline built-in transition (original work, MIT).
+// Luma Wipe — Flickline built-in transition (original work, MIT).
 fn pattern(uv: vec2<f32>, kind: f32) -> f32 {
     if (kind < 0.5) { return fbm(uv * 3.0); }
     if (kind < 1.5) { return length((uv - 0.5) * vec2<f32>(fx.aspect, 1.0)) * 1.3; }

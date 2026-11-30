@@ -2,7 +2,7 @@
 //!
 //! Posters, filmstrip sheets and waveform peaks are generated lazily the first
 //! time the UI asks for them (which naturally prioritises what is visible) and
-//! cached on disk under `$XDG_CACHE_HOME/cutline/{thumbs,waveforms}/<hash>/`,
+//! cached on disk under `$XDG_CACHE_HOME/flickline/{thumbs,waveforms}/<hash>/`,
 //! keyed by the media content hash so they survive project reloads and are
 //! shared between projects. Concurrent requests for the same resource wait for
 //! one generator instead of spawning duplicate ffmpeg processes.

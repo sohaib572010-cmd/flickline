@@ -1,5 +1,5 @@
 # Flatpak manifest (PLAN §22). Build:
-#   pnpm install && pnpm --filter cutline-ui build
+#   pnpm install && pnpm --filter flickline-ui build
 #   flatpak-builder --user --install --force-clean build packaging/flatpak/app.flickline.Flickline.yml
 # Cargo sources must be vendored for offline builds (flatpak-cargo-generator) before publishing.
 app-id: app.flickline.Flickline

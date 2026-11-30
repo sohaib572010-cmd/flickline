@@ -41,7 +41,7 @@ import { MockCompositor } from './mockRender';
 import { FLICKS_PER_SECOND, secondsToFlicks } from '../time';
 import { uuidv7 } from '../util';
 
-const LS_KEY = 'cutline.mock.projects';
+const LS_KEY = 'flickline.mock.projects';
 
 interface Stored {
   meta: ProjectMeta;

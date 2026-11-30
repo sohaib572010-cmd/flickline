@@ -1289,7 +1289,7 @@ impl App {
         out
     }
 
-    /// Imports user image/animated stickers into `$XDG_DATA_HOME/cutline/stickers/`.
+    /// Imports user image/animated stickers into `$XDG_DATA_HOME/flickline/stickers/`.
     pub fn import_sticker(&self, paths: &[PathBuf]) -> Result<Vec<CustomAsset>> {
         let dir = self.paths.data_dir.join("stickers");
         std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;

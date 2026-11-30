@@ -1,4 +1,4 @@
-// Burn — Cutline built-in transition (original work, MIT).
+// Burn — Flickline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let n = fbm(uv * 4.0 + 3.0);
     let t = fx.progress * 1.3 - 0.15;

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PREFIX="${PREFIX:-$HOME/.local}"
-rm -f "$PREFIX/bin/flickline" "$PREFIX/bin/cutline-cli"
+rm -f "$PREFIX/bin/flickline" "$PREFIX/bin/flickline-cli"
 rm -f "$PREFIX/share/applications/flickline.desktop"
 rm -f "$PREFIX/share/icons/hicolor/512x512/apps/flickline.png"
 rm -rf "$PREFIX/share/flickline"

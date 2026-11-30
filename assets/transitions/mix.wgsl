@@ -1,2 +1,2 @@
-// Mix — Cutline built-in transition (original work, MIT).
+// Mix — Flickline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> { return mix(sample_src(uv), sample_to(uv), fx.progress); }

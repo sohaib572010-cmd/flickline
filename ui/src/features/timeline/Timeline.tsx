@@ -420,8 +420,8 @@ export function Timeline(): JSX.Element {
       clearDropPreview();
       cancelDrag();
     };
-    window.addEventListener('cutline:native-file-drop', onNativeDrop);
-    window.addEventListener('cutline:native-file-drop', onNativeDropAny);
+    window.addEventListener('flickline:native-file-drop', onNativeDrop);
+    window.addEventListener('flickline:native-file-drop', onNativeDropAny);
     window.addEventListener('dragend', onNativeDropAny, true);
     window.addEventListener('drop', onNativeDropAny, true);
     window.addEventListener('blur', onBlur);
@@ -429,8 +429,8 @@ export function Timeline(): JSX.Element {
       ro.disconnect();
       cancelAnimationFrame(raf);
       window.clearTimeout(dropTimer);
-      window.removeEventListener('cutline:native-file-drop', onNativeDrop);
-      window.removeEventListener('cutline:native-file-drop', onNativeDropAny);
+      window.removeEventListener('flickline:native-file-drop', onNativeDrop);
+      window.removeEventListener('flickline:native-file-drop', onNativeDropAny);
       window.removeEventListener('dragend', onNativeDropAny, true);
       window.removeEventListener('drop', onNativeDropAny, true);
       window.removeEventListener('blur', onBlur);
@@ -816,7 +816,7 @@ export function Timeline(): JSX.Element {
   const onDrop = async (e: DragEvent): Promise<void> => {
     e.preventDefault();
     clearDropPreview();
-    const raw = e.dataTransfer?.getData('application/x-cutline');
+    const raw = e.dataTransfer?.getData('application/x-flickline');
     const { x, y } = local(e);
     if (!raw) {
       const files = Array.from(e.dataTransfer?.files ?? []);
@@ -1070,7 +1070,7 @@ export function Timeline(): JSX.Element {
             class="icon-btn"
             title="Record voiceover"
             aria-label="Record voiceover"
-            onClick={() => window.dispatchEvent(new Event('cutline:record'))}
+            onClick={() => window.dispatchEvent(new Event('flickline:record'))}
           >
             <Icon name="Mic" size={16} />
           </button>
@@ -1311,7 +1311,7 @@ export function Timeline(): JSX.Element {
   );
 }
 
-declare const __CUTLINE_MOCK__: boolean;
+declare const __FLICKLINE_MOCK__: boolean;
 
 /** Per-layer paint times of the last frame (bench hook). */
 const lastBreakdown = { bg: 0, content: 0, overlay: 0 };
@@ -1334,10 +1334,10 @@ export interface TimelineBenchResult {
  * full repaint (background + clips + overlay). Mock/dev builds only.
  */
 function installBenchHook(repaint: () => number): void {
-  if (!__CUTLINE_MOCK__ && !import.meta.env.DEV) return;
-  const w = window as unknown as { __cutlineBench?: Record<string, unknown> };
-  w.__cutlineBench = {
-    ...w.__cutlineBench,
+  if (!__FLICKLINE_MOCK__ && !import.meta.env.DEV) return;
+  const w = window as unknown as { __flicklineBench?: Record<string, unknown> };
+  w.__flicklineBench = {
+    ...w.__flicklineBench,
     timeline: (frames = 600): Promise<TimelineBenchResult> =>
       new Promise((resolve) => {
         const samples: number[] = [];

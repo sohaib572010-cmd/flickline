@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Timeline frame-time benchmark in real WebKitGTK 4.1 (PLAN §3, §21.3).
 
-Loads the mock UI build (ui/dist-mock, `pnpm --filter cutline-ui build:mock`)
+Loads the mock UI build (ui/dist-mock, `pnpm --filter flickline-ui build:mock`)
 in a WebKit2 4.1 WebView — the engine Tauri uses on Linux — seeds the mock
-backend's storage with a stress project (`cutline-cli gen-stress`), opens it
+backend's storage with a stress project (`flickline-cli gen-stress`), opens it
 and runs the timeline bench hook, which scrolls and zooms while timing every
 full repaint. Prints JSON and writes docs/bench/timeline.json.
 
@@ -56,14 +56,14 @@ def main():
     store = json.dumps({project["id"]: {"meta": meta, "project": project}})
 
     ctx = WebKit2.WebContext.get_default()
-    ctx.register_uri_scheme("cutline", on_scheme)
+    ctx.register_uri_scheme("flickline", on_scheme)
     sec = ctx.get_security_manager()
-    sec.register_uri_scheme_as_secure("cutline")
-    sec.register_uri_scheme_as_cors_enabled("cutline")
+    sec.register_uri_scheme_as_secure("flickline")
+    sec.register_uri_scheme_as_cors_enabled("flickline")
 
     ucm = WebKit2.UserContentManager()
     ucm.register_script_message_handler("bench")
-    seed = f"localStorage.setItem('cutline.mock.projects', {json.dumps(store)});"
+    seed = f"localStorage.setItem('flickline.mock.projects', {json.dumps(store)});"
     ucm.add_script(
         WebKit2.UserScript.new(
             seed,
@@ -90,12 +90,12 @@ def main():
     (async () => {{
       const post = (o) => window.webkit.messageHandlers.bench.postMessage(JSON.stringify(o));
       try {{
-        for (let i = 0; i < 200 && !(window.__cutlineBench && window.__cutlineBench.openProject); i++)
+        for (let i = 0; i < 200 && !(window.__flicklineBench && window.__flicklineBench.openProject); i++)
           await new Promise((r) => setTimeout(r, 50));
-        await window.__cutlineBench.openProject({json.dumps(project["id"])});
-        for (let i = 0; i < 200 && !window.__cutlineBench.timeline; i++) await new Promise((r) => setTimeout(r, 50));
+        await window.__flicklineBench.openProject({json.dumps(project["id"])});
+        for (let i = 0; i < 200 && !window.__flicklineBench.timeline; i++) await new Promise((r) => setTimeout(r, 50));
         await new Promise((r) => setTimeout(r, 1500));
-        const r = await window.__cutlineBench.timeline({FRAMES});
+        const r = await window.__flicklineBench.timeline({FRAMES});
         r.dpr = window.devicePixelRatio;
         post(r);
       }} catch (e) {{ post({{ error: String(e) }}); }}
@@ -111,7 +111,7 @@ def main():
     win.set_default_size(1600, 900)
     win.add(view)
     win.show_all()
-    view.load_uri("cutline://app/index.html")
+    view.load_uri("flickline://app/index.html")
     GLib.timeout_add_seconds(180, lambda: (result.update({"error": "timeout"}), Gtk.main_quit()))
     Gtk.main()
     result["webkit"] = f"{WebKit2.get_major_version()}.{WebKit2.get_minor_version()}.{WebKit2.get_micro_version()}"

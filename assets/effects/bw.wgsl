@@ -1,4 +1,4 @@
-// Black & White — Cutline built-in effect (original work, MIT).
+// Black & White — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let g = (luma(c.rgb) - 0.5) * (0.5 + p_contrast() / 50.0) + 0.5;

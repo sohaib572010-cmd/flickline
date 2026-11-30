@@ -1,4 +1,4 @@
-// Rotate 3D — Cutline built-in transition (original work, MIT).
+// Rotate 3D — Flickline built-in transition (original work, MIT).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let ang = p * 3.14159;

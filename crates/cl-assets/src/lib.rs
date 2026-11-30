@@ -1,6 +1,6 @@
 //! Built-in content (§20): effects/transitions, filter LUTs, SFX, text style
 //! presets, text templates, bubbles and stickers. All original; generated
-//! procedurally or authored for Cutline.
+//! procedurally or authored for Flickline.
 
 pub mod luts;
 pub mod sfx;

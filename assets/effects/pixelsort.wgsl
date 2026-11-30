@@ -1,4 +1,4 @@
-// Pixel Sort — Cutline built-in effect (original work, MIT).
+// Pixel Sort — Flickline built-in effect (original work, MIT).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     var best = sample_src(uv);
     let len = p_intensity() * 0.004;

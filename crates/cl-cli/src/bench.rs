@@ -225,7 +225,7 @@ pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool) -
         apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: target, clips: vec![c] })
             .map_err(|e| anyhow::anyhow!("{e}"))?;
     }
-    let mut text = TextClip::new("Cutline benchmark");
+    let mut text = TextClip::new("Flickline benchmark");
     text.style.stroke.enabled = true;
     apply(
         &mut p,

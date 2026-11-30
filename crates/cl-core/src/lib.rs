@@ -1,4 +1,4 @@
-//! Core value types shared by every Cutline crate.
+//! Core value types shared by every Flickline crate.
 //!
 //! This crate performs no I/O. It defines the integer "flick" time base
 //! (ADR-0006), normalized rationals and frame rates, timecode formatting,

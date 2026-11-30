@@ -1,6 +1,6 @@
 [package]
 name = "cl-export"
-description = "Cutline export: render -> I420 -> encoder (ffmpeg) -> mux; audio mixdown, GIF, still frames, captions"
+description = "Flickline export: render -> I420 -> encoder (ffmpeg) -> mux; audio mixdown, GIF, still frames, captions"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

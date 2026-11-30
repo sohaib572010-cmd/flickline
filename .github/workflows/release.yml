@@ -58,7 +58,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
-      - name: Build headless CLI (cutline-cli)
+      - name: Build headless CLI (flickline-cli)
         run: cargo build --release -p cl-cli
 
       - name: Build Tauri bundles (AppImage, deb, rpm)
@@ -88,13 +88,13 @@ jobs:
           cp "$DEB" "$OUT/Flickline-linux-amd64.deb"
           cp "$RPM" "$OUT/Flickline-linux-x86_64.rpm"
 
-          # Build universal portable .tar.gz (Arch, Gentoo, Void, NixOS, custom setups + cutline-cli)
+          # Build universal portable .tar.gz (Arch, Gentoo, Void, NixOS, custom setups + flickline-cli)
           STAGE="$(mktemp -d)"
           PKG="$STAGE/flickline-linux-x86_64"
           mkdir -p "$PKG/fonts"
           cp target/tauri/release/flickline "$PKG/flickline"
-          cp target/release/cutline-cli "$PKG/cutline-cli"
-          chmod +x "$PKG/flickline" "$PKG/cutline-cli"
+          cp target/release/flickline-cli "$PKG/flickline-cli"
+          chmod +x "$PKG/flickline" "$PKG/flickline-cli"
           cp -a assets/fonts/. "$PKG/fonts/"
           cp packaging/flickline.desktop "$PKG/flickline.desktop"
           cp packaging/icons/flickline.png "$PKG/flickline.png"
@@ -134,7 +134,7 @@ jobs:
           | **`Flickline-linux-x86_64.AppImage`** | **Universal — All Linux distros** | Download, run `chmod +x Flickline-linux-x86_64.AppImage && ./Flickline-linux-x86_64.AppImage` (or double-click) |
           | **`Flickline-linux-amd64.deb`** | Debian 12+, Ubuntu 22.04+, Linux Mint, Pop!_OS, Zorin, elementary | `sudo apt install ./Flickline-linux-amd64.deb` |
           | **`Flickline-linux-x86_64.rpm`** | Fedora 38+, RHEL 9+, Rocky/AlmaLinux, openSUSE | `sudo dnf install ./Flickline-linux-x86_64.rpm` |
-          | **`Flickline-linux-x86_64.tar.gz`** | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users | Extract & run `./flickline` or `./install.sh` (includes `cutline-cli`) |
+          | **`Flickline-linux-x86_64.tar.gz`** | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users | Extract & run `./flickline` or `./install.sh` (includes `flickline-cli`) |
 
           > **Requirement:** `ffmpeg` installed on your system (`sudo apt install ffmpeg` / `sudo dnf install ffmpeg-free` / `sudo pacman -S ffmpeg`).
           > See [`docs/DOCUMENTATION.md`](https://github.com/sohaib572010-cmd/flickline/blob/main/docs/DOCUMENTATION.md) for full documentation.

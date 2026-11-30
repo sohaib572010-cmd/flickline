@@ -246,7 +246,7 @@ export function Player(): JSX.Element {
     const unMeters = api().onMeters(setMeters);
     raf = requestAnimationFrame(present);
     const fitEv = (): void => resetView();
-    window.addEventListener('cutline:player-fit', fitEv);
+    window.addEventListener('flickline:player-fit', fitEv);
     const statsTimer = window.setInterval(() => {
       if (!ui.debugOverlay) return;
       void api()
@@ -261,7 +261,7 @@ export function Player(): JSX.Element {
       unMeters();
       cancelAnimationFrame(raf);
       window.clearInterval(statsTimer);
-      window.removeEventListener('cutline:player-fit', fitEv);
+      window.removeEventListener('flickline:player-fit', fitEv);
     });
   });
 
