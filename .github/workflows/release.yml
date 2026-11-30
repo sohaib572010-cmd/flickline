@@ -42,7 +42,7 @@ jobs:
         with:
           workspaces: |
             . -> target
-            src-tauri -> src-tauri/target
+            src-tauri -> target/tauri
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -73,10 +73,10 @@ jobs:
           OUT="$GITHUB_WORKSPACE/dist-release"
           mkdir -p "$OUT"
 
-          # Locate Tauri-generated bundles
-          APPIMAGE="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
-          DEB="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)"
-          RPM="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' | head -n 1)"
+          # Locate Tauri-generated bundles (src-tauri/.cargo/config.toml outputs to target/tauri)
+          APPIMAGE="$(find target/tauri/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
+          DEB="$(find target/tauri/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)"
+          RPM="$(find target/tauri/release/bundle/rpm -maxdepth 1 -name '*.rpm' | head -n 1)"
 
           test -f "$APPIMAGE"
           test -f "$DEB"
@@ -92,7 +92,7 @@ jobs:
           STAGE="$(mktemp -d)"
           PKG="$STAGE/flickline-linux-x86_64"
           mkdir -p "$PKG/fonts"
-          cp src-tauri/target/release/flickline "$PKG/flickline"
+          cp target/tauri/release/flickline "$PKG/flickline"
           cp target/release/cutline-cli "$PKG/cutline-cli"
           chmod +x "$PKG/flickline" "$PKG/cutline-cli"
           cp -a assets/fonts/. "$PKG/fonts/"
