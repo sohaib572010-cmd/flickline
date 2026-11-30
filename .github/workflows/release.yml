@@ -62,7 +62,6 @@ jobs:
         run: cargo build --release -p cl-cli
 
       - name: Build Tauri bundles (AppImage, deb, rpm)
-        working-directory: src-tauri
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: pnpm dlx @tauri-apps/cli@^2 build --bundles deb,rpm,appimage
