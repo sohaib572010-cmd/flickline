@@ -319,8 +319,12 @@ pub async fn start_export(app: Core<'_>, settings: ExportSettings) -> Res<Export
 }
 
 #[tauri::command]
-pub fn cancel_export(app: Core<'_>) {
-    app.cancel_export();
+pub async fn cancel_export(app: Core<'_>) -> Res<()> {
+    blocking(&app, |a| {
+        a.cancel_export();
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

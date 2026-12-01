@@ -557,6 +557,46 @@ fn main_starts(app: &App) -> Vec<f64> {
     p.timeline.tracks.iter().filter(|t| t.is_main).flat_map(|t| t.clips.iter().map(|c| c.start.as_secs_f64())).collect()
 }
 
+#[test]
+fn cancel_export_terminates_and_allows_immediate_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = fixture(tmp.path());
+    let (app, _sink) = app(tmp.path(), true);
+    if app.wait_engine().is_err() {
+        return;
+    }
+    let p = app.create_project("CancelExport").unwrap();
+    app.open_project(p.id).unwrap();
+    let assets = app.import_media(&[media]).unwrap();
+    let clip = Clip::from_media(&assets[0], Time::ZERO);
+    app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![clip] }).unwrap();
+
+    let out_dir = tmp.path().join("exports");
+    let mut s = cl_export::ExportSettings::preset("480p-h264").unwrap();
+    s.folder = out_dir.display().to_string();
+    s.hw_encode = false;
+    s.name = "first".into();
+
+    let app_t = app.clone();
+    let s1 = s.clone();
+    let handle = std::thread::spawn(move || app_t.start_export(&s1));
+    std::thread::sleep(Duration::from_millis(80));
+    // Blocks until the active export has completely terminated.
+    app.cancel_export();
+    let first_res = handle.join().unwrap();
+    if let Err(e) = first_res {
+        assert!(e.to_string().contains("cancelled"), "unexpected error: {e}");
+        assert!(!out_dir.join("first.mp4").exists());
+    }
+
+    // Immediate restart on the same App/Renderer must succeed without Busy or
+    // "buffer map failed".
+    s.name = "second".into();
+    let second = app.start_export(&s).expect("restart after cancel must succeed");
+    assert!(Path::new(&second.path).exists());
+    app.shutdown();
+}
+
 /// Dumps a few engine-rendered images (docs screenshots): `COVERS=<dir>` (optional `COVERS_MEDIA=a:b`).
 #[test]
 #[ignore = "documentation helper"]

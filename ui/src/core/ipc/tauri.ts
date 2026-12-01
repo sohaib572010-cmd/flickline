@@ -369,8 +369,8 @@ export class TauriBackend implements Backend {
       un();
     }
   }
-  cancelExport(): void {
-    void invoke('cancel_export');
+  cancelExport(): Promise<void> {
+    return invoke('cancel_export');
   }
   exportFrame(t: number): Promise<string> {
     return invoke('export_frame', { time: t });

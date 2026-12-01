@@ -10,7 +10,7 @@ const STARTUP_DELAY_MS = 1500;
 const [checking, setChecking] = createSignal(false);
 const [updateInfo, setUpdateInfo] = createSignal<UpdateInfo | null>(null);
 const [updateError, setUpdateError] = createSignal<string | null>(null);
-const [currentVersion, setCurrentVersion] = createSignal('0.1.1');
+const [currentVersion, setCurrentVersion] = createSignal('0.1.2');
 const [skippedVersion, setSkippedVersion] = createSignal<string | null>(readSkipped());
 
 function readSkipped(): string | null {
@@ -145,6 +145,6 @@ export function resetUpdaterStateForTest(): void {
   setChecking(false);
   setUpdateInfo(null);
   setUpdateError(null);
-  setCurrentVersion('0.1.1');
+  setCurrentVersion('0.1.2');
   clearSkippedUpdateVersion();
 }

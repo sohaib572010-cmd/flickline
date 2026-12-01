@@ -329,13 +329,14 @@ pub struct PendingReadback {
     staging: wgpu::Buffer,
     size: u64,
     ready: Arc<std::sync::atomic::AtomicU8>,
+    unmapped: bool,
     pub width: u32,
     pub height: u32,
 }
 
 impl PendingReadback {
     /// Blocks until mapped and returns the bytes.
-    pub fn wait(self, ctx: &GpuContext) -> Result<Vec<u8>, RenderError> {
+    pub fn wait(mut self, ctx: &GpuContext) -> Result<Vec<u8>, RenderError> {
         use std::sync::atomic::Ordering;
         while self.ready.load(Ordering::Acquire) == 0 {
             ctx.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| RenderError::Resource(e.to_string()))?;
@@ -348,13 +349,33 @@ impl PendingReadback {
             view.to_vec()
         };
         self.staging.unmap();
+        self.unmapped = true;
         Ok(out)
+    }
+
+    /// Cancels an in-flight readback, unmapping the staging buffer and draining
+    /// pending GPU work so the staging ring slot can be safely reused.
+    pub fn cancel(mut self, ctx: &GpuContext) {
+        if !self.unmapped {
+            self.staging.unmap();
+            self.unmapped = true;
+        }
+        let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
     /// Non-blocking: returns the bytes if the map completed.
     pub fn is_ready(&self, ctx: &GpuContext) -> bool {
         let _ = ctx.device.poll(wgpu::PollType::Poll);
         self.ready.load(std::sync::atomic::Ordering::Acquire) != 0
+    }
+}
+
+impl Drop for PendingReadback {
+    fn drop(&mut self) {
+        if !self.unmapped {
+            self.staging.unmap();
+            self.unmapped = true;
+        }
     }
 }
 
@@ -1868,7 +1889,7 @@ impl Renderer {
                 r2.store(if res.is_ok() { 1 } else { 2 }, std::sync::atomic::Ordering::Release);
             },
         );
-        PendingReadback { staging, size, ready, width, height }
+        PendingReadback { staging, size, ready, unmapped: false, width, height }
     }
 
     fn convert(&mut self, tex: &Tex, i420: bool) -> PendingReadback {
@@ -1949,6 +1970,11 @@ impl Renderer {
         self.recycle.clear();
         self.source_bytes = 0;
         self.luts.clear();
+    }
+
+    /// Waits for all submitted GPU work and buffer-map callbacks to complete.
+    pub fn wait_idle(&self) {
+        let _ = self.ctx.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
     pub fn shader_kind(&self, id: &str) -> Option<ShaderKind> {

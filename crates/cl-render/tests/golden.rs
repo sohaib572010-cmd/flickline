@@ -499,3 +499,36 @@ fn motion_blur_smears_along_movement() {
     let b = need_gpu!(render(&still(1.0), t));
     assert!(psnr(&a, &b) >= 60.0);
 }
+
+#[test]
+fn dropped_or_cancelled_pending_readback_reuses_staging_buffers() {
+    let (mut s, bars_id, _) = base_scene();
+    add(&mut s.project, media_clip(bars_id, 0, 5), TrackTarget::Main);
+    let r = need_gpu!(renderer());
+    let mut r = r.lock().expect("lock");
+    let f = evaluate(&s.project, Time::from_secs(1));
+    let opts = RenderOptions { width: W, height: H, quality: Quality::Full };
+
+    // Drop in-flight readbacks without waiting (simulating early return / error)
+    // and cancel in-flight readbacks (simulating user-initiated cancel).
+    for _ in 0..4 {
+        let tex = r.render(&f, &s.provider, opts).expect("render");
+        let pending = r.read_i420_async(&tex).expect("async read");
+        drop(pending);
+    }
+    for _ in 0..4 {
+        let tex = r.render(&f, &s.provider, opts).expect("render");
+        let pending = r.read_i420_async(&tex).expect("async read");
+        pending.cancel(r.context());
+    }
+
+    let (_, _, _, _, expected_len) = cl_render::I420Frame::layout(W, H);
+    // Wrap around the 3-slot staging buffer ring several times: every wait must
+    // succeed without "buffer map failed".
+    for _ in 0..6 {
+        let tex = r.render(&f, &s.provider, opts).expect("render");
+        let pending = r.read_i420_async(&tex).expect("async read");
+        let bytes = pending.wait(r.context()).expect("staging buffer should map cleanly");
+        assert_eq!(bytes.len(), expected_len);
+    }
+}

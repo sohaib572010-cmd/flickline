@@ -133,3 +133,99 @@ fn exports_h264_mp4_and_audio_only() {
     assert!(matches!(export(&p, &s3, &mut ectx, &mut |_| {}, &cancel), Err(ExportError::Cancelled)));
     assert!(!dir.path().join("cancelled.mp4").exists());
 }
+
+#[test]
+fn cancel_mid_render_then_restart_succeeds() {
+    if Proc::new("ffmpeg").arg("-version").output().is_err() {
+        return;
+    }
+    let Ok(ctx) = GpuContext::new(&AdapterPref::Auto) else { return };
+    let dir = tempfile::tempdir().expect("tmp");
+    let src = fixture(dir.path());
+    let (kind, info) = probe(&src).expect("probe");
+    let asset = MediaAsset {
+        id: MediaId::new(),
+        name: "src".into(),
+        path: src.display().to_string(),
+        rel_path: None,
+        kind,
+        info,
+        content_hash: "h2".into(),
+        status: MediaStatus::Ok,
+        proxy: Default::default(),
+    };
+    let mut p = new_project("cancel-restart");
+    p.settings.canvas = Canvas { width: 1280, height: 720, preset: AspectPreset::R16x9 };
+    apply(&mut p, &Command::ImportMedia { assets: vec![asset.clone()] }).expect("import");
+    let mut clip = Clip::from_media(&asset, Time::ZERO);
+    clip.duration = Time::from_secs(3);
+    apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![clip] })
+        .expect("insert");
+    let media = MediaPool::default();
+    media.sync_assets(p.media.values());
+    let pcm = PcmPool::default();
+    pcm.sync_assets(p.media.values());
+    let mut renderer = Renderer::new(ctx, cl_render::effects::ShaderLibrary::default()).expect("renderer");
+    let mut s = ExportSettings::preset("480p-h264").expect("preset");
+    s.folder = dir.path().display().to_string();
+    s.hw_encode = false;
+    if let Some(v) = &mut s.video {
+        v.fps = FrameRate::FPS_25;
+    }
+    let mut ectx = ExportContext { renderer: &mut renderer, frames: &media, pcm: &pcm };
+
+    // Cancel mid-video export repeatedly so pending GPU readbacks are aborted
+    // across multiple staging ring slots, verifying temp & partial files are
+    // cleaned up and no "buffer map failed" occurs on subsequent renders.
+    for attempt in 0..3 {
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let c_cb = cancel.clone();
+        s.name = format!("mid_cancel_{attempt}");
+        let res = export(
+            &p,
+            &s,
+            &mut ectx,
+            &mut |pr| {
+                if pr.stage == "video" && pr.frame >= 1 {
+                    c_cb.store(true, std::sync::atomic::Ordering::Release);
+                }
+            },
+            &cancel,
+        );
+        // On very fast machines the 250 ms progress report might not fire before
+        // completion; if it did cancel, verify cleanup.
+        if let Err(e) = res {
+            assert!(matches!(e, ExportError::Cancelled), "unexpected error on attempt {attempt}: {e}");
+            assert!(!dir.path().join(format!("mid_cancel_{attempt}.mp4")).exists());
+        }
+        // Also test cancellation from a concurrent thread mid-render.
+        let cancel2 = std::sync::Arc::new(AtomicBool::new(false));
+        let c_thr = cancel2.clone();
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            c_thr.store(true, std::sync::atomic::Ordering::Release);
+        });
+        s.name = format!("thread_cancel_{attempt}");
+        let res2 = export(&p, &s, &mut ectx, &mut |_| {}, &cancel2);
+        let _ = stopper.join();
+        if let Err(e) = res2 {
+            assert!(matches!(e, ExportError::Cancelled), "unexpected error on thread attempt {attempt}: {e}");
+            assert!(!dir.path().join(format!("thread_cancel_{attempt}.mp4")).exists());
+        }
+    }
+
+    // Now run a full export on the exact same Renderer: must succeed cleanly.
+    s.name = "after_cancel".into();
+    let ok = export(&p, &s, &mut ectx, &mut |_| {}, &AtomicBool::new(false))
+        .expect("subsequent export after cancel must succeed without buffer map failed");
+    assert_eq!(ok.frames, 75);
+    let v = ffprobe(Path::new(&ok.path));
+    let vs = v["streams"].as_array().expect("streams").iter().find(|st| st["codec_type"] == "video").expect("video");
+    assert_eq!(vs["nb_frames"].as_str(), Some("75"));
+    // No leftover temp audio files.
+    for entry in std::fs::read_dir(dir.path()).expect("read_dir").flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        assert!(!name.ends_with(".audio.f32"), "temp audio leaked: {name}");
+    }
+}

@@ -46,7 +46,10 @@ export function ExportDialog(props: { onClose: () => void }): JSX.Element {
   const [gifFps, setGifFps] = createSignal(15);
   const [gifWidth, setGifWidth] = createSignal(480);
   const [progress, setProgress] = createSignal<Progress | null>(null);
+  const [cancelling, setCancelling] = createSignal(false);
   const [done, setDone] = createSignal<string | null>(null);
+  let runId = 0;
+  let cancelRequested = false;
   const selectedRange = (): { start: number; duration: number } | null => {
     if (ui.exportSelectedOnly && ui.selection.length) {
       const clips = ui.selection.map((id) => project.clips[id]).filter((c): c is NonNullable<typeof c> => !!c);
@@ -84,14 +87,48 @@ export function ExportDialog(props: { onClose: () => void }): JSX.Element {
     if (codec() === 'vp9') setContainer('webm');
   });
   const start = async (): Promise<void> => {
+    if (progress() || cancelling()) return;
+    const run = ++runId;
+    cancelRequested = false;
+    setDone(null);
+    setCancelling(false);
     setProgress({ percent: 0, fps: 0, etaSecs: 0, frame: 0, total: 0, stage: 'starting' });
     try {
-      const r = await api().startExport(settings(), setProgress);
+      const r = await api().startExport(settings(), (p) => {
+        if (run === runId && !cancelRequested) setProgress(p);
+      });
+      if (run !== runId) return;
       setDone(r.path);
       toast(`Exported ${r.path} (${r.realtimeFactor.toFixed(1)}× realtime, ${r.encoder})`);
     } catch (e) {
-      toast(String(e), 'error');
-      setProgress(null);
+      if (run !== runId) return;
+      const msg = String(e);
+      const wasCancelling = cancelRequested;
+      if (wasCancelling || msg.toLowerCase().includes('cancelled')) {
+        toast('Export cancelled');
+      } else {
+        toast(msg, 'error');
+      }
+      if (!wasCancelling) {
+        setProgress(null);
+        setCancelling(false);
+      }
+    }
+  };
+  const cancel = async (): Promise<void> => {
+    if (!progress() || done() || cancelling()) return;
+    const run = runId;
+    cancelRequested = true;
+    setCancelling(true);
+    setProgress((p) => (p ? { ...p, stage: 'cancelling' } : p));
+    try {
+      await api().cancelExport();
+    } finally {
+      if (run === runId) {
+        cancelRequested = false;
+        setProgress(null);
+        setCancelling(false);
+      }
     }
   };
   const secs = (): number => (selectedRange()?.duration ?? duration()) / FLICKS_PER_SECOND;
@@ -100,7 +137,7 @@ export function ExportDialog(props: { onClose: () => void }): JSX.Element {
       title={t('export')}
       width={760}
       onClose={() => {
-        if (progress() && !done()) api().cancelExport();
+        if (progress() && !done()) void api().cancelExport();
         props.onClose();
       }}
       footer={
@@ -109,7 +146,7 @@ export function ExportDialog(props: { onClose: () => void }): JSX.Element {
             <Icon name="Film" size={13} /> Duration: {Math.round(secs())}s | Size: about{' '}
             {Math.max(1, Math.round((estimate() ?? 0) / 1e6))} MB
           </span>
-          <Show when={!progress()}>
+          <Show when={!progress() && !cancelling()}>
             <button class="btn primary" onClick={() => void start()} disabled={!video() && !audio() && !gif()}>
               {t('export')}
             </button>
@@ -126,14 +163,18 @@ export function ExportDialog(props: { onClose: () => void }): JSX.Element {
               </>
             )}
           </Show>
-          <Show when={progress() && !done()}>
-            <button class="btn" onClick={() => (api().cancelExport(), setProgress(null))}>
-              {t('cancel')}
+          <Show
+            when={progress() && !done()}
+            fallback={
+              <button class="btn" onClick={props.onClose}>
+                {done() ? 'Close' : t('cancel')}
+              </button>
+            }
+          >
+            <button class="btn" disabled={cancelling()} onClick={() => void cancel()}>
+              {cancelling() ? 'Cancelling…' : t('cancel')}
             </button>
           </Show>
-          <button class="btn" onClick={props.onClose}>
-            {done() ? 'Close' : t('cancel')}
-          </button>
         </>
       }
     >

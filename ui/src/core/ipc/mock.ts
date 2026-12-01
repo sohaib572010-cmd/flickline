@@ -129,7 +129,8 @@ export class MockBackend implements Backend {
   private settings: AppSettings = DEFAULT_SETTINGS;
   private keymap: Record<string, string[]> = {};
   private saveTimer = 0;
-  private exportCancelled = false;
+  private exportCancelToken: { cancelled: boolean } | null = null;
+  private exportActive: Promise<void> | null = null;
 
   static async create(wasm?: BufferSource): Promise<MockBackend> {
     if (wasm) initSync({ module: wasm });
@@ -667,18 +668,46 @@ export class MockBackend implements Backend {
   }
 
   async startExport(s: ExportSettings, onProgress: (p: Progress) => void): Promise<ExportResult> {
-    this.exportCancelled = false;
-    const total = 50;
-    for (let i = 1; i <= total; i++) {
-      if (this.exportCancelled) throw new Error('export cancelled');
-      await new Promise((r) => setTimeout(r, 40));
-      onProgress({ percent: (i / total) * 100, fps: 60, etaSecs: (total - i) * 0.04, frame: i, total, stage: 'video' });
+    if (this.exportActive && this.exportCancelToken?.cancelled) {
+      await this.exportActive;
     }
-    return { path: `${s.folder}/${s.name}.mp4`, frames: total, seconds: 2, encoder: 'mock', realtimeFactor: 1 };
+    const token = { cancelled: false };
+    this.exportCancelToken = token;
+    const run = async (): Promise<ExportResult> => {
+      const total = 50;
+      for (let i = 1; i <= total; i++) {
+        if (token.cancelled) throw new Error('export cancelled');
+        await new Promise((r) => setTimeout(r, 40));
+        if (token.cancelled) throw new Error('export cancelled');
+        onProgress({
+          percent: (i / total) * 100,
+          fps: 60,
+          etaSecs: (total - i) * 0.04,
+          frame: i,
+          total,
+          stage: 'video',
+        });
+      }
+      return { path: `${s.folder}/${s.name}.mp4`, frames: total, seconds: 2, encoder: 'mock', realtimeFactor: 1 };
+    };
+    const p = run();
+    this.exportActive = p.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      return await p;
+    } finally {
+      if (this.exportCancelToken === token) {
+        this.exportCancelToken = null;
+        this.exportActive = null;
+      }
+    }
   }
 
-  cancelExport(): void {
-    this.exportCancelled = true;
+  async cancelExport(): Promise<void> {
+    if (this.exportCancelToken) this.exportCancelToken.cancelled = true;
+    await this.exportActive;
   }
 
   async exportFrame(t: number): Promise<string> {
@@ -1007,16 +1036,16 @@ export class MockBackend implements Backend {
   }
   async revealInFolder(): Promise<void> {}
   async appVersion(): Promise<string> {
-    return '0.1.1';
+    return '0.1.2';
   }
   async checkForUpdates(): Promise<UpdateInfo> {
     return {
-      currentVersion: '0.1.1',
-      latestVersion: '0.1.1',
-      tagName: 'v0.1.1',
+      currentVersion: '0.1.2',
+      latestVersion: '0.1.2',
+      tagName: 'v0.1.2',
       updateAvailable: false,
       releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/latest',
-      releaseName: 'Flickline v0.1.1',
+      releaseName: 'Flickline v0.1.2',
       releaseNotes: null,
       publishedAt: null,
       assets: [],

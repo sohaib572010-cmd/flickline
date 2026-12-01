@@ -222,7 +222,7 @@ export interface Backend {
 
   estimateExport(s: ExportSettings): Promise<number>;
   startExport(s: ExportSettings, onProgress: (p: Progress) => void): Promise<ExportResult>;
-  cancelExport(): void;
+  cancelExport(): Promise<void>;
   exportFrame(t: number): Promise<string>;
   exportCaptions(trackId: string | null, format: 'srt' | 'vtt' | 'lrc', path?: string): Promise<string>;
 

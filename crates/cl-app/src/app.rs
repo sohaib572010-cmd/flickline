@@ -23,7 +23,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 /// Ticker period: loop/end detection, autosave, meters and clock sync.
@@ -175,6 +175,19 @@ impl Default for Transport {
     }
 }
 
+#[derive(Debug)]
+struct ExportState {
+    active: bool,
+    generation: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Default for ExportState {
+    fn default() -> Self {
+        Self { active: false, generation: 0, cancel: Arc::new(AtomicBool::new(false)) }
+    }
+}
+
 /// The application core. Create with [`App::new`]; share the `Arc`.
 pub struct App {
     paths: AppPaths,
@@ -192,8 +205,8 @@ pub struct App {
     transport: Mutex<Transport>,
     recorder: Mutex<Option<VoiceRecorder>>,
     jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    export_cancel: Arc<AtomicBool>,
-    exporting: AtomicBool,
+    export_state: Mutex<ExportState>,
+    export_done: Condvar,
     stop: Arc<AtomicBool>,
     ticker: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Angle viewer: preview shows every multicam angle in a grid.
@@ -244,8 +257,8 @@ impl App {
             transport: Mutex::new(Transport::default()),
             recorder: Mutex::new(None),
             jobs: Mutex::new(HashMap::new()),
-            export_cancel: Arc::new(AtomicBool::new(false)),
-            exporting: AtomicBool::new(false),
+            export_state: Mutex::new(ExportState::default()),
+            export_done: Condvar::new(),
             stop: Arc::new(AtomicBool::new(false)),
             ticker: Mutex::new(None),
             fx_thumb_lock: Mutex::new(()),
@@ -1408,32 +1421,79 @@ impl App {
     }
 
     /// Runs an export to completion (call on a blocking thread). Progress is
-    /// emitted as `export_progress`; [`App::cancel_export`] aborts it.
+    /// emitted as `export_progress`; [`App::cancel_export`] aborts it and waits
+    /// until the active export has completely terminated.
     pub fn start_export(&self, s: &ExportSettings) -> Result<ExportResult> {
-        if self.exporting.swap(true, Ordering::AcqRel) {
-            return Err(AppError::Busy);
+        let cancel = {
+            let mut st = lock(&self.export_state)?;
+            // If a prior export is currently being cancelled, wait for its
+            // teardown (GPU readback unmap + ffmpeg kill) to finish cleanly
+            // before starting the new render.
+            while st.active && st.cancel.load(Ordering::Acquire) {
+                st = self.export_done.wait(st).map_err(|_| AppError::Internal("export state lock poisoned".into()))?;
+            }
+            if st.active {
+                return Err(AppError::Busy);
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            st.active = true;
+            st.generation = st.generation.wrapping_add(1);
+            st.cancel = cancel.clone();
+            cancel
+        };
+        struct ExportGuard<'a>(&'a App);
+        impl Drop for ExportGuard<'_> {
+            fn drop(&mut self) {
+                if let Ok(mut st) = self.0.export_state.lock() {
+                    st.active = false;
+                    self.0.export_done.notify_all();
+                }
+            }
         }
-        let r = self.run_export(s);
-        self.exporting.store(false, Ordering::Release);
-        r
+        let _guard = ExportGuard(self);
+        self.run_export(s, &cancel)
     }
 
-    fn run_export(&self, s: &ExportSettings) -> Result<ExportResult> {
+    fn run_export(&self, s: &ExportSettings, cancel: &AtomicBool) -> Result<ExportResult> {
         self.pause();
-        self.export_cancel.store(false, Ordering::Release);
+        if cancel.load(Ordering::Acquire) {
+            return Err(cl_export::ExportError::Cancelled.into());
+        }
         let p = self.project_arc()?;
         let e = self.engine()?;
         let mut renderer = e.services.renderer.lock().map_err(|_| AppError::Internal("renderer poisoned".into()))?;
+        if cancel.load(Ordering::Acquire) {
+            return Err(cl_export::ExportError::Cancelled.into());
+        }
         // Export always decodes the original media (never preview proxies).
         let originals = e.services.media.originals();
         let mut ctx = ExportContext { renderer: &mut renderer, frames: &originals, pcm: e.services.pcm.as_ref() };
         let sink = self.sink.clone();
-        let mut progress = |pr: &Progress| sink.emit(AppEvent::ExportProgress(pr.clone()));
-        Ok(cl_export::export(&p, s, &mut ctx, &mut progress, &self.export_cancel)?)
+        let mut progress = |pr: &Progress| {
+            if !cancel.load(Ordering::Acquire) {
+                sink.emit(AppEvent::ExportProgress(pr.clone()));
+            }
+        };
+        Ok(cl_export::export(&p, s, &mut ctx, &mut progress, cancel)?)
     }
 
+    /// Cancels the active export (if any) and blocks until the render pipeline,
+    /// GPU readbacks, and `ffmpeg` encoder process have completely terminated.
     pub fn cancel_export(&self) {
-        self.export_cancel.store(true, Ordering::Release);
+        let Ok(mut st) = self.export_state.lock() else {
+            return;
+        };
+        if !st.active {
+            return;
+        }
+        let gen_id = st.generation;
+        st.cancel.store(true, Ordering::Release);
+        while st.active && st.generation == gen_id {
+            match self.export_done.wait(st) {
+                Ok(g) => st = g,
+                Err(_) => break,
+            }
+        }
     }
 
     /// Saves the frame at `t` as PNG into the exports folder; returns its path.
@@ -1823,6 +1883,7 @@ impl App {
 
     /// Saves and releases everything (window close).
     pub fn shutdown(&self) {
+        self.cancel_export();
         if let Err(e) = self.close_project() {
             tracing::warn!(%e, "saving on shutdown failed");
         }
