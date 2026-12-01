@@ -332,6 +332,9 @@ fn text_layer_renders_with_stroke() {
     let (mut s, bars_id, _) = base_scene();
     add(&mut s.project, media_clip(bars_id, 0, 5), TrackTarget::Main);
     let mut t = TextClip::new("Cutline");
+    // A bundled font (assets/fonts/inter): identical on every machine, unlike
+    // the generic "Sans", which resolves to whatever the system provides.
+    t.style.font_family = "Inter".into();
     t.style.font_size = 300.0;
     t.style.bold = true;
     t.style.stroke.enabled = true;
