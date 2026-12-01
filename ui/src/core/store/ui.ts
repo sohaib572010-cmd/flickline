@@ -6,7 +6,17 @@ export type LeftTab =
 export type LayoutPreset = 'default' | 'media' | 'player' | 'inspector' | 'vertical';
 export type Tool = 'select' | 'split';
 export type DialogId =
-  'export' | 'shortcuts' | 'settings' | 'projectSettings' | 'about' | 'relink' | 'crop' | 'cover' | 'record' | null;
+  | 'export'
+  | 'shortcuts'
+  | 'settings'
+  | 'projectSettings'
+  | 'about'
+  | 'relink'
+  | 'crop'
+  | 'cover'
+  | 'record'
+  | 'update'
+  | null;
 
 export interface UiState {
   view: 'home' | 'editor';

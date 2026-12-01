@@ -267,6 +267,7 @@ jobs:
           Fast, 100% offline multi-track video editor built with Rust + `wgpu` and SolidJS + Tauri 2. Includes video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, 51 GPU effects, 42 transitions, 39 3D LUT filters, full color grading, styled text & captions, light & dark themes, and hardware-accelerated export.
 
           ### Highlights in v0.1.1
+          - **Automatic GitHub update checker:** Checks GitHub Releases on startup (configurable in Settings → General) and on demand (Help → Check for updates / About), prompting with release notes and direct Linux & Windows downloads when a newer version is available.
           - **Fixed preview canvas dragging:** Moving text, stickers, video clips, or masks on the preview screen no longer compounds position deltas or jumps off-screen.
           - **Dedicated effect, transition, filter & animation thumbnails:** Replaced project-frame thumbnails and generic animation icons with curated, high-contrast reference scenes (daylight landscape, neon cityscape, food still-life, and studio motion-trail previews for clip and text animations), cached globally across projects.
           - **Instant filter, effect & animation updates:** Live edits flush stale lookahead frames immediately during playback, wake the render thread without waiting, prioritize interactive preview over background thumbnail generation, avoid unnecessary audio re-cueing on visual-only edits, and display immediate timeline clip badges.

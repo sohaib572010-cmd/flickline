@@ -1,0 +1,150 @@
+// Application version-check service and reactive state.
+import { createSignal } from 'solid-js';
+import { api } from './ipc';
+import type { UpdateInfo } from './ipc/backend';
+import { setUi, toast } from './store/ui';
+
+const LS_SKIPPED = 'flickline.update.skippedVersion';
+const STARTUP_DELAY_MS = 1500;
+
+const [checking, setChecking] = createSignal(false);
+const [updateInfo, setUpdateInfo] = createSignal<UpdateInfo | null>(null);
+const [updateError, setUpdateError] = createSignal<string | null>(null);
+const [currentVersion, setCurrentVersion] = createSignal('0.1.1');
+const [skippedVersion, setSkippedVersion] = createSignal<string | null>(readSkipped());
+
+function readSkipped(): string | null {
+  try {
+    return localStorage.getItem(LS_SKIPPED) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function skipUpdateVersion(version: string): void {
+  setSkippedVersion(version);
+  try {
+    localStorage.setItem(LS_SKIPPED, version);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function clearSkippedUpdateVersion(): void {
+  setSkippedVersion(null);
+  try {
+    localStorage.removeItem(LS_SKIPPED);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** True when a newer release was found and the user has not chosen to skip it. */
+export function hasAvailableUpdate(): boolean {
+  const info = updateInfo();
+  return !!info && info.updateAvailable && skippedVersion() !== info.latestVersion;
+}
+
+export function isCheckingForUpdates(): boolean {
+  return checking();
+}
+
+export function latestUpdateInfo(): UpdateInfo | null {
+  return updateInfo();
+}
+
+export function lastUpdateError(): string | null {
+  return updateError();
+}
+
+export function appVersion(): string {
+  return currentVersion();
+}
+
+/**
+ * Checks GitHub Releases for a newer version of Flickline.
+ * When `silent` is true (automatic startup check):
+ * - Network/API errors are suppressed so offline usage stays quiet.
+ * - Previously skipped versions do not pop up the prompt dialog.
+ */
+export async function checkForUpdates(options: { silent?: boolean } = {}): Promise<UpdateInfo | null> {
+  const silent = options.silent ?? false;
+  if (checking()) return updateInfo();
+  setChecking(true);
+  setUpdateError(null);
+  try {
+    const info = await api().checkForUpdates();
+    setCurrentVersion(info.currentVersion);
+    setUpdateInfo(info);
+    if (info.updateAvailable) {
+      if (!silent || skippedVersion() !== info.latestVersion) {
+        if (!silent && skippedVersion() === info.latestVersion) {
+          clearSkippedUpdateVersion();
+        }
+        setUi('dialog', 'update');
+      }
+    } else if (!silent) {
+      toast(`Flickline v${info.currentVersion} is up to date`);
+    }
+    return info;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    setUpdateError(msg);
+    if (!silent) {
+      toast(`Update check failed: ${msg}`, 'error');
+    }
+    return null;
+  } finally {
+    setChecking(false);
+  }
+}
+
+/** Opens a GitHub release or asset download URL in the user's browser. */
+export async function openUpdateDownload(url: string): Promise<void> {
+  try {
+    await api().openUrl(url);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error');
+  }
+}
+
+/**
+ * Loads the current app version immediately and schedules a non-blocking
+ * startup update check if enabled in user settings. Returns a cleanup hook.
+ */
+export function scheduleStartupUpdateCheck(delayMs = STARTUP_DELAY_MS): () => void {
+  let cancelled = false;
+  void api()
+    .appVersion()
+    .then((v) => {
+      if (!cancelled && v) setCurrentVersion(v);
+    })
+    .catch(() => undefined);
+
+  const timer = window.setTimeout(() => {
+    if (cancelled) return;
+    void api()
+      .getSettings()
+      .then((settings) => {
+        if (cancelled) return;
+        if (settings.general.checkUpdates) {
+          void checkForUpdates({ silent: true });
+        }
+      })
+      .catch(() => undefined);
+  }, delayMs);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timer);
+  };
+}
+
+/** Resets module-level signals between unit tests. */
+export function resetUpdaterStateForTest(): void {
+  setChecking(false);
+  setUpdateInfo(null);
+  setUpdateError(null);
+  setCurrentVersion('0.1.1');
+  clearSkippedUpdateVersion();
+}

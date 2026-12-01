@@ -14,6 +14,7 @@ import { HomeScreen } from '../features/home/HomeScreen';
 import { Editor } from './Editor';
 import { Dialogs } from '../features/Dialogs';
 import { PromptHost, promptOpen } from '../components/Prompt';
+import { scheduleStartupUpdateCheck } from '../core/updater';
 
 export interface ProjectPreset {
   name?: string;
@@ -101,6 +102,7 @@ export function App(): JSX.Element {
   const [dragging, setDragging] = createSignal(false);
   onMount(() => {
     onCleanup(installJobTracking());
+    onCleanup(scheduleStartupUpdateCheck());
     registerAllCommands({
       newProject: () => void newProject(),
       goHome: () => void goHome(),

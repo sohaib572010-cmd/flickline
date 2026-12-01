@@ -431,8 +431,26 @@ pub fn open_path(handle: tauri::AppHandle, path: String) -> Res<()> {
 }
 
 #[tauri::command]
+pub fn open_url(handle: tauri::AppHandle, url: String) -> Res<()> {
+    if !crate::updater::is_safe_https_url(&url) {
+        return Err(AppError::Internal("Only https:// URLs can be opened".to_owned()));
+    }
+    handle.opener().open_url(&url, None::<&str>).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+#[tauri::command]
 pub fn reveal_in_folder(handle: tauri::AppHandle, path: String) -> Res<()> {
     handle.opener().reveal_item_in_dir(&path).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+#[tauri::command]
+pub fn app_version() -> String {
+    crate::updater::CURRENT_VERSION.to_owned()
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Res<crate::updater::UpdateInfo> {
+    crate::updater::check_for_updates().await.map_err(AppError::Internal)
 }
 
 #[tauri::command]

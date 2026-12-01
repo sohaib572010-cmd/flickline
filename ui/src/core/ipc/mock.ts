@@ -20,6 +20,7 @@ import type {
   PreviewFrame,
   Quality,
   RelinkCandidate,
+  UpdateInfo,
   WindowControls,
   MulticamRequest,
   SmartEdit,
@@ -69,7 +70,7 @@ function saveAll(all: Record<string, Stored>): void {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  general: { projectsRoot: null, autosaveSeconds: 2, language: 'en' },
+  general: { projectsRoot: null, autosaveSeconds: 2, language: 'en', checkUpdates: true },
   performance: {
     gpuAdapter: 'auto',
     hwDecode: true,
@@ -1001,5 +1002,24 @@ export class MockBackend implements Backend {
     return null;
   }
   async openPath(): Promise<void> {}
+  async openUrl(url: string): Promise<void> {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
   async revealInFolder(): Promise<void> {}
+  async appVersion(): Promise<string> {
+    return '0.1.1';
+  }
+  async checkForUpdates(): Promise<UpdateInfo> {
+    return {
+      currentVersion: '0.1.1',
+      latestVersion: '0.1.1',
+      tagName: 'v0.1.1',
+      updateAvailable: false,
+      releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/latest',
+      releaseName: 'Flickline v0.1.1',
+      releaseNotes: null,
+      publishedAt: null,
+      assets: [],
+    };
+  }
 }

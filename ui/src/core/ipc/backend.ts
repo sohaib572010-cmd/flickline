@@ -104,6 +104,24 @@ export interface CustomAsset {
   path: string;
 }
 
+export interface UpdateAsset {
+  name: string;
+  downloadUrl: string;
+  size: number;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  tagName: string;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  releaseName: string | null;
+  releaseNotes: string | null;
+  publishedAt: string | null;
+  assets: UpdateAsset[];
+}
+
 /** Client-side-decorated window controls (PLAN §16.1: `decorations: false`). */
 export interface WindowControls {
   minimize(): void;
@@ -250,5 +268,8 @@ export interface Backend {
   pickFolder(title?: string): Promise<string | null>;
   pickFile(title: string, extensions: string[]): Promise<string | null>;
   openPath(path: string): Promise<void>;
+  openUrl(url: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;
+  appVersion(): Promise<string>;
+  checkForUpdates(): Promise<UpdateInfo>;
 }

@@ -23,6 +23,7 @@ import type {
   PreviewFrame,
   Quality,
   RelinkCandidate,
+  UpdateInfo,
   WindowControls,
 } from './backend';
 import type {
@@ -500,7 +501,16 @@ export class TauriBackend implements Backend {
   openPath(path: string): Promise<void> {
     return invoke('open_path', { path });
   }
+  openUrl(url: string): Promise<void> {
+    return invoke('open_url', { url });
+  }
   revealInFolder(path: string): Promise<void> {
     return invoke('reveal_in_folder', { path });
+  }
+  appVersion(): Promise<string> {
+    return invoke('app_version');
+  }
+  checkForUpdates(): Promise<UpdateInfo> {
+    return invoke('check_for_updates');
   }
 }

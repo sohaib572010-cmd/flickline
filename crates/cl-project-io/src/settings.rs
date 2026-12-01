@@ -23,11 +23,13 @@ pub struct GeneralSettings {
     pub projects_root: Option<String>,
     pub autosave_seconds: u32,
     pub language: String,
+    /// Check GitHub Releases for newer versions on startup.
+    pub check_updates: bool,
 }
 
 impl Default for GeneralSettings {
     fn default() -> Self {
-        Self { projects_root: None, autosave_seconds: 2, language: "en".into() }
+        Self { projects_root: None, autosave_seconds: 2, language: "en".into(), check_updates: true }
     }
 }
 
@@ -146,9 +148,16 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(load_settings(d.path()).unwrap(), AppSettings::default());
         let mut s = AppSettings::default();
+        assert!(s.general.check_updates);
+        s.general.check_updates = false;
         s.editing.snap_threshold_px = 12;
         save_settings(d.path(), &s).unwrap();
         assert_eq!(load_settings(d.path()).unwrap(), s);
+        // Existing settings files without `checkUpdates` default to checking on startup.
+        std::fs::write(d.path().join("settings.json"), r#"{"general":{"autosaveSeconds":5}}"#).unwrap();
+        let legacy = load_settings(d.path()).unwrap();
+        assert_eq!(legacy.general.autosave_seconds, 5);
+        assert!(legacy.general.check_updates);
         std::fs::write(d.path().join("settings.json"), "garbage").unwrap();
         assert_eq!(load_settings(d.path()).unwrap(), AppSettings::default());
         let mut k = Keymap::new();

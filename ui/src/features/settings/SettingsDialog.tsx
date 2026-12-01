@@ -6,6 +6,7 @@ import { project } from '../../core/store/project';
 import { run } from '../../core/actions';
 import { toast } from '../../core/store/ui';
 import { setThemePref, themePref, type ThemePref } from '../../core/theme';
+import { appVersion, checkForUpdates, isCheckingForUpdates } from '../../core/updater';
 
 function Row(props: { label: string; children: JSX.Element }): JSX.Element {
   return (
@@ -114,6 +115,24 @@ export function SettingsDialog(props: { onClose: () => void }): JSX.Element {
                     ]}
                     onChange={setThemePref}
                   />
+                </Row>
+                <Row label="Check for updates on startup">
+                  <Toggle
+                    value={cfg().general.checkUpdates}
+                    onChange={(v) => upd((x) => ((x.general.checkUpdates = v), x))}
+                  />
+                </Row>
+                <Row label="Version">
+                  <div style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
+                    <span class="muted mono">v{appVersion()}</span>
+                    <button
+                      class="btn"
+                      disabled={isCheckingForUpdates()}
+                      onClick={() => void checkForUpdates({ silent: false })}
+                    >
+                      {isCheckingForUpdates() ? 'Checking…' : 'Check for updates'}
+                    </button>
+                  </div>
                 </Row>
               </Show>
               <Show when={tab() === 'performance'}>
@@ -358,10 +377,24 @@ export function AboutDialog(props: { onClose: () => void }): JSX.Element {
     'Built-in effects, transitions, LUTs and SFX: original Flickline work (GPL-3.0-or-later / CC0)',
   ];
   return (
-    <Dialog title="About Flickline" width={480} onClose={props.onClose}>
+    <Dialog
+      title="About Flickline"
+      width={480}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button class="btn" disabled={isCheckingForUpdates()} onClick={() => void checkForUpdates({ silent: false })}>
+            {isCheckingForUpdates() ? 'Checking…' : 'Check for updates'}
+          </button>
+          <button class="btn primary" onClick={props.onClose}>
+            Close
+          </button>
+        </>
+      }
+    >
       <p>
-        Flickline 0.1.0 — a fast, offline video editor for Linux and Windows (GNU GPL v3.0 or later). No accounts, no
-        cloud, no AI.
+        Flickline {appVersion()} — a fast, offline video editor for Linux and Windows (GNU GPL v3.0 or later). No
+        accounts, no cloud, no AI.
       </p>
       <h4>Third-party components</h4>
       <ul>

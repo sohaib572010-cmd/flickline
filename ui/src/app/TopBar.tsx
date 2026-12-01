@@ -10,6 +10,7 @@ import { run } from '../core/actions';
 import { t } from '../core/i18n';
 import { goHome } from './App';
 import { setThemePref, theme, themePref, toggleTheme, type ThemePref } from '../core/theme';
+import { checkForUpdates, hasAvailableUpdate, latestUpdateInfo } from '../core/updater';
 
 const cmd = (label: string, id: string, extra: Partial<MenuItem> = {}): MenuItem => ({
   label,
@@ -67,6 +68,7 @@ export function TopBar(props: { home?: boolean }): JSX.Element {
       label: t('menu.help'),
       submenu: [
         cmd(t('shortcuts'), 'app.shortcuts'),
+        { label: 'Check for updates…', action: () => void checkForUpdates({ silent: false }) },
         { label: 'About Flickline', action: () => setUi('dialog', 'about') },
       ],
     },
@@ -174,6 +176,16 @@ export function TopBar(props: { home?: boolean }): JSX.Element {
         </div>
       </Show>
       <div class="right">
+        <Show when={hasAvailableUpdate()}>
+          <button
+            class="update-pill"
+            title={`Flickline v${latestUpdateInfo()?.latestVersion ?? ''} is available`}
+            onClick={() => setUi('dialog', 'update')}
+          >
+            <Icon name="Download" size={12} />
+            Update v{latestUpdateInfo()?.latestVersion}
+          </button>
+        </Show>
         <Show
           when={!props.home}
           fallback={

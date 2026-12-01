@@ -12,6 +12,7 @@
 
 mod commands;
 mod protocol;
+mod updater;
 
 use cl_app::{App, AppEvent, AppPaths, EventSink};
 use std::sync::Arc;
@@ -146,7 +147,10 @@ fn main() {
             commands::clear_cache,
             commands::set_cover,
             commands::open_path,
+            commands::open_url,
             commands::reveal_in_folder,
+            commands::app_version,
+            commands::check_for_updates,
             commands::list_fonts,
             commands::font_catalog,
             commands::import_fonts,

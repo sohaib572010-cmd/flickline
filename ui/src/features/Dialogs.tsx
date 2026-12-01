@@ -5,6 +5,7 @@ import { ShortcutsDialog } from './shortcuts/ShortcutsDialog';
 import { CropDialog } from './player/CropDialog';
 import { ProjectSettingsDialog, SettingsDialog, AboutDialog } from './settings/SettingsDialog';
 import { CoverDialog, RelinkDialog, VoiceoverDialog } from './ExtraDialogs';
+import { UpdateDialog } from './updates/UpdateDialog';
 
 export function Dialogs(): JSX.Element {
   const close = (): void => setUi({ dialog: null, exportSelectedOnly: false });
@@ -36,6 +37,9 @@ export function Dialogs(): JSX.Element {
       </Match>
       <Match when={ui.dialog === 'about'}>
         <AboutDialog onClose={close} />
+      </Match>
+      <Match when={ui.dialog === 'update'}>
+        <UpdateDialog onClose={close} />
       </Match>
     </Switch>
   );

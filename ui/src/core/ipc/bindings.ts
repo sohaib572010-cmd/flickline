@@ -826,12 +826,16 @@ export type GeneralSettings_Deserialize = {
 	projectsRoot?: string | null,
 	autosaveSeconds?: number,
 	language?: string,
+	/**  Check GitHub Releases for newer versions on startup. */
+	checkUpdates?: boolean,
 };
 
 export type GeneralSettings_Serialize = {
 	projectsRoot: string | null,
 	autosaveSeconds: number,
 	language: string,
+	/**  Check GitHub Releases for newer versions on startup. */
+	checkUpdates: boolean,
 };
 
 export type GlowStyle = GlowStyle_Serialize | GlowStyle_Deserialize;
