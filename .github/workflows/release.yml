@@ -165,16 +165,18 @@ jobs:
 
       # ffmpeg ships next to flickline.exe (cl-media resolves <exe dir>/ffmpeg/ffmpeg.exe).
       # GPL build: libx264/libx265 software encoders plus NVENC / QSV / AMF hardware encoders.
+      # Shared variant: ffmpeg.exe and ffprobe.exe share the codec DLLs (about half the size
+      # of two static executables); Windows loads DLLs from the executable's own folder.
       - name: Fetch ffmpeg for Windows
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = "Stop"
-          # Newest stable static GPL build (asset names roll with ffmpeg releases).
-          $assets = gh api repos/BtbN/FFmpeg-Builds/releases/tags/latest --jq '.assets[] | select(.name | test("^ffmpeg-n[0-9.]+-latest-win64-gpl-[0-9.]+\\.zip$")) | .name'
+          # Newest stable shared GPL build (asset names roll with ffmpeg releases).
+          $assets = gh api repos/BtbN/FFmpeg-Builds/releases/tags/latest --jq '.assets[] | select(.name | test("^ffmpeg-n[0-9.]+-latest-win64-gpl-shared-[0-9.]+\\.zip$")) | .name'
           $name = $assets | Sort-Object { [version](($_ -split '-')[1].TrimStart('n')) } | Select-Object -Last 1
-          if (-not $name) { throw "no ffmpeg win64 gpl build found" }
+          if (-not $name) { throw "no ffmpeg win64 gpl-shared build found" }
           Write-Host "Using $name"
           $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name"
           New-Item -ItemType Directory -Force -Path target/ffmpeg-win | Out-Null
@@ -183,11 +185,11 @@ jobs:
           $root = Get-ChildItem ffmpeg-x -Directory | Select-Object -First 1
           Copy-Item "$($root.FullName)/bin/ffmpeg.exe" target/ffmpeg-win/
           Copy-Item "$($root.FullName)/bin/ffprobe.exe" target/ffmpeg-win/
+          Copy-Item "$($root.FullName)/bin/*.dll" target/ffmpeg-win/
           Copy-Item "$($root.FullName)/LICENSE.txt" target/ffmpeg-win/LICENSE.txt
           & target/ffmpeg-win/ffmpeg.exe -hide_banner -version | Select-Object -First 1
 
       - name: Test engine crates
-        continue-on-error: true
         run: cargo test --release -p cl-core -p cl-model -p cl-project-io -p cl-media
         env:
           FLICKLINE_FFMPEG: ${{ github.workspace }}\target\ffmpeg-win\ffmpeg.exe

@@ -5,9 +5,7 @@
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "resources": {
       "../assets/fonts": "fonts",
-      "../target/ffmpeg-win/ffmpeg.exe": "ffmpeg/ffmpeg.exe",
-      "../target/ffmpeg-win/ffprobe.exe": "ffmpeg/ffprobe.exe",
-      "../target/ffmpeg-win/LICENSE.txt": "ffmpeg/LICENSE.txt"
+      "../target/ffmpeg-win/": "ffmpeg/"
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
