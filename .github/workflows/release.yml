@@ -190,7 +190,7 @@ jobs:
           & target/ffmpeg-win/ffmpeg.exe -hide_banner -version | Select-Object -First 1
 
       - name: Test engine crates
-        run: cargo test --release -p cl-core -p cl-model -p cl-project-io -p cl-media
+        run: cargo test --release --no-fail-fast -p cl-core -p cl-model -p cl-project-io -p cl-media
         env:
           FLICKLINE_FFMPEG: ${{ github.workspace }}\target\ffmpeg-win\ffmpeg.exe
           FLICKLINE_FFPROBE: ${{ github.workspace }}\target\ffmpeg-win\ffprobe.exe

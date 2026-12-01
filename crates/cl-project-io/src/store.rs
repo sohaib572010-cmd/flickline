@@ -362,9 +362,21 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = ProjectStore::new(d.path());
         let p = s.create("L", None).unwrap();
-        // pid 1 is always alive.
-        fs::write(s.dir(p.id).join(LOCK_FILE), "1").unwrap();
-        assert!(matches!(s.open(p.id), Err(IoError::Locked(1))));
+        // A real, live foreign process: it waits on stdin until we close it.
+        let mut child = if cfg!(windows) {
+            std::process::Command::new("findstr").arg("x").stdin(std::process::Stdio::piped()).spawn()
+        } else {
+            std::process::Command::new("cat").stdin(std::process::Stdio::piped()).spawn()
+        }
+        .unwrap();
+        let pid = child.id();
+        fs::write(s.dir(p.id).join(LOCK_FILE), pid.to_string()).unwrap();
+        let locked = matches!(s.open(p.id), Err(IoError::Locked(x)) if x == pid);
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(locked, "a lock held by a running process must be rejected");
+        // Once that process is gone the lock is stale and the project opens.
+        assert!(s.open(p.id).is_ok());
     }
 
     #[test]
