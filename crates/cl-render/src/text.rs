@@ -86,14 +86,47 @@ fn build_font_system() -> FontSystem {
     // `FontSystem::new` loads every system font fontconfig knows about
     // (`/usr/share/fonts`, `~/.local/share/fonts`, ...).
     let mut fonts = FontSystem::new();
+    let bundled: Vec<PathBuf> = font_dirs().into_iter().filter(|d| d.is_dir()).collect();
+    for dir in &bundled {
+        fonts.db_mut().load_fonts_dir(dir);
+    }
+    prefer_bundled_faces(fonts.db_mut(), &bundled);
     let user = user_dirs().lock().map_or_default(|d| d.clone());
-    for dir in font_dirs().into_iter().chain(user) {
+    for dir in user {
         if dir.is_dir() {
             fonts.db_mut().load_fonts_dir(&dir);
         }
     }
     configure_generic_families(fonts.db_mut());
     fonts
+}
+
+/// Removes system faces whose family is also provided by a bundled font, so
+/// bundled fonts render identically on every OS. (E.g. Ubuntu's bitmap
+/// "Noto Color Emoji" would otherwise shadow the bundled COLRv1 build and
+/// emoji stickers would come out monochrome.)
+fn prefer_bundled_faces(db: &mut cosmic_text::fontdb::Database, bundled: &[PathBuf]) {
+    use cosmic_text::fontdb::Source;
+    let path_of = |src: &Source| -> Option<PathBuf> {
+        match src {
+            Source::File(p) | Source::SharedFile(p, _) => Some(p.clone()),
+            Source::Binary(_) => None,
+        }
+    };
+    let is_bundled = |src: &Source| path_of(src).is_some_and(|p| bundled.iter().any(|d| p.starts_with(d)));
+    let families: std::collections::HashSet<String> = db
+        .faces()
+        .filter(|f| is_bundled(&f.source))
+        .flat_map(|f| f.families.iter().map(|(n, _)| n.to_lowercase()))
+        .collect();
+    let shadowed: Vec<_> = db
+        .faces()
+        .filter(|f| !is_bundled(&f.source) && f.families.iter().any(|(n, _)| families.contains(&n.to_lowercase())))
+        .map(|f| f.id)
+        .collect();
+    for id in shadowed {
+        db.remove_face(id);
+    }
 }
 
 fn engine() -> &'static Mutex<Engine> {
