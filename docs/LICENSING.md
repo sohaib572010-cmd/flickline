@@ -8,12 +8,15 @@ Flickline is an independent, offline open-source project and is **not affiliated
 
 ## Media Codecs & FFmpeg
 
-Flickline does **not** statically link or bundle FFmpeg, `libx264`, `libx265`, or any GPL-licensed codec libraries:
+Flickline itself is MIT-licensed and does **not** statically link FFmpeg, `libx264`, `libx265`, or any GPL-licensed codec libraries. How FFmpeg is provided differs by platform:
 
-- **CLI backend (default, ADR-0004)**: invokes the user's system or Flatpak runtime `ffmpeg` / `ffprobe` binaries over subprocess pipes.
-- **Native backend (`--features native`)**: dynamically links against the system or Flatpak `org.freedesktop.Platform.ffmpeg-full` shared libraries (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`).
-
-Note that `libx264` and `libx265` are GPL-licensed; distributions enabling them ship them under the GPL separately from Flickline.
+- **Linux (AppImage, `.deb`, `.rpm`, `.tar.gz`, Flatpak):**
+  - **CLI backend (default, ADR-0004):** invokes the user's system or Flatpak runtime `ffmpeg` / `ffprobe` binaries over subprocess pipes (no GPL codec libraries are bundled).
+  - **Native backend (`--features native`):** dynamically links against the system or Flatpak `org.freedesktop.Platform.ffmpeg-full` shared libraries (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`).
+- **Windows (`Flickline-windows-x64-setup.exe`, `Flickline-windows-x64-portable.zip`):**
+  - Windows packages include an unmodified, separately executed **GPL** shared build of FFmpeg (`ffmpeg.exe`, `ffprobe.exe`, and accompanying shared codec DLLs, including `libx264`/`libx265` and NVENC/QSV/AMF support) from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), placed in the `ffmpeg/` subdirectory alongside its GPL license text (`ffmpeg/LICENSE.txt`).
+  - Flickline invokes `ffmpeg.exe` / `ffprobe.exe` strictly as external subprocesses over pipes and does not link against FFmpeg libraries.
+  - Corresponding FFmpeg source code is available from [ffmpeg.org](https://ffmpeg.org/download.html) and [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds).
 
 ## Bundled Content (`assets/`)
 

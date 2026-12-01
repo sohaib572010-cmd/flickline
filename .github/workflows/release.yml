@@ -262,11 +262,24 @@ jobs:
           set -euo pipefail
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           cat > /tmp/release-notes.md << 'EOF'
-          ## Flickline — Offline GPU-Accelerated Video Editor for Linux
+          ## Flickline — Offline GPU-Accelerated Video Editor for Linux & Windows
 
-          Built on **Ubuntu 22.04 LTS (glibc 2.35)** for broad compatibility across modern x86_64 Linux distributions (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, Rocky/AlmaLinux, NixOS, Void, Gentoo, and more).
+          Fast, 100% offline multi-track video editor built with Rust + `wgpu` and SolidJS + Tauri 2. Includes video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, 51 GPU effects, 42 transitions, 39 3D LUT filters, full color grading, styled text & captions, light & dark themes, and hardware-accelerated export.
 
           ### Direct One-Click Downloads
+
+          #### Windows (10 / 11, x64)
+
+          | Package | Format | How to Use |
+          |---|---|---|
+          | **`Flickline-windows-x64-setup.exe`** | **Installer (NSIS)** | Per-user installer (no admin rights required); installs WebView2 runtime if missing |
+          | **`Flickline-windows-x64-portable.zip`** | **Portable Archive** | Unzip anywhere and run `flickline.exe` (includes `flickline-cli.exe`) |
+
+          > **Bundled FFmpeg on Windows:** Windows packages include an unmodified, separately executed GPL shared build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)) — nothing else to install.
+
+          #### Linux (x86_64)
+
+          Built on **Ubuntu 22.04 LTS (glibc 2.35)** for broad compatibility across modern x86_64 Linux distributions (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, Rocky/AlmaLinux, NixOS, Void, Gentoo, and more).
 
           | Package | Supported Distributions | How to Use |
           |---|---|---|
@@ -275,8 +288,8 @@ jobs:
           | **`Flickline-linux-x86_64.rpm`** | Fedora 38+, RHEL 9+, Rocky/AlmaLinux, openSUSE | `sudo dnf install ./Flickline-linux-x86_64.rpm` |
           | **`Flickline-linux-x86_64.tar.gz`** | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users | Extract & run `./flickline` or `./install.sh` (includes `flickline-cli`) |
 
-          > **Requirement:** `ffmpeg` installed on your system (`sudo apt install ffmpeg` / `sudo dnf install ffmpeg-free` / `sudo pacman -S ffmpeg`).
-          > See [`docs/DOCUMENTATION.md`](https://github.com/sohaib572010-cmd/flickline/blob/main/docs/DOCUMENTATION.md) for full documentation.
+          > **Linux requirement:** `ffmpeg` installed on your system (`sudo apt install ffmpeg` / `sudo dnf install ffmpeg-free` / `sudo pacman -S ffmpeg`).
+          > Verify downloads with `SHA256SUMS.txt`. See [`docs/DOCUMENTATION.md`](https://github.com/sohaib572010-cmd/flickline/blob/main/docs/DOCUMENTATION.md) for full documentation.
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

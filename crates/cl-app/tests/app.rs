@@ -556,7 +556,7 @@ fn main_starts(app: &App) -> Vec<f64> {
     p.timeline.tracks.iter().filter(|t| t.is_main).flat_map(|t| t.clips.iter().map(|c| c.start.as_secs_f64())).collect()
 }
 
-/// Dumps a few engine-rendered images (docs screenshots): `COVERS=<dir>`.
+/// Dumps a few engine-rendered images (docs screenshots): `COVERS=<dir>` (optional `COVERS_MEDIA=a:b`).
 #[test]
 #[ignore = "documentation helper"]
 fn dump_engine_covers() {
@@ -564,9 +564,21 @@ fn dump_engine_covers() {
     let tmp = tempfile::tempdir().unwrap();
     let (app, _sink) = app(tmp.path(), true);
     app.wait_engine().unwrap();
+    if let Some(media) = std::env::var_os("COVERS_MEDIA") {
+        let p = app.create_project("Covers").unwrap();
+        app.open_project(p.id).unwrap();
+        let paths: Vec<PathBuf> = std::env::split_paths(&media).collect();
+        app.import_media(&paths).unwrap();
+    }
     let ids: Vec<String> = cl_assets::luts::recipes().into_iter().map(|r| format!("filter/{}", r.id)).collect();
-    let fx: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Effect).into_iter().map(|a| format!("effect/{}", a.id)).collect();
-    let tr: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Transition).into_iter().map(|a| format!("transition/{}", a.id)).collect();
+    let fx: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Effect)
+        .into_iter()
+        .map(|a| format!("effect/{}", a.id))
+        .collect();
+    let tr: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Transition)
+        .into_iter()
+        .map(|a| format!("transition/{}", a.id))
+        .collect();
     for p in ids.iter().chain(&fx).chain(&tr) {
         let r = app.read_media(&format!("fx/{p}")).unwrap();
         std::fs::write(Path::new(&dir).join(format!("{}.jpg", p.replace('/', "_"))), r.bytes).unwrap();

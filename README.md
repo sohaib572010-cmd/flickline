@@ -111,8 +111,25 @@ Design titles with bundled open-source fonts, styled text presets (solid, outlin
       <p align="center"><strong>Hardware-Accelerated Export</strong><br /><sub>1080p / 4K, H.264, H.265, AV1, VP9, ProRes &amp; GIF with VAAPI/NVENC support and live size estimation.</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/home-screen.png" alt="Flickline Project Home Screen" width="100%" />
-      <p align="center"><strong>Offline Project Hub</strong><br /><sub>Instant local project management with cover thumbnails, search, sorting, and drag-and-drop project creation.</sub></p>
+      <img src="docs/screenshots/home-screen.png" alt="Flickline Project Home Screen (Dark)" width="100%" />
+      <p align="center"><strong>Offline Project Hub</strong><br /><sub>Clean local project management with cover thumbnails, search, sorting, grid/list views, and canvas presets.</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Light & Dark Themes
+
+Switch seamlessly between **Dark**, **Light**, and **Match system** themes from the top bar or Settings — every panel, control, and the virtualized timeline canvas adapts automatically.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/editor-workspace-light.png" alt="Flickline Editor Workspace in Light Mode" width="100%" />
+      <p align="center"><strong>Light Mode Workspace</strong></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/home-screen-light.png" alt="Flickline Project Hub in Light Mode" width="100%" />
+      <p align="center"><strong>Light Mode Project Hub</strong></p>
     </td>
   </tr>
 </table>
@@ -136,12 +153,12 @@ Design titles with bundled open-source fonts, styled text presets (solid, outlin
 
 ## Contributors
 
-Contributions of all kinds are warmly welcome! Whether you are a Linux enthusiast testing packages, a graphics developer optimizing shaders, or a creator spotting rough edges, your feedback helps make Flickline rock-solid across the Linux ecosystem.
+Contributions of all kinds are warmly welcome! Whether you are testing packages on Linux or Windows, optimizing WGSL shaders, or spotting rough edges, your feedback helps make Flickline rock-solid everywhere.
 
 ### How You Can Help
 
-- **Test Across Linux Distributions:** Try the AppImage, `.deb`, `.rpm`, or portable `.tar.gz` on your distro (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
-- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and Wayland/X11 sessions. Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your distro, GPU model, driver version, display server (Wayland/X11), and the output of `flickline-cli adapters`.
+- **Test Across Linux & Windows:** Try the Windows installer/portable zip or the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz` on your machine (Windows 10/11, Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
+- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and graphics APIs (Vulkan / DirectX 12 / OpenGL, Wayland / X11). Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
 - **Submit Pull Requests:** Bug fixes, performance improvements, new WGSL effects or transitions, UI/UX polish, packaging recipes (e.g. AUR / Flatpak / Nix), and documentation improvements are all welcome via [Pull Requests](https://github.com/sohaib572010-cmd/flickline/pulls).
 
 Before opening a PR, please check that formatting, lints, and tests pass (see [Tests & Verification](#tests--verification) below).
