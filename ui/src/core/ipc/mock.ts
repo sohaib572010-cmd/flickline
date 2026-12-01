@@ -1036,16 +1036,16 @@ export class MockBackend implements Backend {
   }
   async revealInFolder(): Promise<void> {}
   async appVersion(): Promise<string> {
-    return '0.1.2';
+    return '0.1.3';
   }
   async checkForUpdates(): Promise<UpdateInfo> {
     return {
-      currentVersion: '0.1.2',
-      latestVersion: '0.1.2',
-      tagName: 'v0.1.2',
+      currentVersion: '0.1.3',
+      latestVersion: '0.1.3',
+      tagName: 'v0.1.3',
       updateAvailable: false,
       releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/latest',
-      releaseName: 'Flickline v0.1.2',
+      releaseName: 'Flickline v0.1.3',
       releaseNotes: null,
       publishedAt: null,
       assets: [],

@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.2)"
+        description: "Release tag (e.g. v0.1.3)"
         required: true
-        default: "v0.1.2"
+        default: "v0.1.3"
       publish:
         description: "Publish the GitHub release (otherwise only build artifacts)"
         type: boolean
@@ -201,6 +201,19 @@ jobs:
       - name: Build Tauri bundle (NSIS)
         run: pnpm dlx @tauri-apps/cli@^2 build --bundles nsis
 
+      # Guard against regressions: the GUI must be a Windows-subsystem binary (2), not a
+      # console one (3). A console binary opens a terminal window next to the app, which
+      # antivirus heuristics flag and quarantine.
+      - name: Verify flickline.exe uses the GUI subsystem
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bytes = [System.IO.File]::ReadAllBytes("target/tauri/release/flickline.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 92)
+          Write-Host "PE subsystem: $subsystem"
+          if ($subsystem -ne 2) { throw "flickline.exe is not a GUI-subsystem binary (subsystem=$subsystem)" }
+
       - name: Stage Windows release artifacts
         shell: pwsh
         run: |
@@ -266,10 +279,9 @@ jobs:
 
           Fast, 100% offline multi-track video editor built with Rust + `wgpu` and SolidJS + Tauri 2. Includes video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, 51 GPU effects, 42 transitions, 39 3D LUT filters, full color grading, styled text & captions, light & dark themes, and hardware-accelerated export.
 
-          ### Highlights in v0.1.2
-          - **Fixed GPU `buffer map failed` error after cancelling a render:** In-flight `wgpu` staging readbacks now unmap cleanly on cancel or drop and drain pending GPU work before returning, so starting a new export after cancelling always succeeds.
-          - **Complete render process termination on cancel:** Clicking **Cancel** during video, audio, or GIF export now immediately terminates the `ffmpeg` encoder process, stops and joins writer/stderr threads, removes temporary and partial output files, and blocks until teardown finishes before allowing another export.
-          - **Cleaner export dialog cancellation:** Removed the duplicate cancel button that closed the dialog without stopping the export, disabled controls with a `Cancelling…` state until termination completes, and prevented stale cancellation callbacks from interfering with subsequent renders.
+          ### Highlights in v0.1.3
+          - **Windows: no more PowerShell / terminal window on launch.** `flickline.exe` is now built as a GUI-subsystem application, so Windows no longer opens a console window alongside the editor. That extra window caused some antivirus products (including Microsoft Defender) to flag and quarantine the executable.
+          - **Release build guard:** the Windows release pipeline now verifies that `flickline.exe` is a GUI-subsystem binary and fails the build otherwise, so this cannot regress.
 
           ### Direct One-Click Downloads
 

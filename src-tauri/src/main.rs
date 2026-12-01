@@ -10,6 +10,12 @@
 //! Blocking work (probing, thumbnails, export) runs on Tauri's blocking pool so
 //! the GTK main thread never stalls (PLAN §3).
 
+// Release builds on Windows use the GUI subsystem: without this, `flickline.exe`
+// is a console program and Windows opens a terminal (PowerShell / Windows
+// Terminal) window next to the app, which antivirus heuristics flag as a
+// suspicious script host. Debug builds keep the console for log output.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod commands;
 mod protocol;
 mod updater;
