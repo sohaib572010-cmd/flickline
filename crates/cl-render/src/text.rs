@@ -637,7 +637,7 @@ pub fn measure_base(content: &str, style: &TextStyle, canvas_w: u32, canvas_h: u
     buffer.set_size(None, None);
     let cased = style.case.apply(content);
     let text = if cased.is_empty() { " " } else { cased.as_str() };
-    buffer.set_text(text, &attrs, Shaping::Advanced, Some(align));
+    set_text_emoji_aware(&mut buffer, fonts, text, &attrs, align);
     buffer.shape_until_scroll(fonts, false);
     let mut text_w: f32 = 0.0;
     let mut text_h: f32 = 0.0;
@@ -652,6 +652,59 @@ pub fn measure_base(content: &str, style: &TextStyle, canvas_w: u32, canvas_h: u
     let w = (text_w + 2.0 * margin).ceil();
     let h = (text_h + 2.0 * margin).ceil();
     (w * ref_k, h * ref_k)
+}
+
+/// Color emoji families, most preferred first (the bundled COLRv1 font first).
+const EMOJI_FAMILIES: [&str; 3] = ["Noto Color Emoji", "Segoe UI Emoji", "Apple Color Emoji"];
+
+fn emoji_family(db: &cosmic_text::fontdb::Database) -> Option<&'static str> {
+    EMOJI_FAMILIES.into_iter().find(|f| db.faces().any(|face| face.families.iter().any(|(n, _)| n == f)))
+}
+
+/// Pictographs with default emoji presentation.
+fn is_emoji_base(c: char) -> bool {
+    matches!(u32::from(c),
+        0x1F000..=0x1FAFF | 0x231A | 0x231B | 0x23E9..=0x23F3 | 0x23F8..=0x23FA | 0x2B50 | 0x2B55 | 0x2B1B | 0x2B1C)
+}
+
+/// Joins an emoji sequence (ZWJ, variation selector, skin tones, keycap, tags).
+fn is_emoji_joiner(c: char) -> bool {
+    matches!(u32::from(c), 0x200D | 0xFE0F | 0x1F3FB..=0x1F3FF | 0x20E3 | 0xE0020..=0xE007F)
+}
+
+/// Splits text into (segment, is_emoji) runs. Text symbols (U+2600–U+27BF,
+/// e.g. ✓ ★) count as emoji only when followed by the emoji selector U+FE0F.
+fn emoji_runs(text: &str) -> Vec<(&str, bool)> {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut runs: Vec<(usize, usize, bool)> = Vec::new();
+    for (i, &(b, c)) in chars.iter().enumerate() {
+        let next = chars.get(i + 1).map(|x| x.1);
+        let in_emoji = runs.last().is_some_and(|r| r.2);
+        let emoji = is_emoji_base(c)
+            || (matches!(u32::from(c), 0x2600..=0x27BF) && next == Some('\u{FE0F}'))
+            || (in_emoji && (is_emoji_joiner(c) || (chars.get(i.wrapping_sub(1)).is_some_and(|p| p.1 == '\u{200D}'))));
+        let end = b + c.len_utf8();
+        match runs.last_mut() {
+            Some(r) if r.2 == emoji => r.1 = end,
+            _ => runs.push((b, end, emoji)),
+        }
+    }
+    runs.into_iter().map(|(a, b, e)| (&text[a..b], e)).collect()
+}
+
+/// `Buffer::set_text`, but emoji runs use the color emoji font explicitly.
+/// Generic fallback would otherwise pick a monochrome font that happens to
+/// contain emoticons (DejaVu Sans on Debian/Ubuntu) before any emoji font.
+fn set_text_emoji_aware(buffer: &mut Buffer, fonts: &FontSystem, text: &str, attrs: &Attrs<'_>, align: Align) {
+    let runs = emoji_runs(text);
+    match emoji_family(fonts.db()) {
+        Some(fam) if runs.iter().any(|r| r.1) => {
+            let emoji_attrs = attrs.clone().family(cosmic_text::Family::Name(fam));
+            let spans = runs.into_iter().map(|(t, e)| (t, if e { emoji_attrs.clone() } else { attrs.clone() }));
+            buffer.set_rich_text(spans, attrs, Shaping::Advanced, Some(align));
+        }
+        _ => buffer.set_text(text, attrs, Shaping::Advanced, Some(align)),
+    }
 }
 
 /// Rasterizes `content` with `style`. `scale` = output pixels per reference
@@ -673,7 +726,7 @@ pub fn rasterize(content: &str, style: &TextStyle, scale: f32, anim: &AnimSample
         };
         buffer.set_size(None, None);
         let text = if content.is_empty() { " " } else { content };
-        buffer.set_text(text, &attrs, Shaping::Advanced, Some(align));
+        set_text_emoji_aware(&mut buffer, fonts, text, &attrs, align);
         buffer.shape_until_scroll(fonts, false);
 
         let mut text_w: f32 = 0.0;
@@ -1095,6 +1148,14 @@ mod tests {
         let r = rasterize("hello world", &s, 1.0, &AnimSample::default()).unwrap();
         assert!((mw - r.width as f32).abs() <= 2.0, "mw={mw} rw={}", r.width);
         assert!((mh - r.height as f32).abs() <= 2.0, "mh={mh} rh={}", r.height);
+    }
+
+    #[test]
+    fn emoji_runs_keep_sequences_together() {
+        let r = emoji_runs("Hi 👋🏽 ✓ ❤️ 👨‍👩‍👧!");
+        let e: Vec<&str> = r.iter().filter(|x| x.1).map(|x| x.0).collect();
+        assert_eq!(e, vec!["👋🏽", "❤️", "👨‍👩‍👧"]);
+        assert!(r.iter().any(|x| !x.1 && x.0.contains('✓')), "plain ✓ stays text");
     }
 
     #[test]
