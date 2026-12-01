@@ -22,7 +22,7 @@ Note that `libx264` and `libx265` are GPL-licensed; distributions enabling them 
 - **Filter LUTs (39 procedural 33³ recipes)**: generated procedurally from original color recipes (`cl-assets`).
 - **Clip & text animations, style presets, templates, bubbles**: original definitions (`assets/animations/`, `cl-assets`).
 - **Sound effects (36 WAV files in `assets/sfx/`)**: studio-mastered / synthesized original work, dedicated under **CC0 1.0** (see `assets/sfx/LICENSE.txt`).
-- **Built-in stickers**: rendered from system Unicode Emoji / symbol fonts (e.g. Noto Emoji, SIL OFL 1.1 / Apache-2.0) and procedural vector shapes.
+- **Built-in stickers**: rendered from the bundled Noto Color Emoji font (COLRv1, `assets/fonts/notocoloremoji/`, SIL OFL 1.1) so they look the same on every system, plus procedural vector shapes.
 - **Bundled & optional fonts (`assets/fonts/`, `scripts/fetch-fonts.sh`)**: SIL OFL 1.1 / Apache-2.0 fonts with their accompanying `OFL.txt` / `LICENSE.txt` files.
 
 ## Key Third-Party Dependencies
