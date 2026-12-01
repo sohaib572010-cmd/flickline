@@ -167,9 +167,16 @@ jobs:
       # GPL build: libx264/libx265 software encoders plus NVENC / QSV / AMF hardware encoders.
       - name: Fetch ffmpeg for Windows
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = "Stop"
-          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-7.1.zip"
+          # Newest stable static GPL build (asset names roll with ffmpeg releases).
+          $assets = gh api repos/BtbN/FFmpeg-Builds/releases/tags/latest --jq '.assets[] | select(.name | test("^ffmpeg-n[0-9.]+-latest-win64-gpl-[0-9.]+\\.zip$")) | .name'
+          $name = $assets | Sort-Object { [version](($_ -split '-')[1].TrimStart('n')) } | Select-Object -Last 1
+          if (-not $name) { throw "no ffmpeg win64 gpl build found" }
+          Write-Host "Using $name"
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name"
           New-Item -ItemType Directory -Force -Path target/ffmpeg-win | Out-Null
           Invoke-WebRequest -Uri $url -OutFile ffmpeg.zip
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-x
