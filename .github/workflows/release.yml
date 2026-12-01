@@ -158,8 +158,14 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # Copy package files into node_modules instead of linking them to the pnpm store.
+      # On some Windows runner images the links make tsc resolve `vite/client` and
+      # `vitest/globals` to extension-less content-addressed store paths (TS6231).
       - name: Build SolidJS frontend
+        shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          Add-Content -Path .npmrc -Value "package-import-method=copy"
           pnpm install --frozen-lockfile
           pnpm build
 
