@@ -277,6 +277,9 @@ pub struct ProxyState {
     pub path: Option<String>,
     /// 0..1 while generating.
     pub progress: Option<f32>,
+    /// Camera-motion analysis for stabilization (derived file).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

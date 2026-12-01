@@ -21,11 +21,14 @@ import type {
   Quality,
   RelinkCandidate,
   WindowControls,
+  MulticamRequest,
+  SmartEdit,
 } from './backend';
 import type {
   AppSettings,
   ApplyResult,
   Command,
+  TrackTarget,
   ExportResult,
   ExportSettings,
   FrameEval,
@@ -144,7 +147,24 @@ export class MockBackend implements Backend {
       .sort((a, b) => b.modifiedMs - a.modifiedMs);
   }
 
-  private meta(p: Project, created?: number): ProjectMeta {
+  private captureCover(p: Project): string | null {
+    if (!this.compositor || !this.ed) return null;
+    const clips = p.timeline.tracks.flatMap((t) => t.clips);
+    if (!clips.length) return null;
+    try {
+      const first = clips.reduce((a, b) => (a.start <= b.start ? a : b));
+      const t = first.start + Math.min(first.duration / 2, FLICKS_PER_SECOND);
+      const ev = this.evalSync(t);
+      if (!ev) return null;
+      const canvas = this.compositor.render(ev, 320, 180);
+      if (canvas instanceof HTMLCanvasElement) return canvas.toDataURL('image/jpeg', 0.8);
+    } catch {
+      /* jsdom or tainted canvas */
+    }
+    return null;
+  }
+
+  private meta(p: Project, created?: number, cover?: string | null): ProjectMeta {
     const now = Date.now();
     const clips = p.timeline.tracks.reduce((n, t) => n + t.clips.length, 0);
     const end = Math.max(0, ...p.timeline.tracks.flatMap((t) => t.clips.map((c) => c.start + c.duration)));
@@ -155,7 +175,7 @@ export class MockBackend implements Backend {
       modifiedMs: now,
       duration: end,
       clipCount: clips,
-      cover: null,
+      cover: cover ?? null,
     };
   }
 
@@ -192,7 +212,8 @@ export class MockBackend implements Backend {
     if (!this.ed || !this.projectId) return;
     const p = parseProject(this.ed.snapshot());
     const all = loadAll();
-    all[p.id] = { meta: this.meta(p, all[p.id]?.meta.createdMs), project: p };
+    const cover = this.captureCover(p) ?? all[p.id]?.meta.cover ?? null;
+    all[p.id] = { meta: this.meta(p, all[p.id]?.meta.createdMs, cover), project: p };
     saveAll(all);
     for (const cb of this.autosaveSubs) cb({ state: 'saved', at: Date.now() });
   }
@@ -365,6 +386,13 @@ export class MockBackend implements Backend {
 
   posterUrl(media: MediaAsset): string | null {
     return media.kind === 'image' || media.kind === 'animatedImage' ? media.path : null;
+  }
+  fxThumbUrl(): string | null {
+    return null;
+  }
+
+  projectCoverUrl(meta: ProjectMeta): string | null {
+    return meta.cover;
   }
 
   async filmstrip(media: MediaAsset): Promise<Filmstrip | null> {
@@ -552,6 +580,9 @@ export class MockBackend implements Backend {
     this.errorSubs.add(cb);
     return () => this.errorSubs.delete(cb);
   }
+  onReturnHome(_cb: () => void): () => void {
+    return () => undefined;
+  }
   async listFonts(): Promise<string[]> {
     return [
       'Sans',
@@ -675,6 +706,63 @@ export class MockBackend implements Backend {
     this.redraw();
   }
   generateProxy(_mediaId: string): void {}
+  analyzeMotion(_mediaId: string): void {}
+  /** Mock: timeline/start sync only (audio analysis needs the native backend). */
+  async createMulticam(req: MulticamRequest): Promise<ApplyResult> {
+    const p = parseProject(this.editor().snapshot());
+    const clips = p.timeline.tracks.flatMap((t) => t.clips.map((c) => ({ c, t })));
+    const angles: { media: string; at: number | null; clip: string | null; track: string | null; main: boolean }[] = [];
+    for (const id of req.clips) {
+      const hit = clips.find((x) => x.c.id === id);
+      if (!hit || hit.c.kind.type !== 'media' || hit.c.kind.audioOnly) continue;
+      angles.push({
+        media: hit.c.kind.media,
+        at: hit.c.start - hit.c.kind.sourceIn,
+        clip: id,
+        track: hit.t.id,
+        main: hit.t.isMain,
+      });
+    }
+    for (const m of req.media)
+      if (!angles.some((a) => a.media === m)) angles.push({ media: m, at: null, clip: null, track: null, main: false });
+    if (angles.length < 2) throw new Error('select at least two video clips');
+    const base = Math.min(...angles.map((a) => a.at ?? Infinity).filter(Number.isFinite), 0);
+    const group = {
+      id: crypto.randomUUID(),
+      name: req.name ?? 'Multicam',
+      angles: angles.map((a) => ({
+        media: a.media,
+        name: p.media[a.media]?.name ?? 'Angle',
+        offset: req.sync === 'timeline' ? (a.at ?? base) - base : 0,
+      })),
+    };
+    const first = angles.find((a) => a.clip);
+    const track: TrackTarget = first?.main
+      ? { type: 'main' }
+      : first?.track
+        ? { type: 'existing', id: first.track }
+        : { type: 'auto' };
+    const audioAngle = req.audioAngle ?? angles.findIndex((a) => p.media[a.media]?.info.hasAudio);
+    const cmd: Command = {
+      type: 'createMulticam',
+      group,
+      at: req.sync === 'timeline' ? Math.max(0, base) : (clips.find((x) => x.c.id === first?.clip)?.c.start ?? 0),
+      track,
+      audio_angle: audioAngle >= 0 ? audioAngle : null,
+      replace: angles.flatMap((a) => (a.clip ? [a.clip] : [])),
+    };
+    return this.apply(cmd);
+  }
+  setMulticamView(_on: boolean): void {}
+  splitAtScenes(): Promise<SmartEdit> {
+    return Promise.reject(new Error('Scene detection needs the desktop app'));
+  }
+  removeSilences(): Promise<SmartEdit> {
+    return Promise.reject(new Error('Silence detection needs the desktop app'));
+  }
+  onJobProgress(): () => void {
+    return () => undefined;
+  }
   cancelJob(_jobId: string): void {}
   async listAudioDevices(): Promise<string[]> {
     return ['System Default'];

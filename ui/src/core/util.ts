@@ -85,3 +85,8 @@ export const isMac = false;
 
 /** Upper-cases the first character (`'chipmunk'` → `'Chipmunk'`). */
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Last path segment of a native path (handles `/` and Windows `\\`). */
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}

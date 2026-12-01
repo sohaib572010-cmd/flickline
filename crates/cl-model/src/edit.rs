@@ -11,7 +11,7 @@ use crate::json::{KfOp, keyframe_op, merge_patch};
 use crate::patch::{Diff, Dirty, EntityChange, StatePatch, diff, entity_changes};
 use crate::project::{MediaKind, MediaStatus, Project};
 use crate::speed::Speed;
-use crate::timeline::{Clip, ClipGroup, ClipKind, CompoundClip, MediaClip, Timeline, Track, TrackKind};
+use crate::timeline::{Clip, ClipGroup, ClipKind, CompoundClip, MediaClip, MulticamGroup, Timeline, Track, TrackKind};
 use crate::validate::validate;
 use cl_core::{ClipId, ClipLinkId, GroupId, Time, TimeRange, TrackId};
 use std::collections::{HashMap, HashSet};
@@ -384,6 +384,10 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             Ok(())
         }
         Command::InsertClips { at, track, clips } => insert_clips(p, *at, *track, clips.clone()),
+        Command::CreateMulticam { group, at, track, audio_angle, replace } => {
+            create_multicam(p, group, *at, *track, *audio_angle, replace)
+        }
+        Command::SwitchAngle { clip, angle, at } => switch_angle(p, *clip, *angle, *at),
         Command::MoveClips { ids, delta, track } => move_clips(p, ids, *delta, *track),
         Command::TrimClip { id, edge, new_time, ripple } => trim_clip(p, *id, *edge, *new_time, *ripple),
         Command::RollEdit { left, right, cut } => roll_edit(p, *left, *right, *cut),
@@ -1265,6 +1269,117 @@ fn freeze(p: &mut Project, id: ClipId, at: Time, duration: Time) -> Result<(), E
     shift_after(track, at, duration, &[]);
     track.clips.push(frz);
     track.sort();
+    Ok(())
+}
+
+fn create_multicam(
+    p: &mut Project,
+    group: &MulticamGroup,
+    at: Time,
+    track: TrackTarget,
+    audio_angle: Option<u32>,
+    replace: &[ClipId],
+) -> Result<(), EditError> {
+    if group.angles.len() < 2 {
+        return Err(EditError::Invalid("a multicam clip needs at least two angles".into()));
+    }
+    if p.timeline.multicam.iter().any(|g| g.id == group.id) {
+        return Err(EditError::Invalid("multicam group already exists".into()));
+    }
+    for a in &group.angles {
+        let m = p.media.get(&a.media).ok_or_else(|| not_found("media", a.media))?;
+        if m.kind != MediaKind::Video {
+            return Err(EditError::Invalid(format!("{} is not a video", m.name)));
+        }
+    }
+    let (g0, g1) = group.span(&p.media);
+    if g1 <= g0 {
+        return Err(EditError::Invalid("angles have no duration".into()));
+    }
+    if !replace.is_empty() {
+        delete_clips(p, replace, false)?;
+    }
+    // Start on the first angle that has footage at the group's start.
+    let covers = |i: usize, g: Time| {
+        let a = &group.angles[i];
+        let d = p.media.get(&a.media).map_or(Time::ZERO, |m| m.info.duration);
+        g >= a.offset && g < a.offset + d
+    };
+    let first = (0..group.angles.len()).find(|&i| covers(i, g0)).unwrap_or(0);
+    let angle = &group.angles[first];
+    let asset = p.media.get(&angle.media).ok_or_else(|| not_found("media", angle.media))?;
+    let mut seg = Clip::from_media(asset, at);
+    seg.name.clone_from(&angle.name);
+    seg.duration = g1 - g0;
+    if let Some(m) = seg.media_mut() {
+        m.source_in = g0 - angle.offset;
+        m.multicam = Some(crate::timeline::MulticamRef { group: group.id, angle: first as u32 });
+        // Program audio comes from the master audio clip, not the cut angles.
+        m.audio.muted = audio_angle.is_some();
+    }
+    let seg_id = seg.id;
+    p.timeline.multicam.push(group.clone());
+    insert_clips(p, at, track, vec![seg])?;
+    // The magnet may have moved the segment: align the master audio to where
+    // it actually landed.
+    let placed = p.timeline.clips().find(|c| c.id == seg_id).map_or(at, |c| c.start);
+    let audio = audio_angle.and_then(|j| group.angles.get(j as usize)).and_then(|a| {
+        let asset = p.media.get(&a.media)?;
+        asset.info.has_audio.then(|| {
+            let mut am = MediaClip::new(a.media);
+            am.audio_only = true;
+            Clip::new(format!("{} (audio)", a.name), placed + (a.offset - g0), asset.info.duration, ClipKind::Media(am))
+        })
+    });
+    if let Some(a) = audio {
+        let dest = free_track(p, TrackKind::Audio, a.range(), None, &[]);
+        let t = &mut p.timeline.tracks[dest];
+        t.clips.push(a);
+        t.sort();
+    }
+    Ok(())
+}
+
+fn switch_angle(p: &mut Project, id: ClipId, angle: u32, at: Option<Time>) -> Result<(), EditError> {
+    let fr = frame(p);
+    let (ti, ci) = locate_unlocked(p, id)?;
+    let c = p.timeline.tracks[ti].clips[ci].clone();
+    let m = c.media().ok_or_else(|| EditError::Invalid("not a multicam clip".into()))?;
+    let r = m.multicam.ok_or_else(|| EditError::Invalid("not a multicam clip".into()))?;
+    let group =
+        p.timeline.multicam.iter().find(|g| g.id == r.group).ok_or_else(|| not_found("multicam group", r.group))?;
+    let (Some(cur), Some(new)) = (group.angles.get(r.angle as usize), group.angles.get(angle as usize)) else {
+        return Err(EditError::Invalid("no such angle".into()));
+    };
+    if angle == r.angle {
+        return Err(EditError::NoOp);
+    }
+    let (cur_off, new) = (cur.offset, new.clone());
+    let asset = p.media.get(&new.media).ok_or_else(|| not_found("media", new.media))?.clone();
+    // Cut first when switching in the middle of the clip.
+    let target = match at {
+        Some(t) if t >= c.start + fr && t <= c.end() - fr => {
+            let (l, rt) = split_clip(&c, t);
+            let rid = rt.id;
+            let track = &mut p.timeline.tracks[ti];
+            track.clips[ci] = l;
+            track.clips.insert(ci + 1, rt);
+            rid
+        }
+        _ => id,
+    };
+    let clip = clip_mut(p, target)?;
+    let start_in_group = clip.media().map_or(Time::ZERO, |m| m.source_in) + cur_off;
+    let source_in = start_in_group - new.offset;
+    if source_in < Time::ZERO || source_in >= asset.info.duration {
+        return Err(EditError::Invalid(format!("{} has no footage at this point", new.name)));
+    }
+    clip.name.clone_from(&new.name);
+    if let Some(m) = clip.media_mut() {
+        m.media = new.media;
+        m.source_in = source_in;
+        m.multicam = Some(crate::timeline::MulticamRef { group: r.group, angle });
+    }
     Ok(())
 }
 

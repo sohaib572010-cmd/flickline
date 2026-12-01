@@ -41,6 +41,8 @@ export interface UiState {
   /** Media-bin selection (asset ids), independent of the timeline selection. */
   mediaSelection: string[];
   eyedropperActive: boolean;
+  /** Player shows all multicam angles (angle viewer). */
+  multicamView: boolean;
   exportSelectedOnly: boolean;
   clipboard: { kind: 'clips' | 'attributes'; json: string } | null;
 }
@@ -84,6 +86,7 @@ export const [ui, setUi] = createStore<UiState>({
   sourcePreviewId: null,
   mediaSelection: [],
   eyedropperActive: false,
+  multicamView: false,
   exportSelectedOnly: false,
   clipboard: null,
 });

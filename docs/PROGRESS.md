@@ -3,7 +3,7 @@
 Documentation: [`docs/DOCUMENTATION.md`](DOCUMENTATION.md); architectural decisions in [`docs/adr/`](adr/) (0001–0017).
 This file records implementation status, verified checks/measurements, and remaining host-blocked items.
 
-Last updated: 2026-11-30 (Session 4: stability & UX overhaul, part 1).
+Last updated: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, multicam, smart edits, Windows build & release prep).
 
 ## Environment status
 
@@ -18,7 +18,7 @@ Last updated: 2026-11-30 (Session 4: stability & UX overhaul, part 1).
 
 Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (**MIT**).
 
-## Verification status (2026-11-30)
+## Verification status (2026-12-01)
 
 | Check | Result | Notes |
 |---|---|---|
@@ -27,15 +27,15 @@ Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (
 | `cargo clippy -p cl-audio --features output --all-targets -- -D warnings` | **pass** | verified via `scripts/dev-shim.sh` |
 | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | **pass** | verified via `scripts/dev-shim.sh` |
 | `cargo run -q -p cl-bindings -- --check` | **pass** | generated TS types in `ui/src/core/ipc/bindings.ts` up to date |
-| `cargo test --workspace` (`PROPTEST_CASES=1000`) | **pass** | property tests, placement + easing vectors, 8 GPU golden tests, shader compile/render test, media/export/engine/app integration tests |
-| `cargo test -p cl-audio --features output` | **18 passed, 0 failed** | includes WAV writer & cpal output tests via `scripts/dev-shim.sh` |
+| `cargo nextest run --workspace` (`PROPTEST_CASES=1000`) | **pass** | property tests, placement + easing vectors, 8 GPU golden tests (bundled Inter & Noto Color Emoji COLRv1), shader compile/render test, stabilization/multicam/smart-edit/denoise tests |
+| `cargo test -p cl-audio --features output` | **pass** | includes WAV writer, cpal output, multicam onset sync & STFT denoiser tests |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | **pass** | verified via `scripts/dev-shim.sh` |
 | UI `tsc --noEmit` | **pass** | strict TypeScript |
 | UI `eslint src tests` | **pass** | 0 errors, 0 warnings |
 | UI `prettier --check src tests` | **pass** | formatted |
-| UI `vitest run` | **63 passed (10 test files)** | `easing`, `inspector`, `ipc-contract`, `keyframes`, `keymap`, `mock`, `placement`, `store`, `time`, `timeline` |
+| UI `vitest run` | **66 passed (10 test files)** | unit tests across model/store/timeline/inspector/keymap/mock |
 | Production UI build (`pnpm --filter flickline-ui build`) | **pass** | `ui/dist/` ready for Tauri shell |
-| Desktop release binary (`target/tauri/release/flickline`) | **pass** | built via `scripts/dev-shim.sh` |
+| Windows & Linux Release workflow (`.github/workflows/release.yml`) | **pass** | Ubuntu 22.04 AppImage/`.deb`/`.rpm`/`.tar.gz` + Windows x64 NSIS installer & portable `.zip` with bundled shared FFmpeg |
 
 ## Phase status (PLAN §23)
 
@@ -63,8 +63,8 @@ Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (
 | Clip animations | ≥ 55 (20 In / 20 Out / 15 Combo) | **62** |
 | Text styles / anims / templates / bubbles | ≥ 40 / ≥ 20 / ≥ 10 / ≥ 12 | **44 / 40 / 12 / 12** |
 | Stickers | ~300 | **297** (+ user image/GIF/SVG/WebP import) |
-| Sound effects | ~20 | **21** procedural WAVs (CC0) |
-| Bundled SIL OFL fonts | `scripts/fetch-fonts.sh` | **`scripts/fetch-fonts.sh`** ready (system fonts used by default) |
+| Sound effects | ~20 | **36** studio WAVs (CC0 1.0, `assets/sfx/`) |
+| Bundled SIL OFL fonts | `scripts/fetch-fonts.sh` | **14** bundled families in `assets/fonts/` (13 text families + Noto Color Emoji COLRv1) |
 
 ## Performance (PLAN §3)
 
@@ -75,11 +75,21 @@ Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (
 | GPU render + I420 readback (1080p, 3 video layers + text, RTX 2050 Vulkan, `docs/bench/engine.json`) | ≤ 4 ms GPU + ≤ 3 ms readback | **render 1.25 ms mean (p95 1.51 ms), readback 1.51 ms mean (p95 1.90 ms), total 2.76 ms** | **PASS** |
 | Model open + edit apply (1000 clips, 20 tracks, `docs/bench/engine.json`) | ≤ 1 s open, ≤ 5 ms p95 apply | **open 110.2 ms**, **apply 2.44 ms mean (p95 2.97 ms)**, **eval 0.010 ms** | **PASS** |
 | Playback 1080p30 H.264 (10 s real media, `docs/bench/engine.json`) | 0 dropped frames | **311/300 frames rendered, 0 dropped, avg 14.23 ms** | **PASS** |
+| 4K60 10-bit HEVC hardware decode (heavy-source auto HW decode) | realtime | **2.6 ms / frame** (down from 10.1 ms software decode) | **PASS** |
 | Scrub latency (1080p H.264 drag steps, `docs/bench/engine.json`) | ≤ 50 ms proxy / ≤ 120 ms long-GOP p95 | **p50 7.50 ms, p95 12.33 ms** *(far jumps via CLI spawn: p50 480 ms; mitigated by `.cljpg` proxies / `native` backend)* | **PASS (drag)** |
 | Export 1080p30 H.264 (`h264_nvenc`, 15 s / 450 frames, `docs/bench/engine.json`) | ≥ 3× realtime | **4.95 s (90.9 fps, 3.03× realtime)** | **PASS** |
 | Filmstrip + waveform derivation (60 s 1080p, `docs/bench/engine.json`) | 10-min < 10 s | **0.95 s filmstrip + 0.48 s waveform** (~9.5 s extrapolated 10-min parallel) | **PASS** |
 
 ## Session log
+
+### Session 5 (2026-12-01) — UI overhaul, light mode, stabilization, multicam, smart edits & Windows support
+* **UI redesign & Light mode:** Replaced the home screen with a single clean toolbar (search, sort, grid/list toggle, quick media import, New project with canvas presets) and quiet empty state. Added tokenized **Light**, **Dark**, and **Match system** themes across all CSS tokens and the virtualized Canvas2D timeline. Replaced placeholder effect/transition/filter cards with real `wgpu` compositor-rendered thumbnails (`crates/cl-app/src/fxthumb.rs`) sourced from the open project's footage (or a procedural sample scene) and cached on disk.
+* **Video stabilization (`crates/cl-media/src/stab.rs`, `cl-render`, `StabilizePanel`):** One-time per-file motion analysis (block matching + robust similarity transform fit), Gaussian or tripod-lock smoothing with automatic edge cropping, applied live on the GPU during both preview and export.
+* **Multi-camera editing (`crates/cl-model/src/multicam.rs`, `crates/cl-audio/src/sync.rs`):** Sync angles by audio onset FFT cross-correlation, timeline position, or first frame; live angle viewer grid (`Alt+Shift+V`); live angle switching with keys `1`–`9` (even during playback) with one continuous master audio track; covered by `scripts/e2e/multicam.js`.
+* **Smart editing tools & audio noise reduction (`crates/cl-app/src/smart.rs`, `cl-audio`):** Added **Split at scene changes** (single undo transaction), **Remove silences** (ripple delete with padding in one undo step), and real-time STFT spectral-gating **Audio Noise Reduction** (10.8 dB noise reduction while preserving voice-band tone within 0.03 dB) in preview and export.
+* **Hardware decode & cross-platform reliability:** Enabled hardware decoding for heavy sources (4K60 10-bit HEVC `10.1 ms → 2.6 ms`/frame). Bundled COLRv1 Noto Color Emoji with bundled-font precedence and explicit emoji font selection so color emoji stickers render identically on every OS. Fixed golden `text_layer_renders_with_stroke` test to use bundled Inter. Stripped `APPDIR` library paths when spawning system `ffmpeg`/`ffprobe` from the Linux AppImage so newer distros (e.g. Fedora) import/export cleanly.
+* **Windows x64 support & packaging:** Added bundled `<exe dir>/ffmpeg/ffmpeg.exe` resolution, hidden subprocess console windows, Windows Known Folder storage paths, Win32 process liveness checks, WebView2 `http://<scheme>.localhost/` custom protocol URLs, NSIS installer config (`src-tauri/tauri.windows.conf.json`), Windows icon, and CI/Release jobs building both `Flickline-windows-x64-setup.exe` and `Flickline-windows-x64-portable.zip` with a shared GPL FFmpeg build from `BtbN/FFmpeg-Builds`.
+* **Documentation & fresh screenshots:** Updated `README.md`, `docs/DOCUMENTATION.md`, `docs/LICENSING.md`, `docs/PROGRESS.md`, and `.github/workflows/release.yml` release notes, and captured fresh dark + light UI screenshots across the Home hub and Editor workspace with real GPU-rendered thumbnails and original footage.
 
 ### Session 4 (2026-11-30) — stability & UX overhaul, part 1
 Bugs reported by the owner, root-caused and fixed (verified in real WebKitGTK via `scripts/e2e/`):

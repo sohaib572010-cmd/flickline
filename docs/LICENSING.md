@@ -8,12 +8,15 @@ Flickline is an independent, offline open-source project and is **not affiliated
 
 ## Media Codecs & FFmpeg
 
-Flickline does **not** statically link or bundle FFmpeg, `libx264`, `libx265`, or any GPL-licensed codec libraries:
+Flickline itself is MIT-licensed and does **not** statically link FFmpeg, `libx264`, `libx265`, or any GPL-licensed codec libraries. How FFmpeg is provided differs by platform:
 
-- **CLI backend (default, ADR-0004)**: invokes the user's system or Flatpak runtime `ffmpeg` / `ffprobe` binaries over subprocess pipes.
-- **Native backend (`--features native`)**: dynamically links against the system or Flatpak `org.freedesktop.Platform.ffmpeg-full` shared libraries (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`).
-
-Note that `libx264` and `libx265` are GPL-licensed; distributions enabling them ship them under the GPL separately from Flickline.
+- **Linux (AppImage, `.deb`, `.rpm`, `.tar.gz`, Flatpak):**
+  - **CLI backend (default, ADR-0004):** invokes the user's system or Flatpak runtime `ffmpeg` / `ffprobe` binaries over subprocess pipes (no GPL codec libraries are bundled).
+  - **Native backend (`--features native`):** dynamically links against the system or Flatpak `org.freedesktop.Platform.ffmpeg-full` shared libraries (`libavformat`, `libavcodec`, `libavutil`, `libswscale`, `libswresample`).
+- **Windows (`Flickline-windows-x64-setup.exe`, `Flickline-windows-x64-portable.zip`):**
+  - Windows packages include an unmodified, separately executed **GPL** shared build of FFmpeg (`ffmpeg.exe`, `ffprobe.exe`, and accompanying shared codec DLLs, including `libx264`/`libx265` and NVENC/QSV/AMF support) from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), placed in the `ffmpeg/` subdirectory alongside its GPL license text (`ffmpeg/LICENSE.txt`).
+  - Flickline invokes `ffmpeg.exe` / `ffprobe.exe` strictly as external subprocesses over pipes and does not link against FFmpeg libraries.
+  - Corresponding FFmpeg source code is available from [ffmpeg.org](https://ffmpeg.org/download.html) and [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds).
 
 ## Bundled Content (`assets/`)
 
@@ -22,7 +25,7 @@ Note that `libx264` and `libx265` are GPL-licensed; distributions enabling them 
 - **Filter LUTs (39 procedural 33³ recipes)**: generated procedurally from original color recipes (`cl-assets`).
 - **Clip & text animations, style presets, templates, bubbles**: original definitions (`assets/animations/`, `cl-assets`).
 - **Sound effects (36 WAV files in `assets/sfx/`)**: studio-mastered / synthesized original work, dedicated under **CC0 1.0** (see `assets/sfx/LICENSE.txt`).
-- **Built-in stickers**: rendered from system Unicode Emoji / symbol fonts (e.g. Noto Emoji, SIL OFL 1.1 / Apache-2.0) and procedural vector shapes.
+- **Built-in stickers**: rendered from the bundled Noto Color Emoji font (COLRv1, `assets/fonts/notocoloremoji/`, SIL OFL 1.1) so they look the same on every system, plus procedural vector shapes.
 - **Bundled & optional fonts (`assets/fonts/`, `scripts/fetch-fonts.sh`)**: SIL OFL 1.1 / Apache-2.0 fonts with their accompanying `OFL.txt` / `LICENSE.txt` files.
 
 ## Key Third-Party Dependencies

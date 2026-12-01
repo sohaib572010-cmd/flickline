@@ -4,6 +4,7 @@
 //! [`cl_render::FrameProvider`]. Decoding goes through the FFmpeg CLI backend
 //! (ADR-0004) until in-process `ffmpeg-next` is available (`native` feature).
 
+pub mod analysis;
 pub mod audio;
 pub mod cache;
 pub mod cli;
@@ -12,6 +13,7 @@ pub mod pcm;
 pub mod pool;
 pub mod probe;
 pub mod proxy;
+pub mod stab;
 pub mod thumbs;
 pub mod waveform;
 

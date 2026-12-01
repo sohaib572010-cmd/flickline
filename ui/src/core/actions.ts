@@ -1,6 +1,7 @@
 // Editing actions shared by shortcuts, menus, toolbars and context menus.
 import { api } from './ipc';
-import type { AttrMask, Clip, ClipKind, Command, MediaAsset, TrackTarget } from './ipc/model';
+import type { AttrMask, Clip, ClipKind, Command, MediaAsset, MulticamGroup, TrackTarget } from './ipc/model';
+import type { SmartEdit } from './ipc/backend';
 import {
   applyResult,
   clipsOf,
@@ -908,4 +909,108 @@ export function zoomFit(): void {
 
 export function allTracks(): ReturnType<typeof trackList> {
   return trackList();
+}
+
+// ---------------------------------------------------------------- multicam
+
+/** Multicam segment at time `t` (the selected one first, then the topmost). */
+export function multicamSegmentAt(t: number): ClipState | undefined {
+  const hit = (c: ClipState | undefined): boolean =>
+    !!c && c.kind.type === 'media' && !!c.kind.multicam && c.start <= t && t < c.start + c.duration;
+  const sel = ui.selection.map((id) => project.clips[id]).find(hit);
+  if (sel) return sel;
+  for (const tid of project.trackOrder) {
+    const tr = project.tracks[tid];
+    if (!tr || tr.hidden || tr.kind !== 'video') continue;
+    const c = tr.clipIds.map((id) => project.clips[id]).find(hit);
+    if (c) return c;
+  }
+  return undefined;
+}
+
+/** Multicam group of the segment at time `t`, with the active angle index. */
+export function multicamAt(t: number): { group: MulticamGroup; angle: number; clip: ClipState } | undefined {
+  const seg = multicamSegmentAt(t);
+  const k = seg?.kind;
+  if (!seg || k?.type !== 'media' || !k.multicam) return undefined;
+  const ref = k.multicam;
+  const group = project.multicam.find((g) => g.id === ref.group);
+  return group ? { group, angle: ref.angle, clip: seg } : undefined;
+}
+
+/** Builds a multicam clip from the selected clips (or selected bin media). */
+export async function createMulticam(sync: 'audio' | 'timeline' | 'start'): Promise<void> {
+  const clips = ui.selection.filter((id) => project.clips[id]?.kind.type === 'media');
+  const media = clips.length ? [] : [...ui.mediaSelection];
+  await serial(async () => {
+    try {
+      const r = await api().createMulticam({ clips, media, sync });
+      if (!applyResult(r)) loadSnapshot(await api().snapshot(), r.rev);
+      pruneSelection();
+      toast('Multicam clip created. Press 1–9 to switch angles.');
+    } catch (e) {
+      toast(String(e).replace(/^Error: /, ''), 'error');
+    }
+  });
+}
+
+/** Cuts to angle `angle` (0-based) at the playhead. */
+export async function switchAngle(angle: number): Promise<void> {
+  const t = playhead();
+  const seg = multicamSegmentAt(t);
+  if (!seg) return;
+  await run({ type: 'switchAngle', clip: seg.id, angle, at: t });
+}
+
+/** Shows/hides the multicam angle viewer in the Player. */
+export function toggleMulticamView(on = !ui.multicamView): void {
+  setUi('multicamView', on);
+  api().setMulticamView(on);
+}
+
+// ---------------------------------------------------------------- analysis edits
+
+function selectedMediaClip(): ClipState | undefined {
+  return ui.selection.map((id) => project.clips[id]).find((c) => c?.kind.type === 'media');
+}
+
+async function smartEdit(
+  label: string,
+  f: (clipId: string) => Promise<SmartEdit>,
+  done: (n: number) => string,
+): Promise<void> {
+  const c = selectedMediaClip();
+  if (!c) {
+    toast('Select a video or audio clip first', 'error');
+    return;
+  }
+  await serial(async () => {
+    try {
+      toast(`${label}…`);
+      const r = await f(c.id);
+      if (r.result && !applyResult(r.result)) loadSnapshot(await api().snapshot(), r.result.rev);
+      pruneSelection();
+      toast(done(r.amount));
+    } catch (e) {
+      toast(String(e).replace(/^Error: /, ''), 'error');
+    }
+  });
+}
+
+/** Splits the selected clip at every shot change. */
+export function splitAtScenes(sensitivity = 0.5): Promise<void> {
+  return smartEdit(
+    'Detecting scene changes',
+    (id) => api().splitAtScenes(id, sensitivity),
+    (n) => (n ? `Split at ${n} scene change${n === 1 ? '' : 's'}` : 'No scene changes found'),
+  );
+}
+
+/** Removes silent stretches from the selected clip (ripple). */
+export function removeSilences(noiseDb = -38, minSecs = 0.6, padding = 0.15): Promise<void> {
+  return smartEdit(
+    'Detecting silences',
+    (id) => api().removeSilences(id, noiseDb, minSecs, padding),
+    (s) => (s > 0 ? `Removed ${s.toFixed(1)} s of silence` : 'No silences found'),
+  );
 }

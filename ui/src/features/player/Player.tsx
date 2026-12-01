@@ -8,7 +8,19 @@ import { duration, fps, project } from '../../core/store/project';
 import { setUi, ui } from '../../core/store/ui';
 import { clockNow, playhead, playing } from '../../core/store/playback';
 import { I420Presenter, FrameRing } from './presenter';
-import { addMedia, beginTxn, commitTxn, pause, run, seek, stepFrames, togglePlay } from '../../core/actions';
+import {
+  addMedia,
+  beginTxn,
+  commitTxn,
+  multicamAt,
+  pause,
+  run,
+  seek,
+  stepFrames,
+  switchAngle,
+  toggleMulticamView,
+  togglePlay,
+} from '../../core/actions';
 import { formatTimecode, fpsValue, parseTimecode } from '../../core/time';
 import { evalF, evalV, localTime, setAnim, setProp, type AnimF, type AnimV } from '../../core/props';
 import { capitalize, rafThrottle } from '../../core/util';
@@ -236,11 +248,11 @@ export function Player(): JSX.Element {
     presenter = I420Presenter.create(glCanvas);
     const ro = new ResizeObserver(layout);
     ro.observe(host);
+    // eslint-disable-next-line solid/reactivity -- imperative frame callback
     const unsub = api().frames.subscribe((f) => {
       ring.push(f);
       // When paused/editing, present the newly arrived frame immediately instead
       // of waiting up to 16ms for the next rAF tick.
-      // eslint-disable-next-line solid/reactivity -- imperative frame callback
       if (!playing()) presentOnce();
     });
     const unMeters = api().onMeters(setMeters);
@@ -292,7 +304,18 @@ export function Player(): JSX.Element {
     ),
   );
 
+  // Angle viewer: group shown at the playhead (cells mirror cl_model::multicam::cell).
+  const angleView = createMemo(() => (ui.multicamView ? multicamAt(playhead()) : undefined));
+  const angleCell = (i: number, n: number): [number, number, number, number] => {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+    const rows = Math.max(1, Math.ceil(n / cols));
+    const size = 1 / cols;
+    const top = (1 - rows * size) / 2;
+    return [(i % cols) * size, top + Math.floor(i / cols) * size, size, size];
+  };
+
   const selected = createMemo((): Clip | undefined => {
+    if (ui.multicamView) return undefined;
     const id = ui.selection[0];
     const c = id ? project.clips[id] : undefined;
     return c && ['media', 'text', 'sticker', 'caption', 'compound'].includes(c.kind.type) ? c : undefined;
@@ -861,7 +884,17 @@ export function Player(): JSX.Element {
             {Math.round(zoom() * 100)}%
           </span>
         </Show>
-        <button class="icon-btn" style={{ 'margin-left': 'auto' }} aria-label="Player menu" onClick={hamburger}>
+        <span style={{ 'margin-left': 'auto' }} />
+        <Show when={project.multicam.length > 0}>
+          <button
+            class={`chip angles-btn ${ui.multicamView ? 'on' : ''}`}
+            title="Angle viewer (Alt+Shift+V): show all camera angles, press 1–9 to cut"
+            onClick={() => toggleMulticamView()}
+          >
+            <Icon name="LayoutGrid" size={12} /> Angles
+          </button>
+        </Show>
+        <button class="icon-btn" aria-label="Player menu" onClick={hamburger}>
           <Icon name="Menu" />
         </button>
       </div>
@@ -883,6 +916,46 @@ export function Player(): JSX.Element {
             opacity: hasFrame() ? 0 : 1,
           }}
         />
+        <Show when={angleView()}>
+          {(av) => (
+            <div
+              class="angle-grid"
+              style={{
+                left: `${view().rx}px`,
+                top: `${view().ry}px`,
+                width: `${view().rw}px`,
+                height: `${view().rh}px`,
+              }}
+            >
+              <For each={av().group.angles}>
+                {(ang, i) => {
+                  const r = (): [number, number, number, number] => angleCell(i(), av().group.angles.length);
+                  return (
+                    <button
+                      class={`angle-cell ${i() === av().angle ? 'active' : ''}`}
+                      style={{
+                        left: `${r()[0] * 100}%`,
+                        top: `${r()[1] * 100}%`,
+                        width: `${r()[2] * 100}%`,
+                        height: `${r()[3] * 100}%`,
+                      }}
+                      title={`Cut to ${ang.name} (${i() + 1})`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void switchAngle(i());
+                      }}
+                    >
+                      <span class="angle-label">
+                        <b>{i() + 1}</b> {ang.name}
+                      </span>
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          )}
+        </Show>
         <svg class="overlay" width={view().w} height={view().h}>
           <rect
             x={view().rx + 0.5}

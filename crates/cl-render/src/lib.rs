@@ -10,7 +10,7 @@ pub mod renderer;
 pub mod text;
 
 pub use gpu::{AdapterInfo, AdapterPref, GpuContext, list_adapters};
-pub use provider::{FrameProvider, FrameRequest, Lut3d, NullProvider, SourceData, SourceFrame};
+pub use provider::{FrameProvider, FrameRequest, Lut3d, NullProvider, SourceData, SourceFrame, StabXform};
 pub use renderer::{I420Frame, PendingReadback, Quality, RenderOptions, Renderer, Tex};
 
 #[derive(Debug, thiserror::Error)]

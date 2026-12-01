@@ -5,18 +5,18 @@
 <h1 align="center">Flickline</h1>
 
 <p align="center">
-  <strong>A fast, offline, GPU-accelerated video editor for Linux.</strong>
+  <strong>A fast, offline, GPU-accelerated video editor for Linux and Windows.</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/platform-Linux-222226?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-222226?style=flat-square&logo=linux&logoColor=white" alt="Linux | Windows" />
   <img src="https://img.shields.io/badge/engine-Rust%20%2B%20wgpu-00c3cc?style=flat-square&logo=rust&logoColor=white" alt="Rust + wgpu" />
   <img src="https://img.shields.io/badge/UI-SolidJS%20%2B%20Tauri%202-ff8a1f?style=flat-square&logo=tauri&logoColor=white" alt="SolidJS + Tauri 2" />
   <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" />
 </p>
 
 <p align="center">
-  Multi-track timeline with main-track magnet and linkage, keyframes, 51 GPU effects, 42 transitions, 39 LUT filters, color grading (Basic / HSL / Curves / Color Wheels), masks, chroma key, styled text &amp; captions (SRT/VTT/LRC), speed curves, voice effects, EBU R128 loudness normalization, and hardware-accelerated export.<br />
+  Multi-track timeline with main-track magnet and linkage, keyframes, 51 GPU effects, 42 transitions, 39 LUT filters, color grading (Basic / HSL / Curves / Color Wheels), masks, chroma key, styled text &amp; captions (SRT/VTT/LRC), speed curves, voice effects, EBU R128 loudness normalization, video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, light &amp; dark themes, and hardware-accelerated export.<br />
   <strong>No account. No cloud. No AI bloat. No telemetry.</strong>
 </p>
 
@@ -28,7 +28,24 @@
 
 ---
 
-## Download (One-Click Linux Releases)
+## Download
+
+### Windows (10 / 11, x64)
+
+<p align="center">
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-windows-x64-setup.exe">
+    <img src="https://img.shields.io/badge/Download-Windows%20Installer%20(.exe)-0078d4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows installer" />
+  </a>
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-windows-x64-portable.zip">
+    <img src="https://img.shields.io/badge/Download-Windows%20Portable%20(.zip)-005a9e?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows portable zip" />
+  </a>
+</p>
+
+- **Installer:** run `Flickline-windows-x64-setup.exe` (per-user install, no admin rights needed).
+- **Portable:** unzip `Flickline-windows-x64-portable.zip` anywhere and run `flickline.exe`.
+- FFmpeg is **bundled** — nothing else to install. Uses the WebView2 runtime that ships with Windows 10/11 (the installer adds it if missing).
+
+### Linux
 
 Ready to use out of the box — **you do not need Rust, Node.js, or any development libraries** to run Flickline. Just download the package for your distribution below and make sure `ffmpeg` is installed on your system.
 
@@ -94,8 +111,25 @@ Design titles with bundled open-source fonts, styled text presets (solid, outlin
       <p align="center"><strong>Hardware-Accelerated Export</strong><br /><sub>1080p / 4K, H.264, H.265, AV1, VP9, ProRes &amp; GIF with VAAPI/NVENC support and live size estimation.</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/home-screen.png" alt="Flickline Project Home Screen" width="100%" />
-      <p align="center"><strong>Offline Project Hub</strong><br /><sub>Instant local project management with cover thumbnails, search, sorting, and drag-and-drop project creation.</sub></p>
+      <img src="docs/screenshots/home-screen.png" alt="Flickline Project Home Screen (Dark)" width="100%" />
+      <p align="center"><strong>Offline Project Hub</strong><br /><sub>Clean local project management with cover thumbnails, search, sorting, grid/list views, and canvas presets.</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Light & Dark Themes
+
+Switch seamlessly between **Dark**, **Light**, and **Match system** themes from the top bar or Settings — every panel, control, and the virtualized timeline canvas adapts automatically.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/editor-workspace-light.png" alt="Flickline Editor Workspace in Light Mode" width="100%" />
+      <p align="center"><strong>Light Mode Workspace</strong></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/home-screen-light.png" alt="Flickline Project Hub in Light Mode" width="100%" />
+      <p align="center"><strong>Light Mode Project Hub</strong></p>
     </td>
   </tr>
 </table>
@@ -103,6 +137,11 @@ Design titles with bundled open-source fonts, styled text presets (solid, outlin
 ---
 
 ## Highlights
+
+- **Video Stabilization**: one-time camera-motion analysis per clip, smooth or tripod-lock modes with automatic edge cropping — applied live on the GPU in preview and export.
+- **Multi-Camera Editing**: sync angles by audio, timeline position or first frame; cut between angles with keys 1–9 (even during playback) in a live angle viewer, with one continuous master audio track.
+- **Smart Editing Tools**: split clips at scene changes, remove silences with ripple delete (jump cuts), and reduce hiss/hum/room noise on voice recordings.
+- **Light & Dark Themes**: follows the system or pick one in Settings / the top bar.
 
 - **Rust + `wgpu` Compositor**: Vulkan / OpenGL GPU rendering pipeline with WGSL shaders for effects, transitions, masks, chroma key, and color grading (`crates/cl-render`).
 - **Precision Timeline**: Flick-based exact timing (no floating-point drift), main-track magnet & A/V linkage, ripple/roll/slip trimming, filmstrip thumbnails, real-time audio waveforms, markers, compound clips, and diff-based undo/redo (`crates/cl-model`).
@@ -114,12 +153,12 @@ Design titles with bundled open-source fonts, styled text presets (solid, outlin
 
 ## Contributors
 
-Contributions of all kinds are warmly welcome! Whether you are a Linux enthusiast testing packages, a graphics developer optimizing shaders, or a creator spotting rough edges, your feedback helps make Flickline rock-solid across the Linux ecosystem.
+Contributions of all kinds are warmly welcome! Whether you are testing packages on Linux or Windows, optimizing WGSL shaders, or spotting rough edges, your feedback helps make Flickline rock-solid everywhere.
 
 ### How You Can Help
 
-- **Test Across Linux Distributions:** Try the AppImage, `.deb`, `.rpm`, or portable `.tar.gz` on your distro (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
-- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and Wayland/X11 sessions. Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your distro, GPU model, driver version, display server (Wayland/X11), and the output of `flickline-cli adapters`.
+- **Test Across Linux & Windows:** Try the Windows installer/portable zip or the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz` on your machine (Windows 10/11, Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
+- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and graphics APIs (Vulkan / DirectX 12 / OpenGL, Wayland / X11). Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
 - **Submit Pull Requests:** Bug fixes, performance improvements, new WGSL effects or transitions, UI/UX polish, packaging recipes (e.g. AUR / Flatpak / Nix), and documentation improvements are all welcome via [Pull Requests](https://github.com/sohaib572010-cmd/flickline/pulls).
 
 Before opening a PR, please check that formatting, lints, and tests pass (see [Tests & Verification](#tests--verification) below).
@@ -128,7 +167,7 @@ Before opening a PR, please check that formatting, lints, and tests pass (see [T
 
 ## Building from Source
 
-> **Note for end users:** You only need the tools below if you want to compile Flickline from source or contribute code. If you simply want to run Flickline, use the prebuilt one-click packages in [Download](#download-one-click-linux-releases) above — no Rust, Node.js, or `-dev`/`-devel` packages are required.
+> **Note for end users:** You only need the tools below if you want to compile Flickline from source or contribute code. If you simply want to run Flickline, use the prebuilt packages in [Download](#download) above — no Rust, Node.js, or `-dev`/`-devel` packages are required.
 
 ### Build Prerequisites
 
@@ -234,4 +273,4 @@ See [**`docs/DOCUMENTATION.md`**](docs/DOCUMENTATION.md) for the complete user &
 
 ## Licensing
 
-Flickline is licensed under the **MIT License** — see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. Flickline uses the system (or Flatpak runtime) FFmpeg and does not statically bundle GPL codecs.
+Flickline is licensed under the **MIT License** — see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. On Linux, Flickline uses the system (or Flatpak runtime) FFmpeg. The Windows packages include an unmodified, separately executed GPL build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)).

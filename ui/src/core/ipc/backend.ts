@@ -110,6 +110,26 @@ export interface WindowControls {
   close(): void;
 }
 
+export interface SmartEdit {
+  amount: number;
+  result: ApplyResult | null;
+}
+
+export interface MulticamRequest {
+  clips: string[];
+  media: string[];
+  sync: 'audio' | 'timeline' | 'start';
+  audioAngle?: number | null;
+  name?: string | null;
+}
+
+export interface JobProgress {
+  jobId: string;
+  kind: string;
+  progress: number;
+  mediaId?: string | null;
+}
+
 export interface Backend {
   readonly kind: 'tauri' | 'mock';
   readonly window: WindowControls;
@@ -145,6 +165,9 @@ export interface Backend {
   /** Imports dropped files (`File` in the browser, paths in Tauri). */
   importFiles(files: File[] | string[]): Promise<MediaAsset[]>;
   posterUrl(media: MediaAsset): string | null;
+  projectCoverUrl(meta: ProjectMeta): string | null;
+  /** Engine-rendered thumbnail of an effect/transition/filter (null when unavailable). */
+  fxThumbUrl(kind: 'effect' | 'transition' | 'filter', id: string, projectId: string): string | null;
   filmstrip(media: MediaAsset): Promise<Filmstrip | null>;
   waveform(media: MediaAsset): Promise<Int8Array | null>;
 
@@ -160,6 +183,7 @@ export interface Backend {
   onAutosave(cb: (s: AutosaveStatus) => void): () => void;
   onProjectPatch(cb: (r: ApplyResult) => void): () => void;
   onErrorToast(cb: (msg: string) => void): () => void;
+  onReturnHome(cb: () => void): () => void;
   listFonts(): Promise<string[]>;
   fontCatalog(): Promise<FontInfo[]>;
   /** Opens a file picker and imports .ttf/.otf/.ttc fonts; returns new families. */
@@ -187,6 +211,18 @@ export interface Backend {
   onMeters(cb: (m: MeterLevels) => void): () => void;
   sourcePreview(mediaId: string | null): Promise<void>;
   generateProxy(mediaId: string): void;
+  /** Builds a multicam clip from timeline clips / bin media (synced by audio, timeline or start). */
+  createMulticam(req: MulticamRequest): Promise<ApplyResult>;
+  /** Splits a clip at shot changes (`sensitivity` 0..1); `amount` = cuts made. */
+  splitAtScenes(clipId: string, sensitivity: number): Promise<SmartEdit>;
+  /** Ripple-deletes silences from a clip; `amount` = seconds removed. */
+  removeSilences(clipId: string, noiseDb: number, minSecs: number, padding: number): Promise<SmartEdit>;
+  /** Angle viewer: the preview shows every multicam angle in a grid. */
+  setMulticamView(on: boolean): void;
+  /** Analyzes a video's camera motion for stabilization (progress via `onJobProgress`). */
+  analyzeMotion(mediaId: string): void;
+  /** Background job progress (`progress` 0..1, 1 = done, -1 = failed/cancelled). */
+  onJobProgress(cb: (p: JobProgress) => void): () => void;
   cancelJob(jobId: string): void;
 
   listAudioDevices(): Promise<string[]>;

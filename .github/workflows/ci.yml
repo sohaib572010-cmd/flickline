@@ -12,7 +12,7 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg mesa-vulkan-drivers libasound2-dev pkg-config
+          sudo apt-get install -y ffmpeg mesa-vulkan-drivers libasound2-dev pkg-config fonts-noto-color-emoji
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"

@@ -96,6 +96,9 @@ struct Synth {
 }
 
 impl FrameProvider for Synth {
+    fn stabilization(&self, _req: &cl_model::eval::EvalStab) -> Option<cl_render::StabXform> {
+        None
+    }
     fn video_frame(&self, req: &FrameRequest) -> Option<Arc<SourceFrame>> {
         self.frames.get(&req.media).cloned()
     }
@@ -329,6 +332,9 @@ fn text_layer_renders_with_stroke() {
     let (mut s, bars_id, _) = base_scene();
     add(&mut s.project, media_clip(bars_id, 0, 5), TrackTarget::Main);
     let mut t = TextClip::new("Cutline");
+    // A bundled font (assets/fonts/inter): identical on every machine, unlike
+    // the generic "Sans", which resolves to whatever the system provides.
+    t.style.font_family = "Inter".into();
     t.style.font_size = 300.0;
     t.style.bold = true;
     t.style.stroke.enabled = true;

@@ -189,6 +189,9 @@ pub struct AudioProps {
     pub beats: Vec<Time>,
     /// Embedded audio muted (e.g. after "Separate audio").
     pub muted: bool,
+    /// Noise reduction strength 0..1 (`None` = off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub denoise: Option<f32>,
 }
 
 impl Default for AudioProps {
@@ -203,6 +206,7 @@ impl Default for AudioProps {
             voice_fx: None,
             beats: Vec::new(),
             muted: false,
+            denoise: None,
         }
     }
 }
@@ -676,5 +680,27 @@ mod tests {
         assert_eq!(v, VisualProps::default());
         let s: TextStyle = serde_json::from_str(r#"{"fontSize": 10}"#).unwrap();
         assert_eq!(s.font_size, 10.0);
+    }
+}
+
+/// Video stabilization settings of a media clip. The camera motion itself is
+/// analyzed once per media file (`MediaAsset::proxy.motion`) and applied by
+/// the renderer; only these settings live in the project.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct Stabilize {
+    pub enabled: bool,
+    /// 0..1: how much camera motion is removed.
+    pub strength: f32,
+    /// Lock the camera in place instead of smoothing its path.
+    pub tripod: bool,
+    /// Zoom in just enough to hide the moving frame edges.
+    pub auto_zoom: bool,
+}
+
+impl Default for Stabilize {
+    fn default() -> Self {
+        Self { enabled: true, strength: 0.6, tripod: false, auto_zoom: true }
     }
 }

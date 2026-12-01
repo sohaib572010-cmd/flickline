@@ -16,9 +16,11 @@ import type {
   MaskShape,
   Speed,
   SpeedPoint,
+  Stabilize,
   VoicePreset,
 } from '../../core/ipc/model';
 import { project } from '../../core/store/project';
+import { jobRunning, jobStarted, jobs } from '../../core/store/jobs';
 import { setUi, toast, ui } from '../../core/store/ui';
 import { catalog } from '../../core/catalog';
 import { getPath, setProp } from '../../core/props';
@@ -287,6 +289,69 @@ export function MaskPanel(props: { clip: Clip }): JSX.Element {
   );
 }
 
+/** Video stabilization: one-time motion analysis per file, then live settings. */
+export function StabilizePanel(props: { clip: Clip }): JSX.Element {
+  const st = (): Stabilize | null => (getPath(props.clip, 'kind.stabilize') as Stabilize | null | undefined) ?? null;
+  const mediaId = (): string => (props.clip.kind.type === 'media' ? props.clip.kind.media : '');
+  const analyzed = (): boolean => !!project.media[mediaId()]?.proxy?.motion;
+  const jobId = (): string => `stab-${mediaId()}`;
+  const running = (): boolean => jobRunning(jobId());
+  const pct = (): number => Math.round((jobs[jobId()]?.progress ?? 0) * 100);
+  const analyze = (): void => {
+    jobStarted(jobId(), 'stabilize', mediaId());
+    api().analyzeMotion(mediaId());
+  };
+  const toggle = (on: boolean): void => {
+    void setProp(
+      props.clip,
+      'kind.stabilize',
+      on ? { enabled: true, strength: 0.6, tripod: false, autoZoom: true } : null,
+    );
+    if (on && !analyzed() && !running()) analyze();
+  };
+  return (
+    <Section title="Stabilize" enabled={!!st()} onToggle={toggle}>
+      <Show when={st()} fallback={<div class="hint">Remove camera shake from handheld footage.</div>}>
+        <Show when={running()}>
+          <div class="job-row">
+            <div class="progress">
+              <div style={{ width: `${pct()}%` }} />
+            </div>
+            <span class="muted mono">{pct()}%</span>
+            <button class="btn ghost sm" onClick={() => api().cancelJob(jobId())}>
+              Cancel
+            </button>
+          </div>
+          <div class="hint">Analyzing camera motion. This runs once per video file.</div>
+        </Show>
+        <Show when={!analyzed() && !running()}>
+          <div class="job-row">
+            <span class="muted" style={{ flex: 1 }}>
+              Motion not analyzed
+            </span>
+            <button class="btn sm" onClick={analyze}>
+              Analyze
+            </button>
+          </div>
+        </Show>
+        <BoolRow clip={props.clip} path="kind.stabilize.tripod" label="Lock camera (tripod)" />
+        <Show when={!st()?.tripod}>
+          <NumRow
+            clip={props.clip}
+            path="kind.stabilize.strength"
+            label="Smoothness"
+            min={0}
+            max={1}
+            k={100}
+            unit="%"
+          />
+        </Show>
+        <BoolRow clip={props.clip} path="kind.stabilize.autoZoom" label="Auto crop edges" />
+      </Show>
+    </Section>
+  );
+}
+
 export function CutoutPanel(props: { clip: Clip }): JSX.Element {
   const ck = (): unknown => getPath(props.clip, 'kind.chromaKey');
   return (
@@ -459,6 +524,18 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
               {busyLoud() ? 'Measuring…' : 'Measure LUFS'}
             </button>
           </div>
+        </Show>
+      </Section>
+      <Section
+        title="Noise reduction"
+        enabled={getPath(props.clip, 'kind.audio.denoise') != null}
+        onToggle={(on) => void setProp(props.clip, 'kind.audio.denoise', on ? 0.6 : null)}
+      >
+        <Show
+          when={getPath(props.clip, 'kind.audio.denoise') != null}
+          fallback={<div class="hint">Reduce hiss, hum, fan and room noise in voice recordings.</div>}
+        >
+          <NumRow clip={props.clip} path="kind.audio.denoise" label="Strength" min={0} max={1} k={100} unit="%" />
         </Show>
       </Section>
       <Section title="Beats">

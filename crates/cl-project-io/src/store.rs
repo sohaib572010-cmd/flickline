@@ -52,8 +52,26 @@ pub struct ProjectStore {
     root: PathBuf,
 }
 
+#[cfg(not(windows))]
 fn pid_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
+}
+
+#[cfg(windows)]
+fn pid_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain Win32 calls; the handle is checked and closed.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(h, &raw mut code) != 0;
+        CloseHandle(h);
+        ok && code == STILL_ACTIVE as u32
+    }
 }
 
 impl ProjectStore {
@@ -69,6 +87,18 @@ impl ProjectStore {
         self.root.join(id.to_string())
     }
 
+    /// Locates the project's saved cover thumbnail if one exists.
+    pub fn cover_path(&self, id: ProjectId) -> Option<PathBuf> {
+        let dir = self.dir(id);
+        for name in ["cover.png", "cover.jpg", "cover.webp"] {
+            let p = dir.join(name);
+            if p.exists() {
+                return Some(p);
+            }
+        }
+        None
+    }
+
     /// Lists projects sorted by modification time (newest first).
     pub fn list(&self) -> Result<Vec<ProjectMeta>> {
         let Ok(rd) = fs::read_dir(&self.root) else { return Ok(Vec::new()) };
@@ -77,7 +107,10 @@ impl ProjectStore {
             let meta_path = e.path().join(META_FILE);
             let Ok(bytes) = fs::read(&meta_path) else { continue };
             match serde_json::from_slice::<ProjectMeta>(&bytes) {
-                Ok(m) => out.push(m),
+                Ok(mut m) => {
+                    m.cover = self.cover_path(m.id).map(|p| p.display().to_string());
+                    out.push(m);
+                }
                 Err(err) => tracing::warn!(path = %meta_path.display(), %err, "skipping unreadable meta.json"),
             }
         }
@@ -97,7 +130,6 @@ impl ProjectStore {
 
     fn meta_of(&self, p: &Project, created_ms: Option<u64>) -> ProjectMeta {
         let now = now_ms();
-        let cover = self.dir(p.id).join("cover.webp");
         ProjectMeta {
             id: p.id,
             name: p.name.clone(),
@@ -105,7 +137,7 @@ impl ProjectStore {
             modified_ms: now,
             duration: p.duration(),
             clip_count: p.timeline.clips().count() as u32,
-            cover: cover.exists().then(|| cover.display().to_string()),
+            cover: self.cover_path(p.id).map(|c| c.display().to_string()),
         }
     }
 
@@ -232,11 +264,14 @@ impl ProjectStore {
         let mut p = load_file(&self.dir(id).join(PROJECT_FILE))?;
         p.id = ProjectId::new();
         p.name = format!("{} copy", p.name);
-        self.save(&p)?;
-        let cover = self.dir(id).join("cover.webp");
-        if cover.exists() {
-            let _ = fs::copy(&cover, self.dir(p.id).join("cover.webp"));
+        if let Some(cover) = self.cover_path(id)
+            && let Some(name) = cover.file_name()
+        {
+            let target_dir = self.dir(p.id);
+            let _ = fs::create_dir_all(&target_dir);
+            let _ = fs::copy(&cover, target_dir.join(name));
         }
+        self.save(&p)?;
         Ok(p)
     }
 
@@ -327,9 +362,21 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = ProjectStore::new(d.path());
         let p = s.create("L", None).unwrap();
-        // pid 1 is always alive.
-        fs::write(s.dir(p.id).join(LOCK_FILE), "1").unwrap();
-        assert!(matches!(s.open(p.id), Err(IoError::Locked(1))));
+        // A real, live foreign process: it waits on stdin until we close it.
+        let mut child = if cfg!(windows) {
+            std::process::Command::new("findstr").arg("x").stdin(std::process::Stdio::piped()).spawn()
+        } else {
+            std::process::Command::new("cat").stdin(std::process::Stdio::piped()).spawn()
+        }
+        .unwrap();
+        let pid = child.id();
+        fs::write(s.dir(p.id).join(LOCK_FILE), pid.to_string()).unwrap();
+        let locked = matches!(s.open(p.id), Err(IoError::Locked(x)) if x == pid);
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(locked, "a lock held by a running process must be rejected");
+        // Once that process is gone the lock is stale and the project opens.
+        assert!(s.open(p.id).is_ok());
     }
 
     #[test]

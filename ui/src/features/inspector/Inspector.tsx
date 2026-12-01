@@ -18,6 +18,7 @@ import {
   MotionBlurPanel,
   CanvasPanel,
   CutoutPanel,
+  StabilizePanel,
   EffectParams,
   EffectStack,
   MaskPanel,
@@ -170,6 +171,12 @@ function TransitionInspector(props: { clipId: string }): JSX.Element {
   );
 }
 
+/** Media clip whose source is a video file (stabilization applies). */
+function isVideoClip(c: Clip): boolean {
+  const k = c.kind;
+  return k.type === 'media' && project.media[k.media]?.kind === 'video';
+}
+
 export function Inspector(): JSX.Element {
   const clip = (): ClipState | undefined => {
     const id = ui.selection[0];
@@ -240,6 +247,9 @@ export function Inspector(): JSX.Element {
                         <TransformPanel clip={c()} />
                         <BlendPanel clip={c()} />
                         <MotionBlurPanel clip={c()} />
+                        <Show when={isVideoClip(c())}>
+                          <StabilizePanel clip={c()} />
+                        </Show>
                         <CanvasPanel />
                       </Match>
                       <Match when={videoSub() === 'mask'}>

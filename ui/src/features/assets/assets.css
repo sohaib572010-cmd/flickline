@@ -159,6 +159,7 @@
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 3px;
+  color: #fff;
 }
 .badge-tr {
   position: absolute;
@@ -168,12 +169,14 @@
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 3px;
+  color: #fff;
 }
 .badge-bl {
   position: absolute;
   left: 4px;
   bottom: 4px;
   font-size: 12px;
+  color: #fff;
 }
 .badge-bl.warn {
   color: var(--warn);
@@ -183,8 +186,8 @@
   width: 240px;
   height: 140px;
   border-radius: 10px;
-  border: 1px dashed #3d3d42;
-  background: #222225;
+  border: 1px dashed var(--border-strong);
+  background: var(--well);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -199,52 +202,63 @@
   height: 26px;
   border-radius: 50%;
   background: var(--accent);
-  color: #001214;
+  color: var(--accent-ink);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .text-thumb {
-  background: #232326 !important;
+  background: var(--well) !important;
   flex-direction: column;
   gap: 4px;
 }
 .text-thumb.tpl {
-  background: linear-gradient(135deg, #2c2240, #1c3340) !important;
+  background: var(--well-2) !important;
   padding: 6px;
 }
-.thumb.fx {
-  background: linear-gradient(135deg, hsl(var(--h) 45% 32%), hsl(calc(var(--h) + 60) 50% 22%)) !important;
-  color: rgba(255, 255, 255, 0.85);
+.grid-cards.fx-grid {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 12px 9px;
 }
-.thumb.fx.transition {
-  background: linear-gradient(
-    90deg,
-    hsl(var(--h) 40% 30%) 0 50%,
-    hsl(calc(var(--h) + 140) 40% 28%) 50% 100%
-  ) !important;
+.thumb.fx-thumb {
+  aspect-ratio: 16 / 9;
+  background: var(--well) !important;
+  color: var(--text-3);
+  transition: border-color 120ms var(--ease);
 }
-.acard:hover .thumb.fx {
-  animation: fxpulse 1.2s var(--ease) infinite alternate;
+.thumb.fx-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
 }
-@keyframes fxpulse {
-  from {
-    filter: brightness(1);
-  }
-  to {
-    filter: brightness(1.35) saturate(1.3);
-  }
+.fx-card:hover .thumb.fx-thumb {
+  border-color: var(--accent);
+}
+.fx-card:hover .name {
+  color: var(--text);
+}
+.fx-card .add {
+  z-index: 3;
 }
 .thumb.sticker {
   font-size: 28px;
-  background: #232326 !important;
+  background: var(--well) !important;
 }
 .thumb.sticker.animated span {
-  animation: fxpulse 0.9s infinite alternate;
+  animation: stickerpulse 0.9s infinite alternate;
   display: inline-block;
 }
-.filter-thumb {
-  background: linear-gradient(160deg, #e7b46a 0%, #d76b4f 35%, #3d7b8a 70%, #1e2f45 100%) !important;
+@keyframes stickerpulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.12);
+  }
 }
 .empty-note {
   padding: 16px;
@@ -276,14 +290,14 @@
   align-items: center;
   gap: 10px;
   padding: 8px;
-  background: #212124;
+  background: var(--well);
   border-radius: 8px;
 }
 .arow .cov {
   width: 36px;
   height: 36px;
   border-radius: 6px;
-  background: #2c2c30;
+  background: var(--well-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -315,7 +329,7 @@
   align-items: center;
   padding: 4px 6px;
   border-radius: 6px;
-  background: #212124;
+  background: var(--well);
 }
 .caprow textarea {
   background: var(--well);
@@ -340,14 +354,14 @@
   border-color: var(--accent);
   box-shadow:
     0 0 0 1px var(--accent),
-    0 0 14px rgba(0, 210, 220, 0.28);
+    0 0 14px rgb(var(--accent-rgb) / 0.28);
 }
 .acard.selected .name {
   color: var(--accent-2);
   font-weight: 600;
 }
 .acard.previewing:not(.selected) .thumb {
-  border-color: rgba(0, 210, 220, 0.5);
+  border-color: rgb(var(--accent-rgb) / 0.5);
 }
 .acard.offline .thumb img {
   filter: grayscale(1) brightness(0.6);
@@ -412,11 +426,11 @@
     border-color 120ms var(--ease);
 }
 .arow:hover {
-  background: #26262a;
+  background: var(--well);
 }
 .arow.selected {
   border-color: var(--accent);
-  background: rgba(0, 210, 220, 0.08);
+  background: rgb(var(--accent-rgb) / 0.08);
 }
 .arow.selected .meta b,
 .arow.previewing .meta b,
@@ -426,7 +440,7 @@
 .arow.previewing,
 .arow.playing {
   border-color: var(--accent);
-  background: rgba(0, 210, 220, 0.08);
+  background: rgb(var(--accent-rgb) / 0.08);
 }
 .arow.sfx-row {
   cursor: pointer;
@@ -451,16 +465,16 @@
 }
 .sfx-cat:hover {
   color: #fff;
-  background: #2b2b30;
+  background: var(--well-2);
 }
 .sfx-cat.active {
-  background: rgba(0, 210, 220, 0.14);
+  background: rgb(var(--accent-rgb) / 0.14);
   color: var(--accent);
-  border-color: rgba(0, 210, 220, 0.45);
+  border-color: rgb(var(--accent-rgb) / 0.45);
 }
 .arow .cov.sfx-play {
   flex: none;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgb(var(--fg-rgb) / 0.08);
   cursor: pointer;
   transition:
     background 120ms var(--ease),
@@ -468,7 +482,7 @@
     border-color 120ms var(--ease);
 }
 .arow .cov.sfx-play:hover {
-  background: rgba(0, 210, 220, 0.18);
+  background: rgb(var(--accent-rgb) / 0.18);
   border-color: var(--accent);
 }
 .arow .cov.sfx-play.playing {

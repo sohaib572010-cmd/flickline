@@ -59,8 +59,22 @@ pub struct Lut3d {
     pub data: Vec<[f32; 3]>,
 }
 
+/// Stabilizing correction for one source frame, applied to the content
+/// before crop/transform: shift (fractions of width/height), rotation
+/// (radians, clockwise on screen) and zoom about the frame center.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StabXform {
+    pub dx: f32,
+    pub dy: f32,
+    pub rotation: f32,
+    pub zoom: f32,
+}
+
 /// Supplies decoded frames, stickers and LUTs.
 pub trait FrameProvider: Send + Sync {
+    /// Stabilization correction for a layer (needs a motion analysis).
+    /// Required (no default) so wrapping providers cannot silently drop it.
+    fn stabilization(&self, req: &cl_model::eval::EvalStab) -> Option<StabXform>;
     fn video_frame(&self, req: &FrameRequest) -> Option<Arc<SourceFrame>>;
     /// Built-in or imported sticker raster at `time` (animated stickers).
     fn sticker(&self, _id: &str, _time: Time, _max_size: u32) -> Option<Arc<SourceFrame>> {
@@ -79,6 +93,9 @@ pub struct NullProvider;
 
 impl FrameProvider for NullProvider {
     fn video_frame(&self, _req: &FrameRequest) -> Option<Arc<SourceFrame>> {
+        None
+    }
+    fn stabilization(&self, _req: &cl_model::eval::EvalStab) -> Option<StabXform> {
         None
     }
     fn source_size(&self, _media: MediaId) -> Option<(u32, u32)> {

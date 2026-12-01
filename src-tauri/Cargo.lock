@@ -599,6 +599,7 @@ dependencies = [
  "cl-model",
  "cl-project-io",
  "cl-render",
+ "image",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -719,6 +720,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "windows-sys 0.61.2",
  "xxhash-rust",
 ]
 

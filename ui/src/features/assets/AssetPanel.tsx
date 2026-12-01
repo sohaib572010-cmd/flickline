@@ -6,7 +6,7 @@ import { api } from '../../core/ipc';
 import type { MediaAsset } from '../../core/ipc/model';
 import { isMediaUsed, project } from '../../core/store/project';
 import { setUi, toast, ui, type LeftTab } from '../../core/store/ui';
-import { catalog, categoriesOf, type ShaderAsset } from '../../core/catalog';
+import { catalog, categoriesOf, type FilterAsset, type ShaderAsset } from '../../core/catalog';
 import { loadingSfxId, playingSfxId, stopSfxPreview, toggleSfxPreview } from '../../core/sfxPreview';
 import { formatShort } from '../../core/time';
 import { t } from '../../core/i18n';
@@ -766,24 +766,63 @@ function TextTab(): JSX.Element {
 
 // ---------------------------------------------------------------- shader grids
 
+/** Effect / transition / filter tile with an engine-rendered thumbnail. */
+function FxCard(props: {
+  kind: 'effect' | 'transition' | 'filter';
+  id: string;
+  name: string;
+  badge?: string;
+  onAdd: () => void;
+}): JSX.Element {
+  const [failed, setFailed] = createSignal(false);
+  const src = (): string | null => (failed() ? null : api().fxThumbUrl(props.kind, props.id, project.id ?? ''));
+  const icon = (): IconName =>
+    props.kind === 'effect' ? 'Sparkles' : props.kind === 'transition' ? 'ArrowLeftRight' : 'SwatchBook';
+  return (
+    <div
+      class="acard fx-card"
+      draggable={true}
+      title={props.name}
+      onDragStart={(e) => dragData(e, props.kind, props.id)}
+      onClick={() => props.onAdd()}
+    >
+      <div class="thumb fx-thumb">
+        <Show when={src()} fallback={<Icon name={icon()} size={18} />}>
+          {(u) => <img src={u()} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />}
+        </Show>
+        <Show when={props.badge}>
+          <span class="badge-tl">{props.badge}</span>
+        </Show>
+        <button
+          class="add"
+          aria-label={`Add ${props.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            props.onAdd();
+          }}
+        >
+          <Icon name="Plus" size={13} />
+        </button>
+      </div>
+      <div class="name">{props.name}</div>
+    </div>
+  );
+}
+
 function ShaderGrid(props: {
   items: ShaderAsset[];
   kind: 'effect' | 'transition';
   onAdd: (id: string) => void;
   placeholder: string;
 }): JSX.Element {
-  const cats = createMemo(() => ['Trending', ...categoriesOf(props.items)]);
-  const [cat, setCat] = createSignal('Trending');
+  const cats = createMemo(() => ['All', ...categoriesOf(props.items)]);
+  const [cat, setCat] = createSignal('All');
   const [q, setQ] = createSignal('');
   const shown = (): ShaderAsset[] => {
     const query = q().toLowerCase();
-    const base =
-      cat() === 'Trending'
-        ? props.items.filter((_, i) => i % 3 === 0)
-        : props.items.filter((i) => i.category === cat());
+    const base = cat() === 'All' ? props.items : props.items.filter((i) => i.category === cat());
     return (query ? props.items : base).filter((i) => i.name.toLowerCase().includes(query));
   };
-  const hue = (id: string): number => Array.from(id).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
   return (
     <div class="tab-body">
       <SubNav
@@ -799,24 +838,9 @@ function ShaderGrid(props: {
           <Search value={q()} onInput={setQ} placeholder={props.placeholder} />
         </div>
         <div class="section-label">{q() ? 'Results' : cat()}</div>
-        <div class="grid-cards">
+        <div class="grid-cards fx-grid">
           <For each={shown()}>
-            {(it) => (
-              <div
-                class="acard"
-                draggable={true}
-                onDragStart={(e) => dragData(e, props.kind, it.id)}
-                onClick={() => props.onAdd(it.id)}
-              >
-                <div class={`thumb fx ${props.kind}`} style={{ '--h': `${hue(it.id)}` }}>
-                  <Icon name={props.kind === 'effect' ? 'Sparkles' : 'ArrowLeftRight'} size={20} />
-                  <button class="add" aria-label="Add" onClick={(e) => (e.stopPropagation(), props.onAdd(it.id))}>
-                    <Icon name="Plus" size={13} />
-                  </button>
-                </div>
-                <div class="name">{it.name}</div>
-              </div>
-            )}
+            {(it) => <FxCard kind={props.kind} id={it.id} name={it.name} onAdd={() => props.onAdd(it.id)} />}
           </For>
         </div>
       </div>
@@ -899,6 +923,7 @@ function StickersTab(): JSX.Element {
 function FiltersTab(): JSX.Element {
   const cats = categoriesOf(catalog.filters);
   const [cat, setCat] = createSignal(cats[0] ?? 'Featured');
+  const [q, setQ] = createSignal('');
   const [custom, { refetch }] = createResource(() => api().listCustomLuts());
   const doImport = async (): Promise<void> => {
     try {
@@ -911,15 +936,10 @@ function FiltersTab(): JSX.Element {
       toast(String(e), 'error');
     }
   };
-  const tone = (id: string): string => {
-    if (id.includes('mono') || id.includes('silver') || id.includes('ink')) return 'grayscale(1)';
-    if (id.includes('warm') || id.includes('golden') || id.includes('honey') || id.includes('desert'))
-      return 'sepia(.45) saturate(1.3)';
-    if (id.includes('cool') || id.includes('arctic') || id.includes('moon') || id.includes('midnight'))
-      return 'hue-rotate(190deg) saturate(.8)';
-    if (id.includes('neon') || id.includes('cyber')) return 'hue-rotate(260deg) saturate(1.6)';
-    if (id.includes('fade') || id.includes('matte') || id.includes('pastel')) return 'contrast(.8) brightness(1.1)';
-    return 'saturate(1.25) contrast(1.05)';
+  const shown = (): FilterAsset[] => {
+    const query = q().trim().toLowerCase();
+    const base = query ? catalog.filters : catalog.filters.filter((f) => f.category === cat());
+    return base.filter((f) => !query || f.name.toLowerCase().includes(query));
   };
   return (
     <div class="tab-body">
@@ -939,37 +959,23 @@ function FiltersTab(): JSX.Element {
             when={(custom() ?? []).length}
             fallback={<div class="empty-note muted">Import standard 3D .cube LUTs (sizes 17–65).</div>}
           >
-            <div class="grid-cards">
+            <div class="grid-cards fx-grid">
               <For each={custom() ?? []}>
                 {(f) => (
-                  <div
-                    class="acard"
-                    draggable={true}
-                    onDragStart={(e) => dragData(e, 'filter', f.id)}
-                    onClick={() => void A.applyFilter(f.id)}
-                  >
-                    <div class="thumb filter-thumb" />
-                    <div class="name">{f.name}</div>
-                  </div>
+                  <FxCard kind="filter" id={f.id} name={f.name} badge="LUT" onAdd={() => void A.applyFilter(f.id)} />
                 )}
               </For>
             </div>
           </Show>
         </Show>
         <Show when={cat() !== 'imported'}>
-          <div class="grid-cards">
-            <For each={catalog.filters.filter((f) => f.category === cat())}>
-              {(f) => (
-                <div
-                  class="acard"
-                  draggable={true}
-                  onDragStart={(e) => dragData(e, 'filter', f.id)}
-                  onClick={() => void A.applyFilter(f.id)}
-                >
-                  <div class="thumb filter-thumb" style={{ filter: tone(f.id) }} />
-                  <div class="name">{f.name}</div>
-                </div>
-              )}
+          <div class="atoolbar">
+            <Search value={q()} onInput={setQ} placeholder="Search filters" />
+          </div>
+          <div class="section-label">{q() ? 'Results' : cat()}</div>
+          <div class="grid-cards fx-grid">
+            <For each={shown()}>
+              {(f) => <FxCard kind="filter" id={f.id} name={f.name} onAdd={() => void A.applyFilter(f.id)} />}
             </For>
           </div>
         </Show>

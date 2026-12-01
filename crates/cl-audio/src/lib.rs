@@ -1,6 +1,7 @@
 //! Audio engine (§11). Fixed engine format: 48 kHz, f32, interleaved stereo.
 
 pub mod beats;
+pub mod denoise;
 #[cfg(feature = "output")]
 pub mod device;
 pub mod dsp;
@@ -9,6 +10,7 @@ pub mod mixer;
 pub mod output;
 pub mod record;
 pub mod stretch;
+pub mod sync;
 pub mod voice;
 
 pub const RATE: u32 = 48_000;

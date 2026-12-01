@@ -261,3 +261,326 @@ fn bundled_sfx_serve_import_and_source_preview_restores_playhead() {
     let _ = mid;
     app.shutdown();
 }
+
+/// Every effect, transition and filter thumbnail renders through the real
+/// compositor. With `FX_SHEET=<dir>`, contact sheets are written for review.
+#[test]
+fn fx_thumbnails_render_with_the_real_engine() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _sink) = app(tmp.path(), true);
+    if let Err(e) = app.wait_engine() {
+        eprintln!("skipping: no GPU engine ({e})");
+        return;
+    }
+    let sets: [(&str, Vec<String>); 3] = [
+        ("effect", cl_assets::list(cl_render::effects::ShaderKind::Effect).into_iter().map(|a| a.id).collect()),
+        ("transition", cl_assets::list(cl_render::effects::ShaderKind::Transition).into_iter().map(|a| a.id).collect()),
+        ("filter", cl_assets::luts::recipes().into_iter().map(|r| r.id.to_owned()).collect()),
+    ];
+    for (kind, ids) in sets {
+        assert_ne!(ids.len(), 0);
+        let mut sheet: Vec<image::RgbImage> = Vec::new();
+        for id in &ids {
+            let r = app.read_media(&format!("fx/{kind}/{id}")).unwrap_or_else(|e| panic!("{kind} {id}: {e}"));
+            assert_eq!(r.mime, "image/jpeg");
+            let img = image::load_from_memory(&r.bytes).unwrap().to_rgb8();
+            assert_eq!((img.width(), img.height()), (320, 180), "{kind} {id}");
+            // Cached second read is byte-identical.
+            assert_eq!(app.read_media(&format!("fx/{kind}/{id}")).unwrap().bytes, r.bytes);
+            sheet.push(img);
+        }
+        if let Some(dir) = std::env::var_os("FX_SHEET") {
+            let cols = 8u32;
+            let rows = (sheet.len() as u32).div_ceil(cols);
+            let mut out = image::RgbImage::new(cols * 160, rows * 90);
+            for (i, img) in sheet.iter().enumerate() {
+                let small = image::imageops::resize(img, 160, 90, image::imageops::FilterType::Triangle);
+                image::imageops::overlay(
+                    &mut out,
+                    &small,
+                    i64::from(i as u32 % cols * 160),
+                    i64::from(i as u32 / cols * 90),
+                );
+            }
+            out.save(Path::new(&dir).join(format!("{kind}.png"))).unwrap();
+        }
+    }
+}
+
+/// Synthetic handheld clip: a 640x360 window wanders over a large textured
+/// still (translation) while the camera slightly rotates. Natural-looking
+/// texture (blurred noise + shapes), native 30 fps (no duplicated frames).
+fn shaky_fixture(dir: &Path) -> PathBuf {
+    let scene = dir.join("scene.png");
+    let mut seed = 0x2545_f491_u32;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed
+    };
+    let noise = image::RgbImage::from_fn(1280, 720, |_, _| {
+        let v = (rnd() % 200) as u8 + 28;
+        image::Rgb([v, v.wrapping_add(17), v.wrapping_sub(9)])
+    });
+    let mut img = image::imageops::blur(&noise, 2.0);
+    for _ in 0..160 {
+        let (x, y, r) = (rnd() % 1250, rnd() % 700, 6 + rnd() % 50);
+        let c = image::Rgb([(rnd() % 200) as u8 + 30, (rnd() % 200) as u8 + 30, (rnd() % 200) as u8 + 30]);
+        for yy in y..(y + r * 7 / 10).min(720) {
+            for xx in x..(x + r).min(1280) {
+                img.put_pixel(xx, yy, c);
+            }
+        }
+    }
+    image::imageops::blur(&img, 0.8).save(&scene).unwrap();
+    let out = dir.join("shaky.mp4");
+    let vf = "rotate='0.025*sin(t*9)':ow=iw:oh=ih,\
+              crop=960:540:x='160+70*sin(t*11)+30*sin(t*3)':y='90+45*sin(t*13+1)',scale=640:360";
+    let ok = Proc::new("ffmpeg")
+        .args(["-v", "error", "-y", "-loop", "1", "-framerate", "30", "-i"])
+        .arg(&scene)
+        .args(["-t", "3", "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p"])
+        .arg(&out)
+        .status()
+        .expect("ffmpeg")
+        .success();
+    assert!(ok, "fixture generation failed");
+    out
+}
+
+fn gray_of(png: &Path) -> cl_media::stab::Gray {
+    let img = image::open(png).unwrap().resize_exact(320, 180, image::imageops::FilterType::Triangle).to_luma8();
+    cl_media::stab::Gray { w: 320, h: 180, px: img.into_raw() }
+}
+
+/// Mean frame-to-frame motion (pixels at 320 px width, rotation in radians)
+/// of the rendered output between `t0` and `t1`.
+fn rendered_motion(app: &App, t0: f64, t1: f64) -> (f32, f32) {
+    let mut prev: Option<cl_media::stab::Gray> = None;
+    let (mut shift, mut rot, mut n) = (0.0, 0.0, 0);
+    let mut t = t0;
+    while t < t1 {
+        let png = app.export_frame(Time::from_secs_f64(t)).unwrap();
+        let g = gray_of(&png);
+        if let Some(p) = &prev
+            && let Some(m) = cl_media::stab::estimate(p, &g)
+        {
+            shift += m[0].hypot(m[1]);
+            rot += m[2].abs();
+            n += 1;
+        }
+        prev = Some(g);
+        t += 1.0 / 30.0;
+    }
+    assert!(n > 10, "too few measurable frame pairs ({n})");
+    (shift / n as f32, rot / n as f32)
+}
+
+/// Stabilization end to end: analysis job, project settings, and the real
+/// compositor output (export path) must remove most of the camera shake.
+#[test]
+fn stabilization_removes_camera_shake_in_rendered_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = shaky_fixture(tmp.path());
+    let (app, sink) = app(tmp.path(), true);
+    if let Err(e) = app.wait_engine() {
+        eprintln!("skipping: no GPU engine ({e})");
+        return;
+    }
+    let p = app.create_project("Stab").unwrap();
+    app.open_project(p.id).unwrap();
+    let a = app.import_media(&[media]).unwrap().remove(0);
+    let clip = Clip::from_media(&a, Time::ZERO);
+    let cid = clip.id;
+    app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![clip] }).unwrap();
+
+    let (raw_shift, raw_rot) = rendered_motion(&app, 0.5, 2.5);
+
+    app.analyze_motion(a.id);
+    assert!(
+        wait_for(
+            || app.snapshot().unwrap().media.get(&a.id).is_some_and(|m| m.proxy.motion.is_some()),
+            Duration::from_secs(60)
+        ),
+        "analysis did not finish: {:?}",
+        sink.names()
+    );
+    app.apply_command(&Command::SetClipProps {
+        id: cid,
+        patch: serde_json::json!({ "kind": { "stabilize": { "enabled": true, "strength": 1.0, "tripod": false, "autoZoom": true } } }),
+    })
+    .unwrap();
+    let (st_shift, st_rot) = rendered_motion(&app, 0.5, 2.5);
+    eprintln!("raw shift {raw_shift:.2}px rot {raw_rot:.4} | stabilized shift {st_shift:.2}px rot {st_rot:.4}");
+    assert!(raw_shift > 4.0, "fixture should shake (raw {raw_shift})");
+    assert!(st_shift < raw_shift * 0.3, "shake not removed: raw {raw_shift} -> {st_shift}");
+    assert!(st_rot < raw_rot * 0.5, "rotation not removed: raw {raw_rot} -> {st_rot}");
+}
+
+/// Two cameras recording the same event: camera B starts 2.5 s after A and
+/// records the same (aperiodic) sound more quietly.
+fn camera_pair(dir: &Path) -> (PathBuf, PathBuf) {
+    let sound = "aevalsrc='0.6*sin(440*2*PI*t)*gt(mod(t*3.7,1),0.82)+0.4*sin(660*2*PI*t)*gt(mod(t*2.3+0.4*sin(t),1),0.86)':s=48000:d=12";
+    let a = dir.join("camA.mp4");
+    let b = dir.join("camB.mp4");
+    let ok = Proc::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=30:duration=12",
+            "-f",
+            "lavfi",
+            "-i",
+            sound,
+        ])
+        .args(["-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(&a)
+        .status()
+        .expect("ffmpeg")
+        .success();
+    assert!(ok);
+    let ok = Proc::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=320x180:rate=30", "-f", "lavfi", "-i", sound])
+        .args([
+            "-filter_complex",
+            "[1:a]atrim=start=2.5,asetpts=PTS-STARTPTS,volume=0.35[a]",
+            "-map",
+            "0:v",
+            "-map",
+            "[a]",
+            "-t",
+            "8",
+        ])
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(&b)
+        .status()
+        .expect("ffmpeg")
+        .success();
+    assert!(ok);
+    (a, b)
+}
+
+#[test]
+fn multicam_syncs_angles_by_audio_and_switches() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cam_a, cam_b) = camera_pair(tmp.path());
+    let (app, _sink) = app(tmp.path(), false);
+    let p = app.create_project("Multicam").unwrap();
+    app.open_project(p.id).unwrap();
+    let assets = app.import_media(&[cam_a, cam_b]).unwrap();
+    let (a, b) = (&assets[0], &assets[1]);
+    app.create_multicam(&cl_app::MulticamRequest {
+        clips: vec![],
+        media: vec![a.id, b.id],
+        sync: cl_app::MulticamSync::Audio,
+        audio_angle: None,
+        name: Some("Interview".into()),
+    })
+    .unwrap();
+    let snap = app.snapshot().unwrap();
+    let g = &snap.timeline.multicam[0];
+    let off = g.angles[1].offset.as_secs_f64();
+    assert!((off - 2.5).abs() < 0.03, "camera B offset {off}");
+    // Switch to camera B 4 s in: source time = 4 - 2.5 = 1.5 s.
+    let seg = snap.timeline.clips().find(|c| c.media().is_some_and(|m| m.multicam.is_some())).unwrap().clone();
+    app.apply_command(&Command::SwitchAngle { clip: seg.id, angle: 1, at: Some(seg.start + Time::from_secs(4)) })
+        .unwrap();
+    let snap = app.snapshot().unwrap();
+    let right = snap.timeline.clips().find(|c| c.media().is_some_and(|m| m.media == b.id && !m.audio_only)).unwrap();
+    let src = right.media().unwrap().source_in.as_secs_f64();
+    assert!((src - 1.5).abs() < 0.04, "source_in {src}");
+    // Master audio from camera A spans the whole edit.
+    assert!(snap.timeline.clips().any(|c| c.media().is_some_and(|m| m.audio_only && m.media == a.id)));
+}
+
+/// 6 s clip: a hard shot change at 3 s, and silence from 2 s to 4 s.
+fn scenes_fixture(dir: &Path) -> PathBuf {
+    let out = dir.join("scenes.mp4");
+    let ok = Proc::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3"])
+        .args(["-f", "lavfi", "-i", "smptebars=size=320x180:rate=30:duration=3"])
+        .args(["-f", "lavfi", "-i", "aevalsrc='0.5*sin(440*2*PI*t)*(lt(t,2)+gte(t,4))':s=48000:d=6"])
+        .args(["-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a", "-t", "6"])
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(&out)
+        .status()
+        .expect("ffmpeg")
+        .success();
+    assert!(ok, "fixture generation failed");
+    out
+}
+
+#[test]
+fn split_at_scenes_and_remove_silences() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = scenes_fixture(tmp.path());
+    let (app, _sink) = app(tmp.path(), false);
+    let p = app.create_project("Smart").unwrap();
+    app.open_project(p.id).unwrap();
+    let a = app.import_media(&[media]).unwrap().remove(0);
+    let insert = |app: &App| {
+        let c = Clip::from_media(&a, Time::ZERO);
+        let id = c.id;
+        app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c] }).unwrap();
+        id
+    };
+    // Scene split: one cut close to 3 s, one undo step.
+    let id = insert(&app);
+    let (cuts, _) = app.split_at_scenes(id, 0.5).unwrap();
+    assert_eq!(cuts, 1);
+    let starts: Vec<f64> = main_starts(&app);
+    assert_eq!(starts.len(), 2);
+    assert!((starts[1] - 3.0).abs() < 0.1, "cut at {}", starts[1]);
+    app.undo().unwrap();
+    assert_eq!(main_clips(&app), 1, "split was a single undo step");
+
+    // Silence removal on the restored clip: 2 s of silence minus 2 × 0.25 s padding.
+    let only = app.snapshot().unwrap().timeline.clips().next().unwrap().id;
+    let (removed, _) = app.remove_silences(only, -40.0, 0.5, 0.25).unwrap();
+    let r = removed.as_secs_f64();
+    assert!((r - 1.5).abs() < 0.15, "removed {r}");
+    let total = app.snapshot().unwrap().duration().as_secs_f64();
+    assert!((total - (6.0 - r)).abs() < 0.05, "timeline {total}");
+    app.undo().unwrap();
+    assert!((app.snapshot().unwrap().duration().as_secs_f64() - 6.0).abs() < 0.05);
+}
+
+fn main_starts(app: &App) -> Vec<f64> {
+    let p = app.snapshot().unwrap();
+    p.timeline.tracks.iter().filter(|t| t.is_main).flat_map(|t| t.clips.iter().map(|c| c.start.as_secs_f64())).collect()
+}
+
+/// Dumps a few engine-rendered images (docs screenshots): `COVERS=<dir>` (optional `COVERS_MEDIA=a:b`).
+#[test]
+#[ignore = "documentation helper"]
+fn dump_engine_covers() {
+    let Some(dir) = std::env::var_os("COVERS") else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _sink) = app(tmp.path(), true);
+    app.wait_engine().unwrap();
+    if let Some(media) = std::env::var_os("COVERS_MEDIA") {
+        let p = app.create_project("Covers").unwrap();
+        app.open_project(p.id).unwrap();
+        let paths: Vec<PathBuf> = std::env::split_paths(&media).collect();
+        app.import_media(&paths).unwrap();
+    }
+    let ids: Vec<String> = cl_assets::luts::recipes().into_iter().map(|r| format!("filter/{}", r.id)).collect();
+    let fx: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Effect)
+        .into_iter()
+        .map(|a| format!("effect/{}", a.id))
+        .collect();
+    let tr: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Transition)
+        .into_iter()
+        .map(|a| format!("transition/{}", a.id))
+        .collect();
+    for p in ids.iter().chain(&fx).chain(&tr) {
+        let r = app.read_media(&format!("fx/{p}")).unwrap();
+        std::fs::write(Path::new(&dir).join(format!("{}.jpg", p.replace('/', "_"))), r.bytes).unwrap();
+    }
+}
