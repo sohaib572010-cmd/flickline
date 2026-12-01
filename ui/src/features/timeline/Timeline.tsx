@@ -29,6 +29,7 @@ import {
   type LayoutTrack,
 } from './geometry';
 import { collectCandidates, snapEdges } from './snapping';
+import { themeVersion } from '../../core/theme';
 import { drawBackground, drawClips, drawOverlay, setupCanvas, type ClipDraw, type View } from './render';
 import './timeline.css';
 import { ScrollBar } from './ScrollBar';
@@ -364,6 +365,7 @@ export function Timeline(): JSX.Element {
         () => project.markers.length,
         () => ui.inPoint,
         () => ui.outPoint,
+        themeVersion,
       ],
       () => {
         relayout();
@@ -949,6 +951,29 @@ export function Timeline(): JSX.Element {
       },
       cmd('Create compound clip', 'clip.compound', !has),
       cmd('Undo compound clip', 'clip.explode', c?.kind.type !== 'compound'),
+      {
+        label: 'Create multicam clip',
+        disabled: ui.selection.length < 2,
+        submenu: [
+          { label: 'Sync by audio', action: () => void A.createMulticam('audio') },
+          { label: 'Sync by timeline position', action: () => void A.createMulticam('timeline') },
+          { label: 'Sync by first frame', action: () => void A.createMulticam('start') },
+        ],
+      },
+      ...(() => {
+        const mc = c ? A.multicamAt(c.start) : undefined;
+        if (!c || !mc || mc.clip.id !== c.id) return [];
+        return [
+          {
+            label: 'Switch angle',
+            submenu: mc.group.angles.map((ang, i) => ({
+              label: `${i + 1}  ${ang.name}`,
+              checked: i === mc.angle,
+              action: () => void A.run({ type: 'switchAngle', clip: c.id, angle: i, at: null }),
+            })),
+          } as MenuItem,
+        ];
+      })(),
       { label: 'Save preset', disabled: !has, action: () => void savePreset() },
       cmd('Group', 'clip.group', ui.selection.length < 2),
       cmd('Ungroup', 'clip.ungroup', !project.groups.some((g) => g.clips.some((id) => ui.selection.includes(id)))),

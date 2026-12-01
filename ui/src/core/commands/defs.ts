@@ -1,6 +1,7 @@
 // All registered commands (one code path for menus, toolbars, shortcuts).
 import * as A from '../actions';
 import { project } from '../store/project';
+import { playhead } from '../store/playback';
 import { setUi, ui } from '../store/ui';
 import { addTransformKeyframes, jumpToKeyframe } from '../props';
 import { registerCommands, type CommandDef } from './registry';
@@ -221,6 +222,27 @@ export function registerAllCommands(hooks: {
     { id: 'clip.group', title: 'Group', category: 'Editing', enabled: () => ui.selection.length > 1, run: A.group },
     { id: 'clip.ungroup', title: 'Ungroup', category: 'Editing', enabled: hasSel, run: A.ungroup },
     { id: 'clip.compound', title: 'Create compound clip', category: 'Editing', enabled: hasSel, run: A.compound },
+    {
+      id: 'multicam.create',
+      title: 'Create multicam clip (sync by audio)',
+      category: 'Multicam',
+      enabled: () => ui.selection.length > 1 || ui.mediaSelection.length > 1,
+      run: () => A.createMulticam('audio'),
+    },
+    {
+      id: 'multicam.view',
+      title: 'Angle viewer',
+      category: 'Multicam',
+      enabled: () => project.multicam.length > 0,
+      run: () => A.toggleMulticamView(),
+    },
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: `multicam.angle${i + 1}`,
+      title: `Switch to angle ${i + 1}`,
+      category: 'Multicam',
+      enabled: () => i < (A.multicamAt(playhead())?.group.angles.length ?? 0),
+      run: () => A.switchAngle(i),
+    })),
     { id: 'clip.explode', title: 'Undo compound clip', category: 'Editing', enabled: hasSel, run: A.explode },
     { id: 'clip.separateAudio', title: 'Separate audio', category: 'Editing', enabled: hasSel, run: A.separateAudio },
     { id: 'clip.freeze', title: 'Freeze frame', category: 'Editing', enabled: open, run: A.freeze },

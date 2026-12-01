@@ -131,3 +131,26 @@ impl Drop for PcmStream {
         self.kill();
     }
 }
+
+/// Envelope rate for [`onset_envelope`] (samples per second).
+pub const ENVELOPE_RATE: u32 = 100;
+
+/// Loudness-onset envelope at [`ENVELOPE_RATE`] (for multicam audio sync):
+/// half-wave rectified derivative of log RMS energy per 10 ms window. Gain
+/// and microphone coloring differences between cameras mostly cancel out.
+pub fn onset_envelope(path: &Path) -> Result<Vec<f32>> {
+    const SR: u32 = 8000;
+    let mut c = ffmpeg();
+    c.arg("-i").arg(path).args(["-vn", "-sn", "-ac", "1", "-ar"]).arg(SR.to_string()).args(["-f", "f32le", "pipe:1"]);
+    let out = crate::cli::run(c)?;
+    let pcm: Vec<f32> = out.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let win = (SR / ENVELOPE_RATE) as usize;
+    let energy: Vec<f32> =
+        pcm.chunks(win).map(|w| (w.iter().map(|x| x * x).sum::<f32>() / w.len().max(1) as f32 + 1e-9).ln()).collect();
+    let mut env = Vec::with_capacity(energy.len());
+    env.push(0.0);
+    for w in energy.windows(2) {
+        env.push((w[1] - w[0]).max(0.0));
+    }
+    Ok(env)
+}

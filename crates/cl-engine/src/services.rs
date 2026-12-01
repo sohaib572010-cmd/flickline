@@ -18,7 +18,7 @@ pub struct Services {
     pub media: Arc<MediaPool>,
     pub pcm: Arc<PcmPool>,
     pub mixer: Arc<Mixer>,
-    /// Hash of the project's media table (ids, paths, proxy paths). Lets
+    /// Hash of the project's media table (ids, paths, proxy/motion paths). Lets
     /// `sync_project` skip acquiring write locks and stat-ing proxy files on
     /// every visual/slider edit.
     media_sig: AtomicU64,
@@ -76,6 +76,7 @@ impl Services {
             id.hash(&mut h);
             a.path.hash(&mut h);
             a.proxy.path.hash(&mut h);
+            a.proxy.motion.hash(&mut h);
             a.info.rotation.hash(&mut h);
         }
         let sig = h.finish().max(1);

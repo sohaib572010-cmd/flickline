@@ -35,6 +35,10 @@ struct Entry {
     fps: Rational,
     duration: Time,
     color: VideoColor,
+    /// Camera-motion analysis file (stabilization).
+    motion: Option<PathBuf>,
+    /// Expensive to decode in software (above 1440p, HEVC/AV1/VP9, >8-bit).
+    heavy: bool,
 }
 
 /// A persistent `ffmpeg … -f rawvideo` pipe decoding at a fixed output size.
@@ -240,11 +244,15 @@ pub struct MediaPool {
     images: Mutex<lru::LruCache<MediaId, Arc<ImageFrames>>>,
     luts: RwLock<HashMap<String, Arc<Lut3d>>>,
     stickers: RwLock<HashMap<String, Arc<SourceFrame>>>,
-    hwaccel: bool,
+    hwaccel: std::sync::atomic::AtomicBool,
     /// When set, previews prefer proxies for requests up to this width.
     proxy_max_width: u32,
     /// Set by the playback thread while it renders scrub frames.
     scrubbing: std::sync::atomic::AtomicBool,
+    /// Loaded motion tracks by analysis file.
+    motion: Mutex<HashMap<PathBuf, Option<Arc<crate::stab::MotionTrack>>>>,
+    /// Per-frame corrections by (analysis file, settings key).
+    corrections: Mutex<lru::LruCache<(PathBuf, u32), Arc<crate::stab::Corrections>>>,
 }
 
 impl std::fmt::Debug for MediaPool {
@@ -282,9 +290,13 @@ impl MediaPool {
             )),
             luts: RwLock::new(HashMap::new()),
             stickers: RwLock::new(HashMap::new()),
-            hwaccel: false,
+            hwaccel: std::sync::atomic::AtomicBool::new(false),
             proxy_max_width: 960,
             scrubbing: std::sync::atomic::AtomicBool::new(false),
+            motion: Mutex::new(HashMap::new()),
+            corrections: Mutex::new(lru::LruCache::new(
+                std::num::NonZeroUsize::new(32).unwrap_or(std::num::NonZeroUsize::MIN),
+            )),
         }
     }
 
@@ -325,9 +337,11 @@ impl MediaPool {
         None
     }
 
-    /// Enables `-hwaccel auto` for CLI decoders.
-    pub fn set_hwaccel(&mut self, on: bool) {
-        self.hwaccel = on;
+    /// Enables `-hwaccel auto` for decoders of heavy sources (see
+    /// `Entry::heavy`): GPU decoding pays off for 4K/HEVC/10-bit, while its
+    /// per-spawn device setup would only slow down seeks on light footage.
+    pub fn set_hwaccel(&self, on: bool) {
+        self.hwaccel.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Registers/updates assets (call when the project's media map changes).
@@ -350,9 +364,42 @@ impl MediaPool {
                 fps: a.info.fps.unwrap_or(FrameRate::FPS_30),
                 duration: a.info.duration,
                 color: a.info.color,
+                motion: a.proxy.motion.as_ref().map(PathBuf::from),
+                heavy: u64::from(w) * u64::from(h) > 2560 * 1440
+                    || a.info.bit_depth > 8
+                    || a.info.video_codec.as_deref().is_some_and(|c| matches!(c, "hevc" | "h265" | "av1" | "vp9")),
             };
             map.insert(a.id, e);
         }
+    }
+
+    /// Stabilization corrections for a media file and settings (cached).
+    pub fn stab_corrections(
+        &self,
+        media: MediaId,
+        settings: crate::stab::StabSettings,
+    ) -> Option<Arc<crate::stab::Corrections>> {
+        let path = self.entries.read().ok()?.get(&media)?.motion.clone()?;
+        let key = (path.clone(), settings.key());
+        if let Some(c) = self.corrections.lock().ok()?.get(&key) {
+            return Some(c.clone());
+        }
+        let track = self.motion_track(&path)?;
+        let c = Arc::new(crate::stab::corrections(&track, settings));
+        self.corrections.lock().ok()?.put(key, c.clone());
+        Some(c)
+    }
+
+    /// Loads (once) the motion track stored at `path`.
+    pub fn motion_track(&self, path: &Path) -> Option<Arc<crate::stab::MotionTrack>> {
+        // Only successful loads are cached, so a re-analysis (e.g. after the
+        // cache was cleared) is picked up without restarting.
+        if let Some(Some(t)) = self.motion.lock().ok()?.get(path) {
+            return Some(t.clone());
+        }
+        let t = Arc::new(crate::stab::MotionTrack::load(path)?);
+        self.motion.lock().ok()?.insert(path.to_path_buf(), Some(t.clone()));
+        Some(t)
     }
 
     pub fn register_lut(&self, id: &str, lut: Lut3d) {
@@ -518,7 +565,14 @@ impl MediaPool {
                 return busy.ok_or_else(|| MediaError::Decode("no decoder available".into()));
             }
         };
-        let d = Arc::new(Mutex::new(CliDecoder::new(e.path.clone(), e.fps, w, h, self.hwaccel, last)));
+        let d = Arc::new(Mutex::new(CliDecoder::new(
+            e.path.clone(),
+            e.fps,
+            w,
+            h,
+            e.heavy && self.hwaccel.load(std::sync::atomic::Ordering::Relaxed),
+            last,
+        )));
         decs.put((media, false, w, h, slot), d.clone());
         Ok(d)
     }
@@ -578,6 +632,9 @@ impl FrameProvider for Originals<'_> {
     fn source_size(&self, media: MediaId) -> Option<(u32, u32)> {
         self.0.source_size(media)
     }
+    fn stabilization(&self, req: &cl_model::eval::EvalStab) -> Option<cl_render::StabXform> {
+        self.0.stabilization(req)
+    }
 }
 
 impl MediaPool {
@@ -614,6 +671,27 @@ impl FrameProvider for MediaPool {
         self.frame(req, true)
     }
 
+    fn stabilization(&self, req: &cl_model::eval::EvalStab) -> Option<cl_render::StabXform> {
+        let settings =
+            crate::stab::StabSettings { strength: req.strength, tripod: req.tripod, auto_zoom: req.auto_zoom };
+        let c = self.stab_corrections(req.media, settings)?;
+        let track_fps = {
+            let path = self.entries.read().ok()?.get(&req.media)?.motion.clone()?;
+            self.motion_track(&path)?.fps
+        };
+        let n = c.frames.len();
+        if n == 0 {
+            return None;
+        }
+        // Interpolate between analysed frames (smooth at any playback rate).
+        let f = (req.source_time.as_secs_f64() * track_fps).max(0.0);
+        let i0 = (f.floor() as usize).min(n - 1);
+        let i1 = (i0 + 1).min(n - 1);
+        let t = (f - f.floor()) as f32;
+        let lerp = |k: usize| c.frames[i0][k] + (c.frames[i1][k] - c.frames[i0][k]) * t;
+        Some(cl_render::StabXform { dx: lerp(0), dy: lerp(1), rotation: lerp(2), zoom: c.zoom * lerp(3).exp() })
+    }
+
     fn sticker(&self, id: &str, _time: Time, _max: u32) -> Option<Arc<SourceFrame>> {
         self.stickers.read().ok()?.get(id).cloned()
     }
@@ -648,6 +726,8 @@ mod tests {
             fps: FrameRate::FPS_30,
             duration: Time::from_secs(1),
             color: VideoColor::default(),
+            motion: None,
+            heavy: true,
         };
         assert_eq!(MediaPool::bucket(&e, 3840, 2160), (3840, 2160));
         assert_eq!(MediaPool::bucket(&e, 900, 500), (960, 540));

@@ -13,10 +13,12 @@
 
 mod app;
 mod engine;
+mod fxthumb;
 mod media;
 
 pub use app::{
-    App, AppPaths, AutosaveState, BeatResult, ClockSync, CustomAsset, Filmstrip, JobProgress, RelinkCandidate,
+    App, AppPaths, AutosaveState, BeatResult, ClockSync, CustomAsset, Filmstrip, JobProgress, MulticamRequest,
+    MulticamSync, RelinkCandidate,
 };
 pub use cl_engine::{MeterLevels, PlaybackStats};
 pub use media::{MediaResource, asset_for};

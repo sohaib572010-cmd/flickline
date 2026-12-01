@@ -9,6 +9,7 @@ pub mod mixer;
 pub mod output;
 pub mod record;
 pub mod stretch;
+pub mod sync;
 pub mod voice;
 
 pub const RATE: u32 = 48_000;

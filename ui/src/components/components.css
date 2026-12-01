@@ -14,14 +14,14 @@
   right: 0;
   height: 3px;
   border-radius: 2px;
-  background: #3a3a3f;
+  background: var(--scrollbar);
 }
 .slider .fill {
   position: absolute;
   left: 0;
   height: 3px;
   border-radius: 2px;
-  background: #c9c9cc;
+  background: var(--text-2);
 }
 .slider .thumb {
   position: absolute;
@@ -29,7 +29,7 @@
   height: 11px;
   margin-left: -5.5px;
   border-radius: 50%;
-  background: #f2f2f2;
+  background: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 .slider:hover .thumb {
@@ -74,7 +74,7 @@
   width: 30px;
   height: 16px;
   border-radius: 8px;
-  background: #48484e;
+  background: var(--hover);
   position: relative;
   transition: background 0.15s var(--ease);
   flex: none;
@@ -130,7 +130,7 @@
   font-size: var(--fs-sm);
 }
 .tabs.segment button[aria-selected='true'] {
-  background: #45454b;
+  background: var(--hover);
   color: var(--text);
 }
 .select {
@@ -165,7 +165,7 @@
   position: fixed;
   z-index: 1000;
   min-width: 220px;
-  background: #262629;
+  background: var(--popover);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -214,7 +214,7 @@
   justify-content: center;
 }
 .dialog {
-  background: #1e1e21;
+  background: var(--panel-2);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   box-shadow: var(--shadow);
@@ -263,7 +263,7 @@
 }
 .prow .head .lbl {
   flex: 1;
-  color: #cfcfd2;
+  color: var(--text);
 }
 .prow .ctl {
   display: flex;
@@ -339,7 +339,7 @@
   width: 14px;
   height: 14px;
   border-radius: 3px;
-  border: 1.5px solid #6a6a70;
+  border: 1.5px solid var(--text-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -367,7 +367,7 @@
   left: 50%;
   bottom: 28px;
   transform: translateX(-50%);
-  background: #2a2a2e;
+  background: var(--well-2);
   border: 1px solid var(--border-strong);
   padding: 8px 14px;
   border-radius: 8px;
@@ -394,7 +394,7 @@
 .acard .thumb {
   aspect-ratio: 1;
   border-radius: 6px;
-  background: #2b2b2f;
+  background: var(--well);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -403,7 +403,7 @@
   border: 1.5px solid transparent;
 }
 .acard:hover .thumb {
-  border-color: #55555b;
+  border-color: var(--border-strong);
 }
 .acard.selected .thumb {
   border-color: var(--accent);
@@ -433,5 +433,5 @@
 }
 .acard .add:hover {
   background: var(--accent);
-  color: #001214;
+  color: var(--accent-ink);
 }

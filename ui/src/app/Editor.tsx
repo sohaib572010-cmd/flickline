@@ -6,7 +6,6 @@ import { Player } from '../features/player/Player';
 import { Inspector } from '../features/inspector/Inspector';
 import { Timeline } from '../features/timeline/Timeline';
 import { KeyframePanel } from '../features/keyframes/KeyframePanel';
-import { Dialogs } from '../features/Dialogs';
 import { clamp } from '../core/util';
 
 function dragSplit(e: PointerEvent, axis: 'x' | 'y', apply: (delta: number, total: number) => void): void {
@@ -93,9 +92,6 @@ export function Editor(): JSX.Element {
           <Timeline />
         </div>
       </div>
-      <Show when={ui.dialog}>
-        <Dialogs />
-      </Show>
     </div>
   );
 }

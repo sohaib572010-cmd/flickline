@@ -447,7 +447,18 @@ export type Command_Deserialize = { type: "importMedia"; assets: MediaAsset_Dese
  *  JSON merge patch (RFC 7386) over the clip's serialized form. `id`,
  *  `start`, `duration` and the kind tag cannot change.
  */
-{ type: "setClipProps"; id: ClipId; patch: unknown } | { type: "setKeyframe"; clip: ClipId; path: string; t: Time; value: KfValue; interp?: Interp | null } | { type: "removeKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId } | { type: "moveKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId; t: Time } | { type: "setKeyframeInterp"; clip: ClipId; path: string; keyframe: KeyframeId; interp: Interp } | { type: "clearKeyframes"; clip: ClipId; path: string } | { type: "setSpeed"; id: ClipId; speed: Speed_Deserialize } | { type: "setTransition"; clip: ClipId; transition?: Transition_Deserialize | null } | { type: "applyTransitionToAll"; track: TrackId; transition: Transition_Deserialize } | { type: "group"; ids: ClipId[] } | { type: "ungroup"; group: GroupId } | { type: "createCompound"; ids: ClipId[] } | { type: "explodeCompound"; id: ClipId } | { type: "separateAudio"; id: ClipId } | { type: "setEnabled"; ids: ClipId[]; enabled: boolean } | { type: "freeze"; clip: ClipId; at: Time; duration: Time } | { type: "reverse"; ids: ClipId[] } | { type: "replaceClipMedia"; clip: ClipId; media: MediaId } | { type: "pasteAttributes"; ids: ClipId[]; source: Clip_Deserialize; mask: AttrMask_Deserialize } | { type: "applyToAll"; source: ClipId; mask: AttrMask_Deserialize } | { type: "addTrack"; kind: TrackKind; index?: number | null } | { type: "removeTrack"; id: TrackId } | { type: "setTrackFlags"; id: TrackId; flags: TrackFlags_Deserialize } | { type: "reorderTrack"; id: TrackId; index: number } | { type: "addMarker"; marker: Marker_Deserialize } | { type: "updateMarker"; marker: Marker_Deserialize } | { type: "removeMarker"; id: MarkerId } | { type: "setProjectSettings"; settings: ProjectSettings_Deserialize } | 
+{ type: "setClipProps"; id: ClipId; patch: unknown } | { type: "setKeyframe"; clip: ClipId; path: string; t: Time; value: KfValue; interp?: Interp | null } | { type: "removeKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId } | { type: "moveKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId; t: Time } | { type: "setKeyframeInterp"; clip: ClipId; path: string; keyframe: KeyframeId; interp: Interp } | { type: "clearKeyframes"; clip: ClipId; path: string } | { type: "setSpeed"; id: ClipId; speed: Speed_Deserialize } | { type: "setTransition"; clip: ClipId; transition?: Transition_Deserialize | null } | { type: "applyTransitionToAll"; track: TrackId; transition: Transition_Deserialize } | { type: "group"; ids: ClipId[] } | { type: "ungroup"; group: GroupId } | { type: "createCompound"; ids: ClipId[] } | 
+/**
+ *  Adds a multicam group and one segment clip spanning all its angles at
+ *  `at` (optionally replacing the source clips), plus a master audio clip
+ *  from `audio_angle`.
+ */
+{ type: "createMulticam"; group: MulticamGroup; at: Time; track: TrackTarget; audio_angle?: number | null; replace?: ClipId[] } | 
+/**
+ *  Shows `angle` in a multicam segment. With `at` strictly inside the
+ *  clip, the clip is cut there and only the right part switches.
+ */
+{ type: "switchAngle"; clip: ClipId; angle: number; at?: Time | null } | { type: "explodeCompound"; id: ClipId } | { type: "separateAudio"; id: ClipId } | { type: "setEnabled"; ids: ClipId[]; enabled: boolean } | { type: "freeze"; clip: ClipId; at: Time; duration: Time } | { type: "reverse"; ids: ClipId[] } | { type: "replaceClipMedia"; clip: ClipId; media: MediaId } | { type: "pasteAttributes"; ids: ClipId[]; source: Clip_Deserialize; mask: AttrMask_Deserialize } | { type: "applyToAll"; source: ClipId; mask: AttrMask_Deserialize } | { type: "addTrack"; kind: TrackKind; index?: number | null } | { type: "removeTrack"; id: TrackId } | { type: "setTrackFlags"; id: TrackId; flags: TrackFlags_Deserialize } | { type: "reorderTrack"; id: TrackId; index: number } | { type: "addMarker"; marker: Marker_Deserialize } | { type: "updateMarker"; marker: Marker_Deserialize } | { type: "removeMarker"; id: MarkerId } | { type: "setProjectSettings"; settings: ProjectSettings_Deserialize } | 
 /**  Magnet/linkage toggles (not undoable). */
 { type: "setEditFlags"; flags: EditFlags } | { type: "renameProject"; name: string } | { type: "addPreset"; preset: Preset } | { type: "removePreset"; id: PresetId } | 
 /**  Several commands as one undo step. */
@@ -460,7 +471,18 @@ export type Command_Serialize = { type: "importMedia"; assets: MediaAsset_Serial
  *  JSON merge patch (RFC 7386) over the clip's serialized form. `id`,
  *  `start`, `duration` and the kind tag cannot change.
  */
-{ type: "setClipProps"; id: ClipId; patch: unknown } | { type: "setKeyframe"; clip: ClipId; path: string; t: Time; value: KfValue; interp: Interp | null } | { type: "removeKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId } | { type: "moveKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId; t: Time } | { type: "setKeyframeInterp"; clip: ClipId; path: string; keyframe: KeyframeId; interp: Interp } | { type: "clearKeyframes"; clip: ClipId; path: string } | { type: "setSpeed"; id: ClipId; speed: Speed_Serialize } | { type: "setTransition"; clip: ClipId; transition: Transition_Serialize | null } | { type: "applyTransitionToAll"; track: TrackId; transition: Transition_Serialize } | { type: "group"; ids: ClipId[] } | { type: "ungroup"; group: GroupId } | { type: "createCompound"; ids: ClipId[] } | { type: "explodeCompound"; id: ClipId } | { type: "separateAudio"; id: ClipId } | { type: "setEnabled"; ids: ClipId[]; enabled: boolean } | { type: "freeze"; clip: ClipId; at: Time; duration: Time } | { type: "reverse"; ids: ClipId[] } | { type: "replaceClipMedia"; clip: ClipId; media: MediaId } | { type: "pasteAttributes"; ids: ClipId[]; source: Clip_Serialize; mask: AttrMask_Serialize } | { type: "applyToAll"; source: ClipId; mask: AttrMask_Serialize } | { type: "addTrack"; kind: TrackKind; index: number | null } | { type: "removeTrack"; id: TrackId } | { type: "setTrackFlags"; id: TrackId; flags: TrackFlags_Serialize } | { type: "reorderTrack"; id: TrackId; index: number } | { type: "addMarker"; marker: Marker_Serialize } | { type: "updateMarker"; marker: Marker_Serialize } | { type: "removeMarker"; id: MarkerId } | { type: "setProjectSettings"; settings: ProjectSettings_Serialize } | 
+{ type: "setClipProps"; id: ClipId; patch: unknown } | { type: "setKeyframe"; clip: ClipId; path: string; t: Time; value: KfValue; interp: Interp | null } | { type: "removeKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId } | { type: "moveKeyframe"; clip: ClipId; path: string; keyframe: KeyframeId; t: Time } | { type: "setKeyframeInterp"; clip: ClipId; path: string; keyframe: KeyframeId; interp: Interp } | { type: "clearKeyframes"; clip: ClipId; path: string } | { type: "setSpeed"; id: ClipId; speed: Speed_Serialize } | { type: "setTransition"; clip: ClipId; transition: Transition_Serialize | null } | { type: "applyTransitionToAll"; track: TrackId; transition: Transition_Serialize } | { type: "group"; ids: ClipId[] } | { type: "ungroup"; group: GroupId } | { type: "createCompound"; ids: ClipId[] } | 
+/**
+ *  Adds a multicam group and one segment clip spanning all its angles at
+ *  `at` (optionally replacing the source clips), plus a master audio clip
+ *  from `audio_angle`.
+ */
+{ type: "createMulticam"; group: MulticamGroup; at: Time; track: TrackTarget; audio_angle: number | null; replace: ClipId[] } | 
+/**
+ *  Shows `angle` in a multicam segment. With `at` strictly inside the
+ *  clip, the clip is cut there and only the right part switches.
+ */
+{ type: "switchAngle"; clip: ClipId; angle: number; at: Time | null } | { type: "explodeCompound"; id: ClipId } | { type: "separateAudio"; id: ClipId } | { type: "setEnabled"; ids: ClipId[]; enabled: boolean } | { type: "freeze"; clip: ClipId; at: Time; duration: Time } | { type: "reverse"; ids: ClipId[] } | { type: "replaceClipMedia"; clip: ClipId; media: MediaId } | { type: "pasteAttributes"; ids: ClipId[]; source: Clip_Serialize; mask: AttrMask_Serialize } | { type: "applyToAll"; source: ClipId; mask: AttrMask_Serialize } | { type: "addTrack"; kind: TrackKind; index: number | null } | { type: "removeTrack"; id: TrackId } | { type: "setTrackFlags"; id: TrackId; flags: TrackFlags_Serialize } | { type: "reorderTrack"; id: TrackId; index: number } | { type: "addMarker"; marker: Marker_Serialize } | { type: "updateMarker"; marker: Marker_Serialize } | { type: "removeMarker"; id: MarkerId } | { type: "setProjectSettings"; settings: ProjectSettings_Serialize } | 
 /**  Magnet/linkage toggles (not undoable). */
 { type: "setEditFlags"; flags: EditFlags } | { type: "renameProject"; name: string } | { type: "addPreset"; preset: Preset } | { type: "removePreset"; id: PresetId } | 
 /**  Several commands as one undo step. */
@@ -608,10 +630,10 @@ export type EncoderCaps = {
 export type EntityChange = EntityChange_Serialize | EntityChange_Deserialize;
 
 /**  UI-facing entity change (normalized store updates). */
-export type EntityChange_Deserialize = { type: "name"; name: string } | { type: "settings"; settings: ProjectSettings_Deserialize } | { type: "mediaUpsert"; asset: MediaAsset_Deserialize } | { type: "mediaRemove"; id: MediaId } | { type: "mediaOrder"; ids: MediaId[] } | { type: "trackUpsert"; track: TrackHeader_Deserialize; clipIds: ClipId[] } | { type: "trackRemove"; id: TrackId } | { type: "trackOrder"; ids: TrackId[] } | { type: "clipUpsert"; trackId: TrackId; clip: Clip_Deserialize } | { type: "clipRemove"; id: ClipId } | { type: "markers"; markers: Marker_Deserialize[] } | { type: "groups"; groups: ClipGroup[] } | { type: "presets"; presets: Preset[] };
+export type EntityChange_Deserialize = { type: "name"; name: string } | { type: "settings"; settings: ProjectSettings_Deserialize } | { type: "mediaUpsert"; asset: MediaAsset_Deserialize } | { type: "mediaRemove"; id: MediaId } | { type: "mediaOrder"; ids: MediaId[] } | { type: "trackUpsert"; track: TrackHeader_Deserialize; clipIds: ClipId[] } | { type: "trackRemove"; id: TrackId } | { type: "trackOrder"; ids: TrackId[] } | { type: "clipUpsert"; trackId: TrackId; clip: Clip_Deserialize } | { type: "clipRemove"; id: ClipId } | { type: "markers"; markers: Marker_Deserialize[] } | { type: "groups"; groups: ClipGroup[] } | { type: "multicam"; groups: MulticamGroup[] } | { type: "presets"; presets: Preset[] };
 
 /**  UI-facing entity change (normalized store updates). */
-export type EntityChange_Serialize = { type: "name"; name: string } | { type: "settings"; settings: ProjectSettings_Serialize } | { type: "mediaUpsert"; asset: MediaAsset_Serialize } | { type: "mediaRemove"; id: MediaId } | { type: "mediaOrder"; ids: MediaId[] } | { type: "trackUpsert"; track: TrackHeader_Serialize; clipIds: ClipId[] } | { type: "trackRemove"; id: TrackId } | { type: "trackOrder"; ids: TrackId[] } | { type: "clipUpsert"; trackId: TrackId; clip: Clip_Serialize } | { type: "clipRemove"; id: ClipId } | { type: "markers"; markers: Marker_Serialize[] } | { type: "groups"; groups: ClipGroup[] } | { type: "presets"; presets: Preset[] };
+export type EntityChange_Serialize = { type: "name"; name: string } | { type: "settings"; settings: ProjectSettings_Serialize } | { type: "mediaUpsert"; asset: MediaAsset_Serialize } | { type: "mediaRemove"; id: MediaId } | { type: "mediaOrder"; ids: MediaId[] } | { type: "trackUpsert"; track: TrackHeader_Serialize; clipIds: ClipId[] } | { type: "trackRemove"; id: TrackId } | { type: "trackOrder"; ids: TrackId[] } | { type: "clipUpsert"; trackId: TrackId; clip: Clip_Serialize } | { type: "clipRemove"; id: ClipId } | { type: "markers"; markers: Marker_Serialize[] } | { type: "groups"; groups: ClipGroup[] } | { type: "multicam"; groups: MulticamGroup[] } | { type: "presets"; presets: Preset[] };
 
 /**  Flattened color adjustment values at one instant. */
 export type EvalAdjust = EvalAdjust_Serialize | EvalAdjust_Deserialize;
@@ -685,6 +707,14 @@ export type EvalMask = {
 	feather: number,
 	roundness: number,
 	invert: boolean,
+};
+
+export type EvalStab = {
+	media: MediaId,
+	sourceTime: Time,
+	strength: number,
+	tripod: boolean,
+	autoZoom: boolean,
 };
 
 export type ExportAudio = {
@@ -1016,6 +1046,10 @@ export type MediaClip_Deserialize = {
 	frameBlend?: boolean,
 	/**  Audio-only use of a video file (separated / extracted audio). */
 	audioOnly?: boolean,
+	/**  Video stabilization (`None` = off). */
+	stabilize?: Stabilize_Deserialize | null,
+	/**  Multicam segment: the group and the angle shown. */
+	multicam?: MulticamRef | null,
 };
 
 export type MediaClip_Serialize = {
@@ -1038,6 +1072,10 @@ export type MediaClip_Serialize = {
 	frameBlend: boolean,
 	/**  Audio-only use of a video file (separated / extracted audio). */
 	audioOnly: boolean,
+	/**  Video stabilization (`None` = off). */
+	stabilize?: Stabilize_Serialize,
+	/**  Multicam segment: the group and the angle shown. */
+	multicam?: MulticamRef,
 };
 
 /**  Imported media asset identifier. */
@@ -1046,6 +1084,32 @@ export type MediaId = string;
 export type MediaKind = "video" | "audio" | "image" | "animatedImage";
 
 export type MediaStatus = "ok" | "missing" | "unsupported";
+
+export type MulticamAngle = {
+	media: MediaId,
+	name: string,
+	/**  Group time at the angle's source time 0. */
+	offset: Time,
+};
+
+/**
+ *  Synced camera angles sharing one timebase ("group time"). Angle `i`'s
+ *  source time `s` is group time `s + angles[i].offset`.
+ */
+export type MulticamGroup = {
+	id: MulticamId,
+	name: string,
+	angles: MulticamAngle[],
+};
+
+/**  Multi-camera group identifier. */
+export type MulticamId = string;
+
+/**  A media clip's place in a multicam group: which angle it shows. */
+export type MulticamRef = {
+	group: MulticamId,
+	angle: number,
+};
 
 export type PerformanceSettings = PerformanceSettings_Serialize | PerformanceSettings_Deserialize;
 
@@ -1262,12 +1326,16 @@ export type ProxyState_Deserialize = {
 	path?: string | null,
 	/**  0..1 while generating. */
 	progress?: number | null,
+	/**  Camera-motion analysis for stabilization (derived file). */
+	motion?: string | null,
 };
 
 export type ProxyState_Serialize = {
 	path: string | null,
 	/**  0..1 while generating. */
 	progress: number | null,
+	/**  Camera-motion analysis for stabilization (derived file). */
+	motion?: string,
 };
 
 export type RateMode = "cbr" | "vbr";
@@ -1329,6 +1397,43 @@ export type SplitScope =
 { type: "main" } | 
 /**  Split all clips under the playhead on unlocked tracks. */
 { type: "allTracks" };
+
+/**
+ *  Video stabilization settings of a media clip. The camera motion itself is
+ *  analyzed once per media file (`MediaAsset::proxy.motion`) and applied by
+ *  the renderer; only these settings live in the project.
+ */
+export type Stabilize = Stabilize_Serialize | Stabilize_Deserialize;
+
+/**
+ *  Video stabilization settings of a media clip. The camera motion itself is
+ *  analyzed once per media file (`MediaAsset::proxy.motion`) and applied by
+ *  the renderer; only these settings live in the project.
+ */
+export type Stabilize_Deserialize = {
+	enabled?: boolean,
+	/**  0..1: how much camera motion is removed. */
+	strength?: number,
+	/**  Lock the camera in place instead of smoothing its path. */
+	tripod?: boolean,
+	/**  Zoom in just enough to hide the moving frame edges. */
+	autoZoom?: boolean,
+};
+
+/**
+ *  Video stabilization settings of a media clip. The camera motion itself is
+ *  analyzed once per media file (`MediaAsset::proxy.motion`) and applied by
+ *  the renderer; only these settings live in the project.
+ */
+export type Stabilize_Serialize = {
+	enabled: boolean,
+	/**  0..1: how much camera motion is removed. */
+	strength: number,
+	/**  Lock the camera in place instead of smoothing its path. */
+	tripod: boolean,
+	/**  Zoom in just enough to hide the moving frame edges. */
+	autoZoom: boolean,
+};
 
 export type StickerClip = StickerClip_Serialize | StickerClip_Deserialize;
 
@@ -1454,6 +1559,8 @@ export type Timeline_Deserialize = {
 	tracks: Track_Deserialize[],
 	markers?: Marker_Deserialize[],
 	groups?: ClipGroup[],
+	/**  Multi-camera groups (synced angles) used by multicam clips. */
+	multicam?: MulticamGroup[],
 };
 
 export type Timeline_Serialize = {
@@ -1461,6 +1568,8 @@ export type Timeline_Serialize = {
 	tracks: Track_Serialize[],
 	markers: Marker_Serialize[],
 	groups: ClipGroup[],
+	/**  Multi-camera groups (synced angles) used by multicam clips. */
+	multicam?: MulticamGroup[],
 };
 
 export type Track = Track_Serialize | Track_Deserialize;
@@ -1630,6 +1739,11 @@ export type VisualLayer_Deserialize = {
 	 *  when motion blur is off or the layer does not move).
 	 */
 	motion?: LayerTransform[],
+	/**
+	 *  Stabilization request, resolved by the frame provider (which owns the
+	 *  motion analysis) into a per-frame correction.
+	 */
+	stabilize?: EvalStab | null,
 };
 
 export type VisualLayer_Serialize = {
@@ -1657,6 +1771,11 @@ export type VisualLayer_Serialize = {
 	 *  when motion blur is off or the layer does not move).
 	 */
 	motion?: LayerTransform[],
+	/**
+	 *  Stabilization request, resolved by the frame provider (which owns the
+	 *  motion analysis) into a per-frame correction.
+	 */
+	stabilize?: EvalStab,
 };
 
 /**

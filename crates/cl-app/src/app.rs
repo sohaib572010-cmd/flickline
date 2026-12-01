@@ -196,6 +196,10 @@ pub struct App {
     exporting: AtomicBool,
     stop: Arc<AtomicBool>,
     ticker: Mutex<Option<std::thread::JoinHandle<()>>>,
+    /// Angle viewer: preview shows every multicam angle in a grid.
+    multicam_view: AtomicBool,
+    /// Source pictures for effect/transition/filter thumbnails, keyed by project.
+    fx_sources: Mutex<Option<(Option<ProjectId>, crate::fxthumb::Sources)>>,
 }
 
 impl std::fmt::Debug for App {
@@ -244,6 +248,8 @@ impl App {
             exporting: AtomicBool::new(false),
             stop: Arc::new(AtomicBool::new(false)),
             ticker: Mutex::new(None),
+            fx_sources: Mutex::new(None),
+            multicam_view: AtomicBool::new(false),
             paths: paths.clone(),
         });
         if gpu {
@@ -320,16 +326,174 @@ impl App {
         Ok(project)
     }
 
+    /// Whether a project session is currently open in the editor.
+    pub fn has_open_project(&self) -> bool {
+        self.session.lock().is_ok_and(|g| g.is_some())
+    }
+
+    /// Picks a representative timestamp for an automatic project cover frame.
+    fn auto_cover_time(p: &Project) -> Option<Time> {
+        let mut best: Option<&Clip> = None;
+        for c in p.timeline.clips() {
+            let visual = match &c.kind {
+                ClipKind::Media(m) => p
+                    .media
+                    .get(&m.media)
+                    .is_some_and(|a| matches!(a.kind, MediaKind::Video | MediaKind::Image | MediaKind::AnimatedImage)),
+                ClipKind::Text(_) | ClipKind::Sticker(_) | ClipKind::Compound(_) | ClipKind::Caption(_) => true,
+                ClipKind::Effect(_) | ClipKind::Filter(_) | ClipKind::Adjustment(_) => false,
+            };
+            if visual && best.is_none_or(|b| c.start < b.start) {
+                best = Some(c);
+            }
+        }
+        let clip = best?;
+        let offset = Time(clip.duration.0 / 2).min(Time::from_secs(1));
+        Some(clip.start + offset)
+    }
+
+    /// Finds the first visual media asset (video or image) in a project.
+    fn first_visual_asset(p: &Project) -> Option<&MediaAsset> {
+        // Prefer the earliest visual media clip on the timeline.
+        let mut best: Option<(Time, &MediaAsset)> = None;
+        for c in p.timeline.clips() {
+            if let ClipKind::Media(m) = &c.kind
+                && let Some(a) = p.media.get(&m.media)
+                && matches!(a.kind, MediaKind::Video | MediaKind::Image | MediaKind::AnimatedImage)
+                && Path::new(&a.path).exists()
+                && best.is_none_or(|(t, _)| c.start < t)
+            {
+                best = Some((c.start, a));
+            }
+        }
+        if let Some((_, a)) = best {
+            return Some(a);
+        }
+        p.media.values().find(|a| {
+            matches!(a.kind, MediaKind::Video | MediaKind::Image | MediaKind::AnimatedImage)
+                && Path::new(&a.path).exists()
+        })
+    }
+
+    /// Best-effort automatic cover thumbnail for projects without a manual cover.
+    fn capture_auto_cover(&self, p: &Project, dir: &Path) {
+        if p.settings.cover.is_some() {
+            return;
+        }
+        let Some(t) = Self::auto_cover_time(p) else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(dir);
+        let cover_png = dir.join("cover.png");
+        if let Some(e) = self.engine.try_get()
+            && let Ok(mut renderer) = e.services.renderer.lock()
+            && cl_export::export_frame(p, t, &cover_png, &mut renderer, e.services.media.as_ref(), Some(480)).is_ok()
+        {
+            let _ = std::fs::remove_file(dir.join("cover.jpg"));
+            let _ = std::fs::remove_file(dir.join("cover.webp"));
+            return;
+        }
+        if !cover_png.exists()
+            && let Some(asset) = Self::first_visual_asset(p)
+            && let Ok(res) = self.derived.poster(asset)
+        {
+            let ext = match res.mime {
+                "image/png" => "cover.png",
+                "image/webp" => "cover.webp",
+                _ => "cover.jpg",
+            };
+            let _ = std::fs::write(dir.join(ext), &res.bytes);
+        }
+    }
+
+    /// Pictures used as the base of effect thumbnails: the open project's
+    /// first two visual media (posters), else the built-in sample scenes.
+    fn fx_sources(&self) -> Result<crate::fxthumb::Sources> {
+        use crate::fxthumb as fx;
+        let (pid, assets): (Option<ProjectId>, Vec<MediaAsset>) = {
+            let g = lock(&self.session)?;
+            match g.as_ref() {
+                Some(s) => {
+                    let p = s.editor.project();
+                    let visual: Vec<MediaAsset> = p
+                        .media
+                        .values()
+                        .filter(|a| {
+                            matches!(a.kind, MediaKind::Video | MediaKind::Image) && Path::new(&a.path).exists()
+                        })
+                        .take(2)
+                        .cloned()
+                        .collect();
+                    (Some(p.id), visual)
+                }
+                None => (None, Vec::new()),
+            }
+        };
+        if let Some((cached_pid, src)) = lock(&self.fx_sources)?.as_ref()
+            && *cached_pid == pid
+            && (src.key != 0 || assets.is_empty())
+        {
+            return Ok(src.clone());
+        }
+        let builtin = fx::builtin_sources();
+        let pics: Vec<Vec<u8>> = assets
+            .iter()
+            .filter_map(|a| self.derived.poster(a).ok().and_then(|r| fx::picture_from_bytes(&r.bytes)))
+            .collect();
+        let src = match pics.as_slice() {
+            [] => builtin,
+            [a] => {
+                fx::Sources { key: fx::source_key(&[&assets[0].path, "single"]), a: Arc::new(a.clone()), b: builtin.b }
+            }
+            [a, b, ..] => fx::Sources {
+                key: fx::source_key(&[&assets[0].path, &assets[1].path]),
+                a: Arc::new(a.clone()),
+                b: Arc::new(b.clone()),
+            },
+        };
+        *lock(&self.fx_sources)? = Some((pid, src.clone()));
+        Ok(src)
+    }
+
+    /// Engine-rendered thumbnail of an effect, transition or filter (JPEG).
+    fn fx_thumb(&self, kind: crate::fxthumb::FxKind, fx_id: &str) -> Result<MediaResource> {
+        use crate::fxthumb as fx;
+        let src = self.fx_sources()?;
+        let cache = fx::cache_path(&self.paths.cache_dir.join("fxthumbs"), &src, kind, fx_id);
+        if let Ok(bytes) = std::fs::read(&cache) {
+            return Ok(fx::resource(bytes));
+        }
+        let e = self.engine.try_get().ok_or_else(|| AppError::NotFound("renderer not ready".into()))?;
+        let bytes = {
+            let mut renderer = lock(&e.services.renderer)?;
+            fx::render(&mut renderer, e.services.media.as_ref(), &src, kind, fx_id)
+        }
+        .ok_or_else(|| AppError::NotFound(format!("fx/{fx_id}")))?;
+        if let Some(dir) = cache.parent() {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(&cache, &bytes);
+        }
+        Ok(fx::resource(bytes))
+    }
+
     /// Saves (if dirty) and closes the open project, releasing its lock.
     pub fn close_project(&self) -> Result<()> {
         self.pause();
+        self.multicam_view.store(false, Ordering::Release);
         let closing = lock(&self.session)?.take();
         if let Some(s) = closing {
-            let store = lock(&self.store)?;
-            if s.editor.is_dirty() {
-                store.save(s.editor.project())?;
+            let p = s.editor.project();
+            let dir = lock(&self.store)?.dir(p.id);
+            let had_cover = lock(&self.store)?.cover_path(p.id).is_some();
+            if p.settings.cover.is_none() {
+                self.capture_auto_cover(p, &dir);
             }
-            store.close(s.editor.project().id);
+            let store = lock(&self.store)?;
+            let now_has_cover = store.cover_path(p.id).is_some();
+            if s.editor.is_dirty() || (!had_cover && now_has_cover) {
+                store.save(p)?;
+            }
+            store.close(p.id);
         }
         if let Some(e) = self.engine.try_get() {
             e.set_project(&Arc::new(cl_model::new_project("empty")));
@@ -432,6 +596,16 @@ impl App {
         let preview = self.source_preview.lock().ok().and_then(|g| g.clone());
         let snap = preview.or_else(|| self.session.lock().ok().and_then(|g| g.as_ref().map(|s| s.snapshot.clone())));
         if let (Some(p), Some(e)) = (snap, self.engine.try_get()) {
+            if self.multicam_view.load(Ordering::Acquire) && preview_is_none(&self.source_preview) {
+                // Angle viewer: picture from the multiview grid, sound from the edit.
+                let view = Arc::new(cl_model::multicam::multiview(&p));
+                e.services.sync_project(&p);
+                e.playback.set_project(view);
+                if audio {
+                    e.audio.set_project(p);
+                }
+                return;
+            }
             if audio {
                 e.set_project(&p);
                 if let Ok(t) = self.transport.lock()
@@ -646,6 +820,38 @@ impl App {
         let id = |s: &str| s.parse::<MediaId>().map_err(|_| AppError::NotFound(path.to_owned()));
         let num = |s: &str| s.parse::<u64>().map_err(|_| AppError::NotFound(path.to_owned()));
         match parts.as_slice() {
+            ["fx", kind, fx_id] => {
+                let kind = crate::fxthumb::FxKind::parse(kind).ok_or_else(|| AppError::NotFound(path.to_owned()))?;
+                self.fx_thumb(kind, fx_id)
+            }
+            ["cover", pid_raw] => {
+                let pid: ProjectId = pid_raw.parse().map_err(|_| AppError::NotFound(path.to_owned()))?;
+                let (dir, existing) = {
+                    let store = lock(&self.store)?;
+                    (store.dir(pid), store.cover_path(pid))
+                };
+                if let Some(cover) = existing {
+                    let bytes =
+                        std::fs::read(&cover).map_err(|e| AppError::NotFound(format!("{}: {e}", cover.display())))?;
+                    let mime = match cover.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).as_deref() {
+                        Some("png") => "image/png",
+                        Some("webp") => "image/webp",
+                        _ => "image/jpeg",
+                    };
+                    return Ok(MediaResource { bytes, mime });
+                }
+                let p = cl_project_io::store::load_file(&dir.join(cl_project_io::store::PROJECT_FILE))
+                    .map_err(|_| AppError::NotFound(path.to_owned()))?;
+                let asset = Self::first_visual_asset(&p).ok_or_else(|| AppError::NotFound(path.to_owned()))?;
+                let res = self.derived.poster(asset)?;
+                let name = match res.mime {
+                    "image/png" => "cover.png",
+                    "image/webp" => "cover.webp",
+                    _ => "cover.jpg",
+                };
+                let _ = std::fs::write(dir.join(name), &res.bytes);
+                Ok(res)
+            }
             ["poster", m] => self.derived.poster(&self.media(id(m)?)?),
             ["wave", m, level] => self.derived.waveform(&self.media(id(m)?)?, num(level)? as usize),
             ["thumb", m, level_ms, index] => {
@@ -775,6 +981,200 @@ impl App {
         self.sink.emit(AppEvent::MediaUpdated(b));
         self.sink.emit(AppEvent::ProjectPatch(r));
         Ok(())
+    }
+
+    /// Analyzes a video's camera motion in the background (stabilization)
+    /// and records the result on the asset. Progress: `job_progress` events
+    /// with kind `"stabilize"` and job id `stab-<media id>`.
+    pub fn analyze_motion(self: &Arc<Self>, id: MediaId) {
+        let me = Arc::downgrade(self);
+        let spawned = std::thread::Builder::new().name("stabilize".into()).spawn(move || {
+            let Some(app) = me.upgrade() else { return };
+            if let Err(e) = app.run_motion(id) {
+                app.sink.emit(AppEvent::ErrorToast(format!("Stabilization analysis failed: {e}")));
+                app.sink.emit(AppEvent::JobProgress(JobProgress {
+                    job_id: format!("stab-{id}"),
+                    kind: "stabilize",
+                    progress: -1.0,
+                    media_id: Some(id),
+                }));
+            }
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(%e, "could not start stabilization job");
+        }
+    }
+
+    fn run_motion(&self, id: MediaId) -> Result<()> {
+        let a = self.media(id)?;
+        if a.kind != MediaKind::Video {
+            return Err(AppError::Internal("only video can be stabilized".into()));
+        }
+        let dir = self.derived_root().join("motion");
+        std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
+        let key = if a.content_hash.is_empty() { id.to_string() } else { a.content_hash.clone() };
+        let dst = dir.join(format!("{key}.clmt"));
+        let job_id = format!("stab-{id}");
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Ok(mut g) = self.jobs.lock() {
+            g.insert(job_id.clone(), cancel.clone());
+        }
+        let result = if cl_media::stab::MotionTrack::load(&dst).is_some() {
+            Ok(())
+        } else {
+            let mut last = Instant::now();
+            let sink = self.sink.clone();
+            let job = job_id.clone();
+            cl_media::stab::analyze(
+                Path::new(&a.path),
+                a.info.fps.unwrap_or(FrameRate::FPS_30),
+                a.info.duration,
+                a.info.display_size(),
+                &cancel,
+                &mut |f| {
+                    if last.elapsed() >= Duration::from_millis(200) {
+                        last = Instant::now();
+                        sink.emit(AppEvent::JobProgress(JobProgress {
+                            job_id: job.clone(),
+                            kind: "stabilize",
+                            progress: f,
+                            media_id: Some(id),
+                        }));
+                    }
+                },
+            )
+            .map_err(AppError::from)
+            .and_then(|track| write_atomic_file(&dst, &track.to_bytes()))
+        };
+        if let Ok(mut g) = self.jobs.lock() {
+            g.remove(&job_id);
+        }
+        if cancel.load(Ordering::Acquire) {
+            self.sink.emit(AppEvent::JobProgress(JobProgress {
+                job_id,
+                kind: "stabilize",
+                progress: -1.0,
+                media_id: Some(id),
+            }));
+            return Ok(());
+        }
+        result?;
+        let mut b = self.media(id)?;
+        b.proxy.motion = Some(dst.display().to_string());
+        let r = self.apply_command(&Command::UpdateMedia { asset: b.clone() })?;
+        self.sink.emit(AppEvent::JobProgress(JobProgress {
+            job_id,
+            kind: "stabilize",
+            progress: 1.0,
+            media_id: Some(id),
+        }));
+        self.sink.emit(AppEvent::MediaUpdated(b));
+        self.sink.emit(AppEvent::ProjectPatch(r));
+        Ok(())
+    }
+
+    /// Turns the multicam angle viewer on or off.
+    pub fn set_multicam_view(&self, on: bool) {
+        self.multicam_view.store(on, Ordering::Release);
+        self.publish();
+    }
+
+    /// Creates a multicam clip from timeline clips and/or media-bin items
+    /// (angles in the given order), synced by `sync`. Timeline clips are
+    /// replaced by the multicam clip; bin-only angles are placed at the
+    /// playhead. Returns the applied edit.
+    pub fn create_multicam(&self, req: &MulticamRequest) -> Result<ApplyResult> {
+        let p = self.snapshot()?;
+        // (media, timeline placement of source time 0, clip id)
+        let mut angles: Vec<(MediaId, Option<Time>, Option<ClipId>)> = Vec::new();
+        for id in &req.clips {
+            let c = p.timeline.clips().find(|c| c.id == *id).ok_or_else(|| AppError::NotFound(id.to_string()))?;
+            let m = c.media().ok_or_else(|| AppError::Internal("only video clips can be multicam angles".into()))?;
+            if m.audio_only {
+                continue;
+            }
+            angles.push((m.media, Some(c.start - m.source_in), Some(c.id)));
+        }
+        for m in &req.media {
+            if !angles.iter().any(|a| a.0 == *m) {
+                angles.push((*m, None, None));
+            }
+        }
+        if angles.len() < 2 {
+            return Err(AppError::Internal("select at least two video clips".into()));
+        }
+        let offsets: Vec<Time> = match req.sync {
+            MulticamSync::Start => vec![Time::ZERO; angles.len()],
+            MulticamSync::Timeline => {
+                let base = angles.iter().filter_map(|a| a.1).min().unwrap_or(Time::ZERO);
+                angles.iter().map(|a| a.1.map_or(Time::ZERO, |t| t - base)).collect()
+            }
+            MulticamSync::Audio => {
+                let paths: Vec<PathBuf> = angles
+                    .iter()
+                    .map(|a| {
+                        p.media
+                            .get(&a.0)
+                            .map(|m| PathBuf::from(&m.path))
+                            .ok_or_else(|| AppError::NotFound(a.0.to_string()))
+                    })
+                    .collect::<Result<_>>()?;
+                let envs: Vec<Option<Vec<f32>>> = std::thread::scope(|s| {
+                    let hs: Vec<_> =
+                        paths.iter().map(|path| s.spawn(move || cl_media::audio::onset_envelope(path).ok())).collect();
+                    hs.into_iter().map(|h| h.join().ok().flatten()).collect()
+                });
+                let reference = envs[0]
+                    .as_ref()
+                    .ok_or_else(|| AppError::Internal("the first angle has no audio to sync by".into()))?;
+                let mut out = vec![Time::ZERO];
+                for (i, env) in envs.iter().enumerate().skip(1) {
+                    let name = p.media.get(&angles[i].0).map_or_else(String::new, |m| m.name.clone());
+                    let al = env
+                        .as_ref()
+                        .and_then(|e| cl_audio::sync::align(reference, e, cl_media::audio::ENVELOPE_RATE))
+                        .ok_or_else(|| AppError::Internal(format!("{name}: no audio to sync by")))?;
+                    if al.confidence < 4.0 {
+                        return Err(AppError::Internal(format!(
+                            "{name}: could not find matching audio (try syncing by timeline position)"
+                        )));
+                    }
+                    out.push(Time::from_secs_f64(al.offset_secs));
+                }
+                out
+            }
+        };
+        let group = cl_model::MulticamGroup {
+            id: cl_core::MulticamId::new(),
+            name: req.name.clone().unwrap_or_else(|| "Multicam".into()),
+            angles: angles
+                .iter()
+                .zip(&offsets)
+                .map(|(a, off)| cl_model::MulticamAngle {
+                    media: a.0,
+                    name: p.media.get(&a.0).map_or_else(|| "Angle".into(), |m| m.name.clone()),
+                    offset: *off,
+                })
+                .collect(),
+        };
+        let replace: Vec<ClipId> = angles.iter().filter_map(|a| a.2).collect();
+        let first_clip = req.clips.first().and_then(|id| p.timeline.clips().find(|c| c.id == *id));
+        let (g0, _) = group.span(&p.media);
+        let at = match req.sync {
+            // Keep the edit where it was: group time maps to timeline time.
+            MulticamSync::Timeline => angles.iter().filter_map(|a| a.1).min().unwrap_or(Time::ZERO) + g0,
+            _ => first_clip.map_or_else(|| self.playhead(), |c| c.start),
+        };
+        let track = first_clip
+            .and_then(|c| p.timeline.tracks.iter().find(|t| t.clips.iter().any(|x| x.id == c.id)))
+            .map_or(
+                TrackTarget::Auto,
+                |t| if t.is_main { TrackTarget::Main } else { TrackTarget::Existing { id: t.id } },
+            );
+        let audio_angle = req.audio_angle.or_else(|| {
+            angles.iter().position(|a| p.media.get(&a.0).is_some_and(|m| m.info.has_audio)).map(|i| i as u32)
+        });
+        self.apply_command(&Command::CreateMulticam { group, at: at.max(Time::ZERO), track, audio_angle, replace })
     }
 
     fn derived_root(&self) -> PathBuf {
@@ -1386,6 +1786,8 @@ impl App {
         let dir = lock(&self.store)?.dir(p.id);
         std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
         let cover_path = dir.join("cover.png");
+        let _ = std::fs::remove_file(dir.join("cover.jpg"));
+        let _ = std::fs::remove_file(dir.join("cover.webp"));
         if let Some(img) = image_path {
             std::fs::copy(img, &cover_path).map_err(|e| AppError::Internal(e.to_string()))?;
             let asset = asset_for(img)?;
@@ -1439,6 +1841,7 @@ impl App {
         cl_project_io::settings::save_settings(&self.paths.config_dir, &s)?;
         if let Some(e) = self.engine.try_get() {
             e.audio.set_scrub_enabled(s.audio.scrub_audio);
+            e.services.media.set_hwaccel(s.performance.hw_decode);
         }
         *lock(&self.settings)? = s;
         Ok(())
@@ -1548,4 +1951,42 @@ fn ticker(app: &Weak<App>, stop: &AtomicBool) {
             }
         }
     }
+}
+
+/// How the angles of a new multicam clip are lined up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MulticamSync {
+    /// Match the recorded sound (cross-correlation).
+    Audio,
+    /// Keep the clips' current timeline alignment.
+    Timeline,
+    /// Line up the first frames.
+    Start,
+}
+
+/// Input of [`App::create_multicam`].
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MulticamRequest {
+    #[serde(default)]
+    pub clips: Vec<ClipId>,
+    #[serde(default)]
+    pub media: Vec<MediaId>,
+    pub sync: MulticamSync,
+    #[serde(default)]
+    pub audio_angle: Option<u32>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// Writes a file atomically (temp file + rename).
+fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| AppError::Internal(e.to_string()))?;
+    std::fs::rename(&tmp, path).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+fn preview_is_none(m: &Mutex<Option<Arc<Project>>>) -> bool {
+    m.lock().is_ok_and(|g| g.is_none())
 }

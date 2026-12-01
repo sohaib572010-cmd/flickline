@@ -394,6 +394,7 @@ dependencies = [
  "cl-model",
  "cl-project-io",
  "cl-render",
+ "image",
  "serde",
  "serde_json",
  "tempfile",
@@ -573,6 +574,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "windows-sys",
  "xxhash-rust",
 ]
 

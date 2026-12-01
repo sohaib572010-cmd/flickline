@@ -9,6 +9,7 @@ pub mod edit;
 pub mod error;
 pub mod eval;
 pub mod json;
+pub mod multicam;
 pub mod patch;
 pub mod project;
 pub mod props;

@@ -13,6 +13,9 @@ use std::sync::Arc;
 struct Synth(HashMap<MediaId, Arc<SourceFrame>>);
 
 impl FrameProvider for Synth {
+    fn stabilization(&self, _req: &cl_model::eval::EvalStab) -> Option<cl_render::StabXform> {
+        None
+    }
     fn video_frame(&self, req: &FrameRequest) -> Option<Arc<SourceFrame>> {
         self.0.get(&req.media).cloned()
     }

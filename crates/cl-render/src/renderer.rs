@@ -1450,6 +1450,30 @@ impl Renderer {
         Some((st, base_w, base_h))
     }
 
+    /// Applies a stabilizing correction: the picture is shifted, rotated and
+    /// zoomed about its center into a texture of the same size.
+    fn stabilize(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        src: &Tex,
+        x: crate::provider::StabXform,
+        flip_h: bool,
+        flip_v: bool,
+    ) -> Result<Tex, RenderError> {
+        let (w, h) = (src.width as f32, src.height as f32);
+        // The correction is measured on the unflipped source.
+        let sx = if flip_h { -1.0 } else { 1.0 };
+        let sy = if flip_v { -1.0 } else { 1.0 };
+        // Both the correction and `xform_pass` are clockwise-positive on
+        // screen (image coordinates, y down); a single flip mirrors it.
+        let rot = if flip_h == flip_v { x.rotation } else { -x.rotation };
+        let z = x.zoom.clamp(0.5, 3.0);
+        let dst = self.pool.acquire(&self.ctx.device, src.width, src.height, WORK_FORMAT);
+        let center = [w * 0.5 + sx * x.dx * w * z, h * 0.5 + sy * x.dy * h * z];
+        self.xform_pass(enc, src, &dst, center, [w * 0.5 * z, h * 0.5 * z], rot, 1.0, true)?;
+        Ok(dst)
+    }
+
     /// Prepares a visual layer into a clip texture (with effects applied).
     fn prepare_layer(
         &mut self,
@@ -1485,6 +1509,11 @@ impl Renderer {
             [l.time_in_clip, l.time_in_clip * 0.37, 0.0, 0.0],
         )?;
         let mut cur = clip;
+        if let Some(req) = &l.stabilize
+            && let Some(x) = ctx.provider.stabilization(req)
+        {
+            cur = self.stabilize(enc, &cur, x, l.flip_h, l.flip_v)?;
+        }
         for (i, e) in l.effects.iter().enumerate() {
             let dst = self.pool.acquire(&self.ctx.device, cur.width, cur.height, WORK_FORMAT);
             if self.fx_pass(enc, &e.effect_id, &cur, None, &dst, e, i as f32 * 7.13)? {

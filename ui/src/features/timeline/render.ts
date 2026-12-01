@@ -13,6 +13,41 @@ export interface View {
   dpr: number;
 }
 
+/** Theme-dependent chrome colors, read from CSS tokens (styles/tokens.css). */
+export const tlTheme = {
+  lane: '#19191c',
+  mainLane: '#1b1b1f',
+  ruler: '#141417',
+  tick: 'rgba(255,255,255,0.22)',
+  label: '#8d8d96',
+  header: '#141417',
+  accent: '#00c8d4',
+  accentSoft: 'rgba(0,200,212,0.12)',
+  accentLine: 'rgba(0,200,212,0.7)',
+  accentInk: '#032024',
+  playhead: '#f2f2f4',
+};
+
+/** Re-reads timeline colors from the active theme; call after a theme switch. */
+export function refreshTimelineTheme(): void {
+  if (typeof document === 'undefined') return;
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name: string, fb: string): string => cs.getPropertyValue(name).trim() || fb;
+  const rgb = v('--accent-rgb', '0 200 212');
+  tlTheme.lane = v('--tl-track', tlTheme.lane);
+  tlTheme.mainLane = v('--tl-track-alt', tlTheme.mainLane);
+  tlTheme.ruler = v('--tl-ruler', tlTheme.ruler);
+  tlTheme.header = v('--tl-bg', tlTheme.header);
+  tlTheme.tick = v('--tl-tick', tlTheme.tick);
+  tlTheme.label = v('--tl-label', tlTheme.label);
+  tlTheme.accent = v('--accent', tlTheme.accent);
+  tlTheme.accentInk = v('--accent-ink', tlTheme.accentInk);
+  tlTheme.accentSoft = `rgb(${rgb} / 0.12)`;
+  tlTheme.accentLine = `rgb(${rgb} / 0.7)`;
+  tlTheme.playhead = v('--tl-playhead', tlTheme.playhead);
+  rulerAtlas = null;
+}
+
 const COLORS: Record<string, [string, string]> = {
   media: ['#1f6a70', '#2a8b92'],
   audio: ['#1d4f8f', '#2763ad'],
@@ -69,7 +104,7 @@ function getRulerAtlas(dpr: number): GlyphAtlas | null {
   if (!ctx) return null;
   ctx.scale(dpr, dpr);
   ctx.font = '10.5px Inter, sans-serif';
-  ctx.fillStyle = '#8e8e93';
+  ctx.fillStyle = tlTheme.label;
   ctx.textBaseline = 'middle';
   for (const ch of RULER_CHARS) {
     const g = glyphs[ch];
@@ -84,7 +119,7 @@ function drawRulerText(ctx: CanvasRenderingContext2D, text: string, x: number, y
   if (!atlas) {
     ctx.font = '10.5px Inter, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#8e8e93';
+    ctx.fillStyle = tlTheme.label;
     ctx.fillText(text, x, y);
     return;
   }
@@ -175,7 +210,7 @@ export function drawBackground(
 ): void {
   // Lanes (culled to vertical viewport).
   const laneW = v.w - HEADER_W;
-  ctx.fillStyle = '#1c1c1f';
+  ctx.fillStyle = tlTheme.lane;
   for (const t of tracks) {
     if (t.y + t.h <= RULER_H || t.y >= v.h) continue;
     if (t.isMain) continue;
@@ -183,16 +218,16 @@ export function drawBackground(
   }
   for (const t of tracks) {
     if (!t.isMain || t.y + t.h <= RULER_H || t.y >= v.h) continue;
-    ctx.fillStyle = '#1f1f22';
+    ctx.fillStyle = tlTheme.mainLane;
     ctx.fillRect(HEADER_W, t.y, laneW, t.h);
   }
   // Ruler.
-  ctx.fillStyle = '#1b1b1d';
+  ctx.fillStyle = tlTheme.ruler;
   ctx.fillRect(HEADER_W, 0, laneW, RULER_H);
   const { major, minor } = rulerStep(v.pxPerSec, fps);
   const t0 = Math.max(0, v.scrollX / v.pxPerSec);
   const t1 = t0 + laneW / v.pxPerSec;
-  ctx.fillStyle = '#4a4a50';
+  ctx.fillStyle = tlTheme.tick;
   const fpsR = { num: Math.round(fps * 1000), den: 1000 };
   const labels: { text: string; x: number }[] = [];
   const startStep = Math.max(0, Math.floor(t0 / minor));
@@ -217,9 +252,9 @@ export function drawBackground(
   if (a !== null || b !== null) {
     const xa = timeToX(a ?? 0, v.pxPerSec, v.scrollX);
     const xb = b !== null ? timeToX(b, v.pxPerSec, v.scrollX) : v.w;
-    ctx.fillStyle = 'rgba(0,195,204,0.12)';
+    ctx.fillStyle = tlTheme.accentSoft;
     ctx.fillRect(Math.max(HEADER_W, xa), 0, xb - Math.max(HEADER_W, xa), RULER_H);
-    ctx.fillStyle = '#00c3cc';
+    ctx.fillStyle = tlTheme.accent;
     if (a !== null && xa >= HEADER_W) ctx.fillRect(xa, RULER_H - 4, 2, 4);
     if (b !== null) ctx.fillRect(xb - 2, RULER_H - 4, 2, 4);
   }
@@ -237,7 +272,7 @@ export function drawBackground(
     ctx.fill();
   }
   // Header column background.
-  ctx.fillStyle = '#1b1b1d';
+  ctx.fillStyle = tlTheme.header;
   ctx.fillRect(0, 0, HEADER_W, v.h);
 }
 
@@ -441,12 +476,12 @@ export function drawClips(
       const half = Math.max(7, ((a.transitionOut.duration / FLICKS_PER_SECOND) * v.pxPerSec) / 2);
       const y = lt.y + lt.h / 2;
       roundRect(ctx, x - half, y - 9, half * 2, 18, 4);
-      ctx.fillStyle = selectedTransition === a.id ? '#00c3cc' : 'rgba(20,20,22,0.85)';
+      ctx.fillStyle = selectedTransition === a.id ? tlTheme.accent : 'rgba(20,20,22,0.85)';
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = selectedTransition === a.id ? '#001214' : '#fff';
+      ctx.fillStyle = selectedTransition === a.id ? tlTheme.accentInk : '#fff';
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('⋈', x, y + 0.5);
@@ -765,20 +800,20 @@ export function drawOverlay(
     ctx.setLineDash([]);
   }
   if (marquee) {
-    ctx.fillStyle = 'rgba(0,195,204,0.12)';
-    ctx.strokeStyle = 'rgba(0,195,204,0.7)';
+    ctx.fillStyle = tlTheme.accentSoft;
+    ctx.strokeStyle = tlTheme.accentLine;
     const x = Math.min(marquee.x0, marquee.x1);
     const y = Math.min(marquee.y0, marquee.y1);
     ctx.fillRect(x, y, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
     ctx.strokeRect(x + 0.5, y + 0.5, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
   }
   if (dropLine) {
-    ctx.fillStyle = '#00c3cc';
+    ctx.fillStyle = tlTheme.accent;
     ctx.fillRect(dropLine.x0, dropLine.y - 1, dropLine.x1 - dropLine.x0, 2);
   }
   const x = timeToX(playhead, v.pxPerSec, v.scrollX);
   if (x >= HEADER_W - 1 && x <= v.w) {
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tlTheme.playhead;
     ctx.fillRect(Math.round(x), RULER_H - 2, 1.2, v.h);
     ctx.beginPath();
     ctx.moveTo(x - 5, 4);
@@ -800,7 +835,7 @@ export function drawOverlay(
     roundRect(ctx, px, py, pw, ph, 5);
     ctx.fillStyle = 'rgba(18, 20, 24, 0.92)';
     ctx.fill();
-    ctx.strokeStyle = '#00c3cc';
+    ctx.strokeStyle = tlTheme.accent;
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = '#f2f6f8';

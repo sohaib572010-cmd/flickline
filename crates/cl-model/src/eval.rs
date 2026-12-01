@@ -141,6 +141,21 @@ pub struct VisualLayer {
     /// when motion blur is off or the layer does not move).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub motion: Vec<LayerTransform>,
+    /// Stabilization request, resolved by the frame provider (which owns the
+    /// motion analysis) into a per-frame correction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stabilize: Option<EvalStab>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct EvalStab {
+    pub media: MediaId,
+    pub source_time: Time,
+    pub strength: f32,
+    pub tripod: bool,
+    pub auto_zoom: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -318,6 +333,7 @@ fn visual_layer(
         time_in_clip: secs(t_rel),
         clip_duration: secs(clip.duration),
         motion: Vec::new(),
+        stabilize: None,
     }
 }
 
@@ -401,6 +417,13 @@ fn eval_visual_clip_inner(p: &Project, clip: &Clip, track: &Track, t_rel: Time, 
             l.adjust = eval_adjust(&m.adjustment, tc);
             l.mask = m.mask.as_ref().map(|mk| eval_mask(mk, tc));
             l.chroma = m.chroma_key;
+            l.stabilize = m.stabilize.filter(|s| s.enabled && asset.kind == MediaKind::Video).map(|s| EvalStab {
+                media: m.media,
+                source_time,
+                strength: s.strength,
+                tripod: s.tripod,
+                auto_zoom: s.auto_zoom,
+            });
             Some(l)
         }
         ClipKind::Text(tx) => {

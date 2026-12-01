@@ -28,6 +28,7 @@ impl Engine {
         let mib = |m: u32| (m as usize) << 20;
         let services =
             Arc::new(Services::new(&pref, mib(perf.cpu_cache_mb), mib(perf.gpu_cache_mb)).map_err(|e| e.to_string())?);
+        services.media.set_hwaccel(perf.hw_decode);
         load_custom_luts(&services.media, &data_dir.join("luts"));
         let empty = Arc::new(cl_model::new_project("empty"));
         let pcm: Arc<dyn PcmSource> = services.pcm.clone();

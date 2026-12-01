@@ -8,13 +8,13 @@
   position: fixed;
   inset: 0;
   z-index: 700;
-  background: #000;
+  background: var(--player-bg);
 }
 .stage {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: #111114;
+  background: var(--panel-2);
   overflow: hidden;
 }
 .stage canvas {
@@ -23,7 +23,7 @@
 }
 .stage .canvas-backdrop {
   position: absolute;
-  background: #000;
+  background: var(--player-bg);
   box-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
   pointer-events: none;
   transition: opacity 0.15s ease;
@@ -35,7 +35,7 @@
 }
 .stage .overlay .canvas-frame {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.16);
+  stroke: rgb(var(--fg-rgb) / 0.16);
   stroke-width: 1;
 }
 .dim-pill {
@@ -56,7 +56,7 @@
 }
 .stage .overlay .handle {
   fill: #fff;
-  stroke: #111;
+  stroke: var(--handle-stroke);
   stroke-width: 1;
   pointer-events: all;
   cursor: nwse-resize;
@@ -73,12 +73,12 @@
   stroke-width: 1;
 }
 .stage .overlay .grid {
-  stroke: rgba(255, 255, 255, 0.35);
+  stroke: rgb(var(--fg-rgb) / 0.35);
   stroke-width: 1;
 }
 .stage .overlay .safe {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.35);
+  stroke: rgb(var(--fg-rgb) / 0.35);
   stroke-dasharray: 4 3;
 }
 .stage .debug {
@@ -89,7 +89,7 @@
   padding: 3px 7px;
   border-radius: 4px;
   font-size: 11px;
-  color: #9ef;
+  color: var(--accent-text);
 }
 .stage .empty {
   position: absolute;
@@ -104,7 +104,7 @@
 }
 .stage .empty .empty-dims {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.32);
+  color: rgb(var(--fg-rgb) / 0.32);
   letter-spacing: 0.5px;
 }
 .pscrub {
@@ -121,8 +121,8 @@
   left: 0;
   right: 0;
   height: 8px;
-  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 10px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: repeating-linear-gradient(90deg, rgb(var(--fg-rgb) / 0.18) 0 1px, transparent 1px 10px);
+  border-bottom: 1px solid rgb(var(--fg-rgb) / 0.08);
 }
 .pscrub-fill {
   position: absolute;
@@ -140,7 +140,7 @@
   margin-left: -1px;
   background: var(--accent);
   border-radius: 1px;
-  box-shadow: 0 0 6px rgba(0, 195, 204, 0.6);
+  box-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.6);
   pointer-events: none;
 }
 .pfooter {
@@ -210,13 +210,13 @@
   width: 4px;
   height: 2px;
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--fg-rgb) / 0.12);
 }
 .pmeter-col .seg.on {
   background: #34c759;
 }
 .pmeter-col .seg.warn {
-  background: #ffd34d;
+  background: var(--marker);
 }
 .pmeter-col .seg.hot {
   background: #ff453a;
@@ -257,26 +257,26 @@
 }
 .stage .overlay .mask-handle {
   fill: var(--accent);
-  stroke: #111;
+  stroke: var(--handle-stroke);
   stroke-width: 1;
   pointer-events: all;
   cursor: pointer;
 }
 .stage .overlay .mask-feather {
-  fill: #ffd34d;
-  stroke: #111;
+  fill: var(--marker);
+  stroke: var(--handle-stroke);
   stroke-width: 1;
   pointer-events: all;
   cursor: ns-resize;
 }
 .stage .overlay .motion-path {
   fill: none;
-  stroke: rgba(0, 195, 204, 0.85);
+  stroke: rgb(var(--accent-rgb) / 0.85);
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
 }
 .stage .overlay .motion-dot {
-  fill: #00c3cc;
+  fill: var(--accent);
   stroke: #fff;
   stroke-width: 1;
   pointer-events: all;
@@ -286,11 +286,11 @@
   position: absolute;
   z-index: 20;
   /* Opaque enough to hide the rendered text underneath while editing. */
-  background: rgba(12, 12, 14, 0.9);
+  background: var(--popover);
   border: 1.5px solid var(--accent);
   border-radius: 6px;
   box-shadow:
-    0 0 0 3px rgba(0, 210, 220, 0.18),
+    0 0 0 3px rgb(var(--accent-rgb) / 0.18),
     0 10px 30px rgba(0, 0, 0, 0.55);
   color: #fff;
   padding: 6px 10px;
@@ -306,7 +306,7 @@
   -webkit-user-select: text;
 }
 .inline-text-edit::selection {
-  background: rgba(0, 210, 220, 0.4);
+  background: rgb(var(--accent-rgb) / 0.4);
 }
 .inline-text-hint {
   position: absolute;
@@ -314,7 +314,7 @@
   transform: translate(-50%, calc(-100% - 10px));
   padding: 3px 8px;
   border-radius: 4px;
-  background: rgba(12, 12, 14, 0.9);
+  background: var(--popover);
   border: 1px solid var(--border-strong);
   color: var(--text-2);
   font-size: var(--fs-xs);
@@ -329,7 +329,7 @@
 }
 .src-banner .badge-src {
   background: var(--accent);
-  color: #001214;
+  color: var(--accent-ink);
   border-radius: 3px;
   padding: 1px 5px;
   font-size: 10px;
@@ -352,7 +352,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #0b0b0c;
+  background: var(--player-bg);
   border-radius: 6px;
   padding: 18px;
   height: 380px;
@@ -362,7 +362,7 @@
   max-width: 100%;
   max-height: 100%;
   height: 100%;
-  background: repeating-conic-gradient(#2a2a2d 0 25%, #1f1f22 0 50%) 0 0 / 20px 20px;
+  background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 20px 20px;
   background-size: cover;
   background-position: center;
 }
@@ -375,7 +375,7 @@
 }
 .crop-rect .third {
   position: absolute;
-  background: rgba(255, 255, 255, 0.35);
+  background: rgb(var(--fg-rgb) / 0.35);
 }
 .crop-rect .third.v {
   top: 0;
@@ -457,7 +457,7 @@
   width: 54px;
   height: 54px;
   border-radius: 50%;
-  background: rgba(0, 210, 220, 0.14);
+  background: rgb(var(--accent-rgb) / 0.14);
   color: var(--accent);
   display: flex;
   align-items: center;
@@ -481,4 +481,49 @@
 }
 .audio-preview-hint {
   font-size: 10.5px;
+}
+
+/* Multicam angle viewer */
+.angles-btn.on {
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: var(--accent-text);
+  border-color: rgb(var(--accent-rgb) / 0.5);
+}
+.angle-grid {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+.angle-cell {
+  position: absolute;
+  pointer-events: auto;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 100ms var(--ease);
+}
+.angle-cell:hover {
+  border-color: rgb(255 255 255 / 0.55);
+}
+.angle-cell.active {
+  border-color: var(--danger);
+}
+.angle-label {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.angle-cell.active .angle-label {
+  background: var(--danger);
 }

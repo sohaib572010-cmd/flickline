@@ -5,6 +5,7 @@ import type { AppSettings, Rational } from '../../core/ipc/model';
 import { project } from '../../core/store/project';
 import { run } from '../../core/actions';
 import { toast } from '../../core/store/ui';
+import { setThemePref, themePref, type ThemePref } from '../../core/theme';
 
 function Row(props: { label: string; children: JSX.Element }): JSX.Element {
   return (
@@ -104,7 +105,15 @@ export function SettingsDialog(props: { onClose: () => void }): JSX.Element {
                   />
                 </Row>
                 <Row label="Theme">
-                  <span class="muted">Dark</span>
+                  <Select<ThemePref>
+                    value={themePref()}
+                    options={[
+                      { value: 'system', label: 'Match system' },
+                      { value: 'dark', label: 'Dark' },
+                      { value: 'light', label: 'Light' },
+                    ]}
+                    onChange={setThemePref}
+                  />
                 </Row>
               </Show>
               <Show when={tab() === 'performance'}>

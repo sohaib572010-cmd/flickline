@@ -15,6 +15,8 @@ import type {
   Filmstrip,
   FontInfo,
   FrameSource,
+  JobProgress,
+  MulticamRequest,
   MeterLevels,
   PlaybackStatsSnapshot,
   PreviewFrame,
@@ -57,7 +59,11 @@ export function decodePacket(buf: ArrayBuffer): PreviewFrame | null {
   };
 }
 
-const scheme = (name: string, path: string): string => `${name}://localhost/${path}`;
+// WebKitGTK (Linux) serves custom schemes as `<scheme>://localhost/…`;
+// WebView2 (Windows) only allows them as `http://<scheme>.localhost/…`.
+const IS_WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+const scheme = (name: string, path: string): string =>
+  IS_WINDOWS ? `http://${name}.localhost/${path}` : `${name}://localhost/${path}`;
 
 export class TauriBackend implements Backend {
   readonly kind = 'tauri' as const;
@@ -207,6 +213,14 @@ export class TauriBackend implements Backend {
   posterUrl(media: MediaAsset): string | null {
     return scheme('cl-media', `poster/${media.id}`);
   }
+  fxThumbUrl(kind: 'effect' | 'transition' | 'filter', id: string, projectId: string): string | null {
+    return scheme('cl-media', `fx/${kind}/${encodeURIComponent(id)}?p=${projectId}`);
+  }
+
+  projectCoverUrl(meta: ProjectMeta): string | null {
+    if (!meta.cover && meta.clipCount === 0) return null;
+    return scheme('cl-media', `cover/${meta.id}?v=${meta.modifiedMs}`);
+  }
   filmstrip(media: MediaAsset): Promise<Filmstrip | null> {
     if (media.kind === 'image' || media.kind === 'animatedImage') {
       const poster = this.posterUrl(media);
@@ -296,6 +310,11 @@ export class TauriBackend implements Backend {
     void listen<string>('error_toast', (e) => cb(e.payload)).then((u) => (un = u));
     return () => un?.();
   }
+  onReturnHome(cb: () => void): () => void {
+    let un: (() => void) | null = null;
+    void listen('return_home', () => cb()).then((u) => (un = u));
+    return () => un?.();
+  }
   listFonts(): Promise<string[]> {
     return invoke('list_fonts');
   }
@@ -378,6 +397,20 @@ export class TauriBackend implements Backend {
   }
   generateProxy(mediaId: string): void {
     void invoke('generate_proxy', { mediaId });
+  }
+  createMulticam(req: MulticamRequest): Promise<ApplyResult> {
+    return invoke('create_multicam', { req });
+  }
+  setMulticamView(on: boolean): void {
+    void invoke('set_multicam_view', { on });
+  }
+  analyzeMotion(mediaId: string): void {
+    void invoke('analyze_motion', { mediaId });
+  }
+  onJobProgress(cb: (p: JobProgress) => void): () => void {
+    let un: (() => void) | null = null;
+    void listen<JobProgress>('job_progress', (e) => cb(e.payload)).then((u) => (un = u));
+    return () => un?.();
   }
   cancelJob(jobId: string): void {
     void invoke('cancel_job', { jobId });

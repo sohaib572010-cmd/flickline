@@ -12,6 +12,7 @@ pub mod pcm;
 pub mod pool;
 pub mod probe;
 pub mod proxy;
+pub mod stab;
 pub mod thumbs;
 pub mod waveform;
 

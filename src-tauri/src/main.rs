@@ -31,6 +31,11 @@ impl EventSink for TauriSink {
 /// WebKitGTK's DMA-BUF renderer shows a blank window on some NVIDIA/Wayland
 /// setups (PLAN §22). Disable it when the user asked for compatibility
 /// rendering, or automatically on NVIDIA + Wayland, unless already decided.
+/// (Windows uses WebView2, which needs none of this.)
+#[cfg(not(target_os = "linux"))]
+fn configure_webkit(_paths: &AppPaths) {}
+
+#[cfg(target_os = "linux")]
 fn configure_webkit(paths: &AppPaths) {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() {
         return;
@@ -43,6 +48,17 @@ fn configure_webkit(paths: &AppPaths) {
         // SAFETY: called at the top of `main`, before any other thread exists,
         // so nothing can read the environment concurrently.
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
+}
+
+fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if let tauri::WindowEvent::CloseRequested { api, .. } = event
+        && let Some(core) = window.app_handle().try_state::<Arc<App>>()
+        && core.has_open_project()
+    {
+        // Closing while editing returns the user to the projects screen instead of quitting.
+        api.prevent_close();
+        let _ = window.emit("return_home", ());
     }
 }
 
@@ -66,6 +82,7 @@ fn main() {
             app.manage(App::new(paths.clone(), sink, true));
             Ok(())
         })
+        .on_window_event(handle_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::list_projects,
             commands::create_project,
@@ -85,6 +102,9 @@ fn main() {
             commands::import_media,
             commands::filmstrip,
             commands::generate_proxy,
+            commands::analyze_motion,
+            commands::create_multicam,
+            commands::set_multicam_view,
             commands::evaluate_frame,
             commands::preview_configure,
             commands::seek,

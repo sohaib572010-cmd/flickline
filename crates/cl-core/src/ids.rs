@@ -71,6 +71,8 @@ define_id!(
     MarkerId,
     /// Clip group identifier.
     GroupId,
+    /// Multi-camera group identifier.
+    MulticamId,
     /// A/V link group identifier (separated audio).
     ClipLinkId,
     /// Background job identifier.

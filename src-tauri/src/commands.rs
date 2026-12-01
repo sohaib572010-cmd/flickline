@@ -127,6 +127,21 @@ pub fn generate_proxy(app: Core<'_>, media_id: MediaId) {
     app.inner().generate_proxy(media_id);
 }
 
+#[tauri::command]
+pub async fn create_multicam(app: Core<'_>, req: cl_app::MulticamRequest) -> Res<cl_model::ApplyResult> {
+    blocking(&app, move |a| a.create_multicam(&req)).await
+}
+
+#[tauri::command]
+pub fn set_multicam_view(app: Core<'_>, on: bool) {
+    app.inner().set_multicam_view(on);
+}
+
+#[tauri::command]
+pub fn analyze_motion(app: Core<'_>, media_id: MediaId) {
+    app.inner().analyze_motion(media_id);
+}
+
 // ---------------------------------------------------------------- playback
 
 #[tauri::command]

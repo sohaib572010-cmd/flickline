@@ -4,7 +4,7 @@ use crate::anim::Interp;
 use crate::project::{EditFlags, MediaAsset, Preset, ProjectSettings};
 use crate::props::Transition;
 use crate::speed::Speed;
-use crate::timeline::{Clip, Marker, TrackKind};
+use crate::timeline::{Clip, Marker, MulticamGroup, TrackKind};
 use cl_core::{ClipId, GroupId, KeyframeId, MarkerId, MediaId, PresetId, Time, TrackId, Vec2};
 use serde::{Deserialize, Serialize};
 
@@ -224,6 +224,24 @@ pub enum Command {
     CreateCompound {
         ids: Vec<ClipId>,
     },
+    /// Adds a multicam group and one segment clip spanning all its angles at
+    /// `at` (optionally replacing the source clips), plus a master audio clip
+    /// from `audio_angle`.
+    CreateMulticam {
+        group: MulticamGroup,
+        at: Time,
+        track: TrackTarget,
+        audio_angle: Option<u32>,
+        #[serde(default)]
+        replace: Vec<ClipId>,
+    },
+    /// Shows `angle` in a multicam segment. With `at` strictly inside the
+    /// clip, the clip is cut there and only the right part switches.
+    SwitchAngle {
+        clip: ClipId,
+        angle: u32,
+        at: Option<Time>,
+    },
     ExplodeCompound {
         id: ClipId,
     },
@@ -338,6 +356,8 @@ impl Command {
             Self::Group { .. } => "Group",
             Self::Ungroup { .. } => "Ungroup",
             Self::CreateCompound { .. } => "Create compound clip",
+            Self::CreateMulticam { .. } => "Create multicam clip",
+            Self::SwitchAngle { .. } => "Switch angle",
             Self::ExplodeCompound { .. } => "Undo compound clip",
             Self::SeparateAudio { .. } => "Separate audio",
             Self::SetEnabled { .. } => "Deactivate clip",

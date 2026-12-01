@@ -1,5 +1,9 @@
-# Multi-distro Linux release pipeline: builds AppImage, .deb, .rpm, and portable .tar.gz
-# on Ubuntu 22.04 (glibc 2.35 baseline) for maximum compatibility across Linux distributions.
+# Release pipeline.
+#   * build-linux   — AppImage, .deb, .rpm, portable .tar.gz on Ubuntu 22.04 (glibc 2.35 baseline).
+#   * build-windows — NSIS installer + portable .zip (x64, WebView2), with a bundled ffmpeg build.
+#   * publish       — attaches everything to the GitHub release. Runs on a `v*` tag push, or on a
+#                     manual dispatch with `publish: true`. A dispatch without it only produces
+#                     downloadable workflow artifacts (for testing builds before a release).
 name: Release
 
 on:
@@ -12,13 +16,17 @@ on:
         description: "Release tag (e.g. v0.1.0)"
         required: true
         default: "v0.1.0"
+      publish:
+        description: "Publish the GitHub release (otherwise only build artifacts)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  release-linux:
-    name: Build Linux Packages (x86_64)
+  build-linux:
+    name: Build Linux packages (x86_64)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +123,128 @@ jobs:
 
           ls -lh "$OUT"
           cat "$OUT/SHA256SUMS.txt"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flickline-linux
+          path: dist-release/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows installer (x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target/tauri
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Build SolidJS frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      # ffmpeg ships next to flickline.exe (cl-media resolves <exe dir>/ffmpeg/ffmpeg.exe).
+      # GPL build: libx264/libx265 software encoders plus NVENC / QSV / AMF hardware encoders.
+      - name: Fetch ffmpeg for Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-gpl-7.1.zip"
+          New-Item -ItemType Directory -Force -Path target/ffmpeg-win | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-x
+          $root = Get-ChildItem ffmpeg-x -Directory | Select-Object -First 1
+          Copy-Item "$($root.FullName)/bin/ffmpeg.exe" target/ffmpeg-win/
+          Copy-Item "$($root.FullName)/bin/ffprobe.exe" target/ffmpeg-win/
+          Copy-Item "$($root.FullName)/LICENSE.txt" target/ffmpeg-win/LICENSE.txt
+          & target/ffmpeg-win/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+
+      - name: Test engine crates
+        continue-on-error: true
+        run: cargo test --release -p cl-core -p cl-model -p cl-project-io -p cl-media
+        env:
+          FLICKLINE_FFMPEG: ${{ github.workspace }}\target\ffmpeg-win\ffmpeg.exe
+          FLICKLINE_FFPROBE: ${{ github.workspace }}\target\ffmpeg-win\ffprobe.exe
+
+      - name: Build headless CLI (flickline-cli)
+        run: cargo build --release -p cl-cli
+
+      - name: Build Tauri bundle (NSIS)
+        run: pnpm dlx @tauri-apps/cli@^2 build --bundles nsis
+
+      - name: Stage Windows release artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = "dist-release"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $setup = Get-ChildItem target/tauri/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          if (-not $setup) { throw "NSIS installer not found" }
+          Copy-Item $setup.FullName "$out/Flickline-windows-x64-setup.exe"
+
+          # Portable build: unzip and run flickline.exe (WebView2 runtime required; preinstalled on Windows 10/11).
+          $pkg = "stage/Flickline-windows-x64"
+          New-Item -ItemType Directory -Force -Path "$pkg/ffmpeg", "$pkg/fonts" | Out-Null
+          Copy-Item target/tauri/release/flickline.exe "$pkg/"
+          Copy-Item target/release/flickline-cli.exe "$pkg/"
+          Copy-Item target/ffmpeg-win/* "$pkg/ffmpeg/"
+          Copy-Item -Recurse assets/fonts/* "$pkg/fonts/"
+          Copy-Item LICENSE, README.md "$pkg/"
+          Compress-Archive -Path $pkg -DestinationPath "$out/Flickline-windows-x64-portable.zip"
+
+          Get-ChildItem $out | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Set-Content "$out/SHA256SUMS-windows.txt"
+          Get-Content "$out/SHA256SUMS-windows.txt"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flickline-windows
+          path: dist-release/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [build-linux, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Merge checksums
+        run: |
+          cd dist-release
+          cat SHA256SUMS-windows.txt >> SHA256SUMS.txt
+          rm SHA256SUMS-windows.txt
+          cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
         env:

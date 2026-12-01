@@ -1,23 +1,48 @@
-/* Flickline design tokens. Dark theme. */
-:root {
-  --bg: #0c0c0e;
-  --panel: #161619;
-  --panel-2: #1c1c20;
-  --well: #202025;
-  --well-2: #28282e;
-  --hover: #2f2f36;
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
+/* Flickline design tokens.
+ *
+ * Two themes, selected by `data-theme` on <html> ("dark" | "light"); the
+ * "system" preference is resolved in JS (core/theme.ts) to one of these.
+ * Components must use tokens only; translucent overlays use the channel
+ * tokens (`rgb(var(--fg-rgb) / 0.08)`) so they invert with the theme.
+ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0e0e10;
+  --panel: #17171a;
+  --panel-2: #1d1d21;
+  --well: #222226;
+  --well-2: #2a2a2f;
+  --hover: #303036;
+  --border: rgb(255 255 255 / 0.07);
+  --border-strong: rgb(255 255 255 / 0.14);
   --text: #ececef;
-  --text-2: #92929a;
-  --text-3: #5f5f68;
-  --accent: #00d2dc;
-  --accent-2: #2be4ec;
-  --accent-ink: #052528;
+  --text-2: #9a9aa3;
+  --text-3: #63636c;
+
+  /* Channel tokens for translucent overlays (space-separated RGB). */
+  --fg-rgb: 255 255 255;
+  --shade-rgb: 0 0 0;
+  --accent-rgb: 0 200 212;
+
+  --accent: #00c8d4;
+  --accent-2: #33dbe4;
+  --accent-text: #3fdde6;
+  --accent-ink: #032024;
   --danger: #ff5a5f;
   --warn: #ffb547;
   --ok: #3ccf8e;
   --magenta: #ff3ccf;
+  --marker: #ffd34d;
+
+  --scrollbar: #3a3a40;
+  --checker-a: #2a2a2d;
+  --checker-b: #1f1f22;
+  --player-bg: #000;
+  --popover: rgb(18 18 21 / 0.96);
+  --tooltip-bg: #2b2b30;
+  --handle-stroke: #111;
 
   /* Timeline clip colors */
   --clip-video: #1f6a70;
@@ -30,17 +55,95 @@
   --clip-filter: #23826f;
   --clip-adjust: #4f5b6b;
   --clip-caption: #8a4f9e;
+  --clip-multicam: #3d6fb6;
 
+  /* Timeline canvas */
+  --tl-bg: #141417;
+  --tl-track: #19191c;
+  --tl-track-alt: #1b1b1f;
+  --tl-ruler: #141417;
+  --tl-tick: rgb(255 255 255 / 0.22);
+  --tl-label: #8d8d96;
+  --tl-clip-text: #ffffff;
+  --tl-playhead: #f2f2f4;
+
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 2px 8px rgb(0 0 0 / 0.35);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #e9e9ec;
+  --panel: #f7f7f8;
+  --panel-2: #f0f0f2;
+  --well: #e6e6ea;
+  --well-2: #dcdce1;
+  --hover: #d4d4da;
+  --border: rgb(0 0 0 / 0.09);
+  --border-strong: rgb(0 0 0 / 0.17);
+  --text: #18181b;
+  --text-2: #5b5b64;
+  --text-3: #8e8e97;
+
+  --fg-rgb: 0 0 0;
+  --shade-rgb: 0 0 0;
+  --accent-rgb: 0 137 150;
+
+  --accent: #008996;
+  --accent-2: #00a2b0;
+  --accent-text: #007480;
+  --accent-ink: #ffffff;
+  --danger: #d92d33;
+  --warn: #b86e00;
+  --ok: #138a55;
+  --magenta: #c81e9d;
+  --marker: #e0a800;
+
+  --scrollbar: #c2c2c9;
+  --checker-a: #d6d6db;
+  --checker-b: #ececef;
+  --player-bg: #1a1a1d;
+  --popover: rgb(252 252 253 / 0.98);
+  --tooltip-bg: #2b2b30;
+  --handle-stroke: #111;
+
+  --clip-video: #2c8a91;
+  --clip-video-head: #23767c;
+  --clip-text: #c0634d;
+  --clip-effect: #7f66c4;
+  --clip-audio: #3a6cb0;
+  --clip-wave: #cfe6ff;
+  --clip-sticker: #c48f30;
+  --clip-filter: #2f9480;
+  --clip-adjust: #66717f;
+  --clip-caption: #9a5eae;
+  --clip-multicam: #4a7cc4;
+
+  --tl-bg: #f1f1f3;
+  --tl-track: #e7e7eb;
+  --tl-track-alt: #e2e2e7;
+  --tl-ruler: #f1f1f3;
+  --tl-tick: rgb(0 0 0 / 0.25);
+  --tl-label: #6a6a73;
+  --tl-clip-text: #ffffff;
+  --tl-playhead: #18181b;
+
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+  --shadow-sm: 0 2px 8px rgb(0 0 0 / 0.08);
+}
+
+:root {
   --radius: 8px;
   --radius-sm: 5px;
   --gutter: 5px;
   --topbar-h: 38px;
-  --font: 'Inter', 'Adwaita Sans', 'Cantarell', 'Noto Sans', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Adwaita Mono', 'Liberation Mono', monospace;
+  --font:
+    'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Adwaita Sans', 'Cantarell', 'Noto Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Adwaita Mono', 'Liberation Mono', monospace;
   --fs: 12.5px;
   --fs-sm: 11.5px;
   --fs-xs: 10.5px;
-  --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 

@@ -2,12 +2,13 @@
 
 use crate::anim::Animatable;
 use crate::project::{MediaAsset, MediaKind};
-use crate::props::ChromaKey;
 use crate::props::{
     AudioProps, ClipAnimations, ColorAdjust, EffectInstance, FilterInstance, Mask, TextStyle, Transition, VisualProps,
 };
+use crate::props::{ChromaKey, Stabilize};
 use crate::speed::Speed;
-use cl_core::{ClipId, ClipLinkId, GroupId, MarkerId, MediaId, Time, TimeRange, TrackId};
+use cl_core::{ClipId, ClipLinkId, GroupId, MarkerId, MediaId, MulticamId, Time, TimeRange, TrackId};
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -20,6 +21,9 @@ pub struct Timeline {
     pub markers: Vec<Marker>,
     #[serde(default)]
     pub groups: Vec<ClipGroup>,
+    /// Multi-camera groups (synced angles) used by multicam clips.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub multicam: Vec<MulticamGroup>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -139,6 +143,50 @@ pub struct Marker {
     pub color: String,
     #[serde(default)]
     pub label: String,
+}
+
+/// Synced camera angles sharing one timebase ("group time"). Angle `i`'s
+/// source time `s` is group time `s + angles[i].offset`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct MulticamGroup {
+    pub id: MulticamId,
+    pub name: String,
+    pub angles: Vec<MulticamAngle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct MulticamAngle {
+    pub media: MediaId,
+    pub name: String,
+    /// Group time at the angle's source time 0.
+    pub offset: Time,
+}
+
+impl MulticamGroup {
+    /// Group-time range covered by any angle.
+    pub fn span(&self, media: &IndexMap<MediaId, crate::MediaAsset>) -> (Time, Time) {
+        let mut lo = Time(i64::MAX);
+        let mut hi = Time(i64::MIN);
+        for a in &self.angles {
+            let d = media.get(&a.media).map_or(Time::ZERO, |m| m.info.duration);
+            lo = lo.min(a.offset);
+            hi = hi.max(a.offset + d);
+        }
+        if lo > hi { (Time::ZERO, Time::ZERO) } else { (lo, hi) }
+    }
+}
+
+/// A media clip's place in a multicam group: which angle it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct MulticamRef {
+    pub group: MulticamId,
+    pub angle: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -328,6 +376,12 @@ pub struct MediaClip {
     /// Audio-only use of a video file (separated / extracted audio).
     #[serde(default)]
     pub audio_only: bool,
+    /// Video stabilization (`None` = off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stabilize: Option<Stabilize>,
+    /// Multicam segment: the group and the angle shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multicam: Option<MulticamRef>,
 }
 
 impl MediaClip {
@@ -348,6 +402,8 @@ impl MediaClip {
             animation: ClipAnimations::default(),
             frame_blend: false,
             audio_only: false,
+            stabilize: None,
+            multicam: None,
         }
     }
 

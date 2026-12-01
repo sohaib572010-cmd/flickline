@@ -55,7 +55,7 @@ textarea {
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #3a3a3f;
+  background: var(--scrollbar);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-track {
@@ -93,7 +93,7 @@ textarea {
 }
 .btn.primary {
   background: var(--accent);
-  color: #001214;
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .btn.primary:hover:not(:disabled) {
@@ -140,7 +140,7 @@ textarea {
 }
 .icon-btn.active {
   color: var(--accent);
-  background: rgba(0, 195, 204, 0.12);
+  background: rgb(var(--accent-rgb) / 0.12);
 }
 .muted {
   color: var(--text-2);

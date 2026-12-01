@@ -4,23 +4,50 @@ use crate::{MediaError, Result};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// Path to a tool, honoring `FLICKLINE_FFMPEG` / `FLICKLINE_FFPROBE`.
+/// Path to a tool. Resolution order:
+/// 1. `FLICKLINE_FFMPEG` / `FLICKLINE_FFPROBE`;
+/// 2. a copy bundled next to the executable (`<exe dir>/ffmpeg[.exe]` or
+///    `<exe dir>/ffmpeg/ffmpeg[.exe]`, how the Windows installer ships it);
+/// 3. the bare name, resolved through `PATH`.
 pub fn tool(name: &str) -> PathBuf {
     let var = format!("FLICKLINE_{}", name.to_uppercase());
-    std::env::var_os(var).map_or_else(|| PathBuf::from(name), PathBuf::from)
+    if let Some(p) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+        return PathBuf::from(p);
+    }
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf)) {
+        for cand in [dir.join(&file), dir.join("ffmpeg").join(&file), dir.join("resources").join("ffmpeg").join(&file)]
+        {
+            if cand.is_file() {
+                return cand;
+            }
+        }
+    }
+    PathBuf::from(name)
+}
+
+/// A command that never opens a console window (Windows) and never reads stdin.
+fn quiet(path: PathBuf) -> Command {
+    let mut c = Command::new(path);
+    c.stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
 }
 
 pub fn ffmpeg() -> Command {
-    let mut c = Command::new(tool("ffmpeg"));
+    let mut c = quiet(tool("ffmpeg"));
     c.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
-    c.stdin(Stdio::null());
     c
 }
 
 pub fn ffprobe() -> Command {
-    let mut c = Command::new(tool("ffprobe"));
+    let mut c = quiet(tool("ffprobe"));
     c.args(["-hide_banner", "-loglevel", "error"]);
-    c.stdin(Stdio::null());
     c
 }
 

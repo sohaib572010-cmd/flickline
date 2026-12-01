@@ -113,6 +113,7 @@ pub fn font_dirs() -> Vec<std::path::PathBuf> {
         && let Some(dir) = exe.parent()
     {
         for rel in [
+            "fonts",
             "assets/fonts",
             "../assets/fonts",
             "../share/flickline/fonts",

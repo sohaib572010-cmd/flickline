@@ -6,7 +6,7 @@
 //! by construction for every command and yields minimal UI patches.
 
 use crate::project::{MediaAsset, Preset, Project, ProjectSettings};
-use crate::timeline::{Clip, ClipGroup, Marker, Track, TrackKind};
+use crate::timeline::{Clip, ClipGroup, Marker, MulticamGroup, Track, TrackKind};
 use cl_core::{ClipId, MediaId, TimeRange, TrackId};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -86,6 +86,7 @@ pub struct StatePatch {
     pub markers: Option<Vec<Marker>>,
     pub groups: Option<Vec<ClipGroup>>,
     pub presets: Option<Vec<Preset>>,
+    pub multicam: Option<Vec<MulticamGroup>>,
 }
 
 impl StatePatch {
@@ -99,6 +100,7 @@ impl StatePatch {
             && self.markers.is_none()
             && self.groups.is_none()
             && self.presets.is_none()
+            && self.multicam.is_none()
     }
 
     /// Rough memory footprint used to bound the undo stack.
@@ -163,6 +165,9 @@ pub enum EntityChange {
     Groups {
         groups: Vec<ClipGroup>,
     },
+    Multicam {
+        groups: Vec<MulticamGroup>,
+    },
     Presets {
         presets: Vec<Preset>,
     },
@@ -217,6 +222,10 @@ pub fn diff(before: &Project, after: &Project) -> Diff {
     if before.timeline.markers != after.timeline.markers {
         d.forward.markers = Some(after.timeline.markers.clone());
         d.backward.markers = Some(before.timeline.markers.clone());
+    }
+    if before.timeline.multicam != after.timeline.multicam {
+        d.forward.multicam = Some(after.timeline.multicam.clone());
+        d.backward.multicam = Some(before.timeline.multicam.clone());
     }
     if before.timeline.groups != after.timeline.groups {
         d.forward.groups = Some(after.timeline.groups.clone());
@@ -361,6 +370,9 @@ pub fn apply_patch(p: &mut Project, patch: &StatePatch) {
     if let Some(v) = &patch.groups {
         p.timeline.groups.clone_from(v);
     }
+    if let Some(v) = &patch.multicam {
+        p.timeline.multicam.clone_from(v);
+    }
     for m in &patch.media {
         match m {
             MediaChange::Set { asset } => {
@@ -474,6 +486,9 @@ pub fn entity_changes(patch: &StatePatch, after: &Project) -> Vec<EntityChange> 
     }
     if let Some(g) = &patch.groups {
         out.push(EntityChange::Groups { groups: g.clone() });
+    }
+    if let Some(g) = &patch.multicam {
+        out.push(EntityChange::Multicam { groups: g.clone() });
     }
     if let Some(pr) = &patch.presets {
         out.push(EntityChange::Presets { presets: pr.clone() });

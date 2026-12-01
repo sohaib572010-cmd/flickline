@@ -8,6 +8,8 @@ import { LAYOUTS, setUi, ui, type LayoutPreset } from '../core/store/ui';
 import { runCommand, shortcutLabel } from '../core/commands/registry';
 import { run } from '../core/actions';
 import { t } from '../core/i18n';
+import { goHome } from './App';
+import { setThemePref, theme, themePref, toggleTheme, type ThemePref } from '../core/theme';
 
 const cmd = (label: string, id: string, extra: Partial<MenuItem> = {}): MenuItem => ({
   label,
@@ -51,6 +53,7 @@ export function TopBar(props: { home?: boolean }): JSX.Element {
       label: t('menu.view'),
       submenu: [
         { label: 'Layouts', submenu: layoutItems() },
+        { label: 'Theme', submenu: themeItems() },
         cmd('Zoom in', 'timeline.zoomIn'),
         cmd('Zoom out', 'timeline.zoomOut'),
         cmd('Fit timeline', 'timeline.fit'),
@@ -68,6 +71,22 @@ export function TopBar(props: { home?: boolean }): JSX.Element {
       ],
     },
   ];
+  const themeItems = (): MenuItem[] =>
+    (['system', 'dark', 'light'] as ThemePref[]).map((p) => ({
+      label: { system: 'Match system', dark: 'Dark', light: 'Light' }[p],
+      checked: themePref() === p,
+      action: () => setThemePref(p),
+    }));
+  const themeButton = (): JSX.Element => (
+    <button
+      class="icon-btn"
+      title={theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      aria-label="Toggle theme"
+      onClick={toggleTheme}
+    >
+      <Icon name={theme() === 'dark' ? 'Sun' : 'Moon'} size={15} />
+    </button>
+  );
   const layoutItems = (): MenuItem[] =>
     (Object.keys(LAYOUTS) as LayoutPreset[]).map((l) => ({
       label: {
@@ -89,16 +108,30 @@ export function TopBar(props: { home?: boolean }): JSX.Element {
     if (!s) return '';
     return new Date(s.at).toLocaleTimeString([], { hour12: false });
   };
+  const onCloseClick = (): void => {
+    if (props.home) api().window.close();
+    else void goHome();
+  };
   return (
     <div
       class="topbar"
       data-tauri-drag-region
       onDblClick={(e) => e.target === e.currentTarget && api().window.toggleMaximize()}
     >
-      <div class="brand">
-        <img class="logo" src="/icon.png" alt="" />
-        {t('app.name')}
-      </div>
+      <Show
+        when={!props.home}
+        fallback={
+          <div class="brand">
+            <img class="logo" src="/icon.png" alt="" />
+            {t('app.name')}
+          </div>
+        }
+      >
+        <button class="brand brand-btn" title="Back to projects" onClick={() => void goHome()}>
+          <img class="logo" src="/icon.png" alt="" />
+          {t('app.name')}
+        </button>
+      </Show>
       <Show when={!props.home}>
         <button class="menu-btn" onClick={(e) => open(e, mainMenu())}>
           {t('menu')} <Icon name="ChevronDown" size={13} />
@@ -141,25 +174,59 @@ export function TopBar(props: { home?: boolean }): JSX.Element {
         </div>
       </Show>
       <div class="right">
-        <Show when={!props.home}>
+        <Show
+          when={!props.home}
+          fallback={
+            <>
+              {themeButton()}
+              <button
+                class="icon-btn"
+                title={t('shortcuts')}
+                aria-label={t('shortcuts')}
+                onClick={() => setUi('dialog', 'shortcuts')}
+              >
+                <Icon name="Keyboard" size={15} />
+              </button>
+              <button
+                class="icon-btn"
+                title="Settings"
+                aria-label="Settings"
+                onClick={() => setUi('dialog', 'settings')}
+              >
+                <Icon name="Settings" size={15} />
+              </button>
+            </>
+          }
+        >
+          {themeButton()}
           <button class="icon-btn" title="Layout" aria-label="Layout" onClick={(e) => open(e, layoutItems())}>
-            <Icon name="LayoutDashboard" />
+            <Icon name="LayoutDashboard" size={15} />
           </button>
-          <button class="btn" onClick={() => setUi('dialog', 'shortcuts')}>
-            <Icon name="Keyboard" size={14} /> {t('shortcuts')}
+          <button
+            class="icon-btn"
+            title={t('shortcuts')}
+            aria-label={t('shortcuts')}
+            onClick={() => setUi('dialog', 'shortcuts')}
+          >
+            <Icon name="Keyboard" size={15} />
           </button>
           <button class="btn primary" onClick={() => setUi('dialog', 'export')}>
             <Icon name="Upload" size={14} /> {t('export')}
           </button>
         </Show>
         <div class="winctl">
-          <button aria-label="Minimize" onClick={() => api().window.minimize()}>
+          <button aria-label="Minimize" title="Minimize" onClick={() => api().window.minimize()}>
             <Icon name="Minus" size={14} />
           </button>
-          <button aria-label="Maximize" onClick={() => api().window.toggleMaximize()}>
+          <button aria-label="Maximize" title="Maximize" onClick={() => api().window.toggleMaximize()}>
             <Icon name="Square" size={12} />
           </button>
-          <button class="close" aria-label="Close" onClick={() => api().window.close()}>
+          <button
+            class="close"
+            aria-label={props.home ? 'Exit Flickline' : 'Close project'}
+            title={props.home ? 'Exit Flickline' : 'Return to projects'}
+            onClick={onCloseClick}
+          >
             <Icon name="X" size={14} />
           </button>
         </div>

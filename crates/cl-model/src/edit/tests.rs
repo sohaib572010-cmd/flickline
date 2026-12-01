@@ -352,3 +352,131 @@ fn entity_changes_cover_moves_between_tracks() {
     let last_remove = r.changes.iter().rposition(|c| matches!(c, EntityChange::ClipRemove { .. })).unwrap_or(0);
     assert!(last_remove < first_upsert);
 }
+
+fn multicam_setup() -> (Project, MediaAsset, MediaAsset, MulticamGroup) {
+    let mut p = crate::new_project("mc");
+    let (a, b) = (video(10), video(8));
+    apply(&mut p, &Command::ImportMedia { assets: vec![a.clone(), b.clone()] }).unwrap();
+    // Angle B started recording 2 s after angle A.
+    let g = MulticamGroup {
+        id: cl_core::MulticamId::new(),
+        name: "Interview".into(),
+        angles: vec![
+            crate::timeline::MulticamAngle { media: a.id, name: "Wide".into(), offset: s(0) },
+            crate::timeline::MulticamAngle { media: b.id, name: "Close".into(), offset: s(2) },
+        ],
+    };
+    (p, a, b, g)
+}
+
+#[test]
+fn create_multicam_spans_all_angles_with_master_audio() {
+    let (mut p, a, _b, g) = multicam_setup();
+    apply(
+        &mut p,
+        &Command::CreateMulticam {
+            group: g.clone(),
+            at: s(0),
+            track: TrackTarget::Main,
+            audio_angle: Some(0),
+            replace: vec![],
+        },
+    )
+    .unwrap();
+    assert_eq!(p.timeline.multicam, vec![g.clone()]);
+    let seg = &main_clips(&p)[0];
+    assert_eq!(seg.duration, s(10), "span = max(10, 2 + 8)");
+    let m = seg.media().unwrap();
+    assert_eq!((m.media, m.source_in, m.multicam.map(|r| r.angle)), (a.id, s(0), Some(0)));
+    assert!(m.audio.muted, "program audio comes from the master clip");
+    let audio: Vec<&Clip> = p.timeline.clips().filter(|c| c.media().is_some_and(|m| m.audio_only)).collect();
+    assert_eq!(audio.len(), 1);
+    assert_eq!((audio[0].start, audio[0].duration), (s(0), s(10)));
+    // Fewer than two angles is rejected.
+    let mut one = g.clone();
+    one.id = cl_core::MulticamId::new();
+    one.angles.truncate(1);
+    assert!(
+        apply(
+            &mut p,
+            &Command::CreateMulticam {
+                group: one,
+                at: s(0),
+                track: TrackTarget::Auto,
+                audio_angle: None,
+                replace: vec![]
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn switch_angle_cuts_and_keeps_sync() {
+    let (p, _a, b, g) = multicam_setup();
+    let mut ed = Editor::new(p);
+    ed.apply(&Command::CreateMulticam {
+        group: g,
+        at: s(0),
+        track: TrackTarget::Main,
+        audio_angle: None,
+        replace: vec![],
+    })
+    .unwrap();
+    let seg = main_clips(ed.project())[0].id;
+    // Angle B has no footage before group time 2 s.
+    assert!(ed.apply(&Command::SwitchAngle { clip: seg, angle: 1, at: Some(s(1)) }).is_err());
+    ed.apply(&Command::SwitchAngle { clip: seg, angle: 1, at: Some(s(4)) }).unwrap();
+    let m = main_clips(ed.project());
+    assert_eq!(m.len(), 2);
+    assert_eq!((m[0].start, m[0].duration, m[0].media().unwrap().multicam.unwrap().angle), (s(0), s(4), 0));
+    let right = m[1].media().unwrap();
+    assert_eq!((m[1].start, right.media, right.multicam.unwrap().angle), (s(4), b.id, 1));
+    // Group time 4 s on angle B (offset 2 s) is source time 2 s.
+    assert_eq!(right.source_in, s(2));
+    assert_eq!(m[1].name, "Close");
+    // Switching back at the clip start does not cut again.
+    let right_id = m[1].id;
+    ed.apply(&Command::SwitchAngle { clip: right_id, angle: 0, at: Some(s(4)) }).unwrap();
+    let m = main_clips(ed.project());
+    assert_eq!(m.len(), 2);
+    assert_eq!(m[1].media().unwrap().source_in, s(4));
+    // Undo restores the cut; undo again removes the multicam entirely.
+    ed.undo().unwrap();
+    ed.undo().unwrap();
+    assert_eq!(main_clips(ed.project()).len(), 1);
+    ed.undo().unwrap();
+    assert_eq!(ed.project().timeline.multicam.len(), 0);
+}
+
+#[test]
+fn multiview_shows_all_angles_in_sync() {
+    let (mut p, a, b, g) = multicam_setup();
+    apply(
+        &mut p,
+        &Command::CreateMulticam {
+            group: g,
+            at: s(5),
+            track: TrackTarget::Main,
+            audio_angle: Some(0),
+            replace: vec![],
+        },
+    )
+    .unwrap();
+    let mv = crate::multicam::multiview(&p);
+    assert_eq!(mv.timeline.tracks.len(), 2, "one track per angle, nothing else");
+    let wide = &mv.timeline.tracks[0].clips[0];
+    let close = &mv.timeline.tracks[1].clips[0];
+    // The main-track magnet places the segment at 0 s (no leading gap) and the
+    // master audio follows it.
+    assert_eq!((wide.media().unwrap().media, wide.start, wide.duration), (a.id, s(0), s(10)));
+    let audio = p.timeline.clips().find(|c| c.media().is_some_and(|m| m.audio_only)).unwrap();
+    assert_eq!(audio.start, s(0));
+    // Angle B has footage from group time 2 s: placed 2 s into the segment.
+    assert_eq!((close.media().unwrap().media, close.start, close.duration), (b.id, s(2), s(8)));
+    assert_eq!(close.media().unwrap().source_in, s(0));
+    // Left/right halves of the canvas, all muted.
+    let pos = |c: &Clip| c.visual().unwrap().position.eval(Time::ZERO).x;
+    assert!(pos(wide) < 0.0 && pos(close) > 0.0);
+    assert!(mv.timeline.clips().all(|c| c.media().unwrap().audio.muted));
+}

@@ -7,6 +7,7 @@ import type {
   ApplyResult,
   Clip,
   ClipGroup,
+  MulticamGroup,
   EntityChange,
   Marker,
   MediaAsset,
@@ -37,6 +38,7 @@ export interface ProjectState {
   clips: Record<string, ClipState>;
   markers: Marker[];
   groups: ClipGroup[];
+  multicam: MulticamGroup[];
   presets: Preset[];
   undoLabel: string | null;
   redoLabel: string | null;
@@ -57,6 +59,7 @@ const empty = (): ProjectState => ({
   clips: {},
   markers: [],
   groups: [],
+  multicam: [],
   presets: [],
   undoLabel: null,
   redoLabel: null,
@@ -88,6 +91,7 @@ export function loadSnapshot(p: Project, rev = 0): void {
       clips,
       markers: p.timeline.markers,
       groups: p.timeline.groups,
+      multicam: p.timeline.multicam ?? [],
       presets: p.presets,
       undoLabel: null,
       redoLabel: null,
@@ -148,6 +152,9 @@ function applyChange(s: ProjectState, c: EntityChange): void {
       break;
     case 'groups':
       s.groups = c.groups;
+      break;
+    case 'multicam':
+      s.multicam = c.groups;
       break;
     case 'presets':
       s.presets = c.presets;

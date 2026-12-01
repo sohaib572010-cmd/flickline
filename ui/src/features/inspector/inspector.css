@@ -53,7 +53,7 @@
 }
 .meter-fill {
   height: 100%;
-  background: linear-gradient(90deg, #22d3d8 0%, #34c759 65%, #ffd34d 85%, #ff453a 100%);
+  background: linear-gradient(90deg, #22d3d8 0%, #34c759 65%, var(--marker) 85%, #ff453a 100%);
   transition: width 40ms linear;
 }
 .align-row {
@@ -106,14 +106,14 @@
 .curve,
 .curves {
   width: 100%;
-  background: #151517;
+  background: var(--well);
   border-radius: 6px;
   display: block;
   margin: 6px 0;
   touch-action: none;
 }
 .curve .mid {
-  stroke: #3a3a3f;
+  stroke: var(--scrollbar);
   stroke-dasharray: 3 3;
 }
 .curve .line {
@@ -126,7 +126,7 @@
   cursor: grab;
 }
 .curves .g {
-  stroke: #2a2a2e;
+  stroke: var(--well-2);
 }
 .anim-grid {
   display: grid;
@@ -151,7 +151,7 @@
   align-items: center;
   justify-content: center;
   border: 1.5px solid transparent;
-  color: #cde;
+  color: var(--text);
 }
 .anim.active .tile {
   border-color: var(--accent);
@@ -283,7 +283,7 @@
 .font-popover {
   position: fixed;
   width: 300px;
-  background: #232327;
+  background: var(--popover);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   box-shadow: var(--shadow);
@@ -330,7 +330,7 @@
   color: var(--text);
 }
 .font-scripts button.on {
-  background: rgba(0, 195, 204, 0.18);
+  background: rgb(var(--accent-rgb) / 0.18);
   color: var(--accent);
 }
 .font-list {
@@ -349,7 +349,7 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-3, #8e8e93);
+  color: var(--text-3);
 }
 .font-opt {
   position: absolute;
@@ -384,7 +384,7 @@
   background: var(--hover);
 }
 .font-opt.active {
-  background: rgba(0, 195, 204, 0.16);
+  background: rgb(var(--accent-rgb) / 0.16);
   color: var(--accent);
 }
 .font-fav {
@@ -395,7 +395,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 4px;
-  color: var(--text-3, #6e6e73);
+  color: var(--text-3);
   opacity: 0;
 }
 .font-opt:hover .font-fav,
@@ -403,7 +403,7 @@
   opacity: 1;
 }
 .font-fav.on {
-  color: #ffd34d;
+  color: var(--marker);
 }
 .font-fav:hover {
   background: var(--well-2);
@@ -436,7 +436,7 @@
 }
 .export-cover {
   aspect-ratio: 16/9;
-  background: #111;
+  background: var(--player-bg);
   border-radius: 8px;
   overflow: hidden;
   display: flex;
@@ -502,4 +502,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+.job-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 6px;
+}
+.job-row .progress {
+  flex: 1;
 }

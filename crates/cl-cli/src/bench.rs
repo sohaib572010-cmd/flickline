@@ -137,6 +137,9 @@ struct Synth {
 }
 
 impl cl_render::FrameProvider for Synth {
+    fn stabilization(&self, _req: &cl_model::eval::EvalStab) -> Option<cl_render::StabXform> {
+        None
+    }
     fn video_frame(&self, req: &cl_render::FrameRequest) -> Option<std::sync::Arc<cl_render::SourceFrame>> {
         let i = (req.time.to_frame_floor(cl_core::FrameRate::FPS_30) as usize) % self.frames.len();
         let f = self.frames.get(i)?;
@@ -280,11 +283,13 @@ pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool) -
 
 pub fn playback(project: &std::path::Path, seconds: u32, width: u32, height: u32) -> Result<()> {
     use std::sync::Arc;
+    let hw = std::env::var_os("FLICKLINE_HWACCEL").is_some_and(|v| v != "0");
     let p = crate::commands::load(project)?;
     let svc = Arc::new(
         cl_engine::Services::new(&cl_render::AdapterPref::Auto, 1 << 30, 1 << 30)
             .map_err(|e| anyhow::anyhow!("{e}"))?,
     );
+    svc.media.set_hwaccel(hw);
     let warm = svc.warm_up();
     if !warm.is_empty() {
         bail!("shader warm-up failed: {warm:?}");
