@@ -56,6 +56,7 @@ export function decodePacket(buf: ArrayBuffer): PreviewFrame | null {
     yStride: v.getUint32(32, true),
     cStride: v.getUint32(36, true),
     renderUs: v.getUint32(40, true),
+    flush: (v.getUint32(4, true) & 4) !== 0,
     data: new Uint8Array(buf, HEADER),
   };
 }
@@ -214,8 +215,8 @@ export class TauriBackend implements Backend {
   posterUrl(media: MediaAsset): string | null {
     return scheme('cl-media', `poster/${media.id}`);
   }
-  fxThumbUrl(kind: 'effect' | 'transition' | 'filter', id: string, projectId: string): string | null {
-    return scheme('cl-media', `fx/${kind}/${encodeURIComponent(id)}?p=${projectId}`);
+  fxThumbUrl(kind: 'effect' | 'transition' | 'filter' | 'animation', id: string): string | null {
+    return scheme('cl-media', `fx/${kind}/${encodeURIComponent(id)}?v=4`);
   }
 
   projectCoverUrl(meta: ProjectMeta): string | null {

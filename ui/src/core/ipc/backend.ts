@@ -29,6 +29,7 @@ export type PreviewFrame =
       cStride: number;
       data: Uint8Array;
       renderUs: number;
+      flush?: boolean;
     }
   | { kind: 'canvas'; seq: number; pts: number; canvas: HTMLCanvasElement | OffscreenCanvas };
 
@@ -166,8 +167,8 @@ export interface Backend {
   importFiles(files: File[] | string[]): Promise<MediaAsset[]>;
   posterUrl(media: MediaAsset): string | null;
   projectCoverUrl(meta: ProjectMeta): string | null;
-  /** Engine-rendered thumbnail of an effect/transition/filter (null when unavailable). */
-  fxThumbUrl(kind: 'effect' | 'transition' | 'filter', id: string, projectId: string): string | null;
+  /** Engine-rendered dedicated thumbnail of an effect/transition/filter/animation (null when unavailable). */
+  fxThumbUrl(kind: 'effect' | 'transition' | 'filter' | 'animation', id: string): string | null;
   filmstrip(media: MediaAsset): Promise<Filmstrip | null>;
   waveform(media: MediaAsset): Promise<Int8Array | null>;
 

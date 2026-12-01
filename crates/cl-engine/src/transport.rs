@@ -3,7 +3,7 @@
 //! handler long-polls [`FrameSlot::next_after`]; other transports (WebSocket)
 //! can consume the same slot.
 
-use crate::packet::{FLAG_PAUSED, FLAG_SCRUB, FramePacket};
+use crate::packet::{FLAG_FLUSH, FLAG_PAUSED, FLAG_SCRUB, FramePacket};
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -39,9 +39,16 @@ impl FrameSlot {
         cv.notify_all();
     }
 
+    /// Drops queued frames (e.g. stale pre-edit lookahead frames during playback).
+    pub fn clear(&self) {
+        if let Ok(mut g) = self.inner.0.lock() {
+            g.ring.clear();
+        }
+    }
+
     /// First packet with `seq > after` during playback, or the *latest* packet
-    /// when paused/scrubbing so interactive slider/transform edits never lag
-    /// behind stale intermediate frames in the ring.
+    /// when paused/scrubbing/flushed so interactive edits never lag behind
+    /// stale intermediate frames in the ring.
     pub fn next_after(&self, after: u64, timeout: Duration) -> Option<Arc<FramePacket>> {
         let (m, cv) = &*self.inner;
         let mut g = m.lock().ok()?;
@@ -49,7 +56,7 @@ impl FrameSlot {
         loop {
             if let Some(back) = g.ring.back()
                 && back.seq() > after
-                && (back.flags() & (FLAG_PAUSED | FLAG_SCRUB)) != 0
+                && (back.flags() & (FLAG_PAUSED | FLAG_SCRUB | FLAG_FLUSH)) != 0
             {
                 return Some(back.clone());
             }
@@ -99,5 +106,10 @@ mod tests {
         // Ring keeps the last 8: a consumer that fell behind skips ahead.
         assert_eq!(s.next_after(1, Duration::ZERO).map(|p| p.seq()), Some(12));
         assert_eq!(s.latest().map(|p| p.seq()), Some(19));
+        // Clearing discards stale lookahead frames before publishing a flushed edit frame.
+        s.clear();
+        assert!(s.latest().is_none());
+        s.push(FramePacket::new(20, 100, FLAG_FLUSH, 2, 2, 8, 4, 0, &[]));
+        assert_eq!(s.next_after(12, Duration::ZERO).map(|p| p.seq()), Some(20));
     }
 }

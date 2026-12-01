@@ -9,9 +9,9 @@ use cl_media::{MediaPool, PcmPool};
 use cl_model::Project;
 use cl_render::{AdapterPref, GpuContext, Quality, RenderOptions, Renderer};
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub struct Services {
     pub renderer: Mutex<Renderer>,
@@ -22,6 +22,17 @@ pub struct Services {
     /// `sync_project` skip acquiring write locks and stat-ing proxy files on
     /// every visual/slider edit.
     media_sig: AtomicU64,
+    /// Number of interactive preview renders waiting for or holding the GPU
+    /// renderer, so background work (shader warm-up, browser thumbnails) yields
+    /// immediately and never stalls playback or live edits.
+    preview_waiting: AtomicUsize,
+}
+
+struct PreviewGuard<'a>(&'a AtomicUsize);
+impl Drop for PreviewGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl std::fmt::Debug for Services {
@@ -50,7 +61,23 @@ impl Services {
             pcm: Arc::new(PcmPool::default()),
             mixer: Arc::new(Mixer::new()),
             media_sig: AtomicU64::new(0),
+            preview_waiting: AtomicUsize::new(0),
         })
+    }
+
+    /// True while a live preview/playback frame is waiting for or using the GPU renderer.
+    pub fn has_preview_waiting(&self) -> bool {
+        self.preview_waiting.load(Ordering::Acquire) > 0
+    }
+
+    /// Yields briefly while an interactive preview render is pending so background
+    /// GPU work (thumbnails, shader warm-up) never delays playback or edits.
+    pub fn yield_to_preview(&self) {
+        let mut spins = 0u8;
+        while self.has_preview_waiting() && spins < 50 {
+            spins += 1;
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 
     /// Compiles all effect pipelines incrementally (yielding the renderer lock
@@ -59,6 +86,7 @@ impl Services {
         let ids = self.renderer.lock().map_or_default(|r| r.shader_ids());
         let mut errors = Vec::new();
         for id in ids {
+            self.yield_to_preview();
             let res = self.renderer.lock().map(|mut r| r.warm_up_one(&id));
             if let Ok(Err(e)) = res {
                 errors.push((id, e.to_string()));
@@ -102,6 +130,8 @@ impl Services {
     ) -> Result<FramePacket, EngineError> {
         let t0 = Instant::now();
         let f = cl_model::eval::evaluate(p, t);
+        self.preview_waiting.fetch_add(1, Ordering::AcqRel);
+        let _guard = PreviewGuard(&self.preview_waiting);
         let mut r = self.renderer.lock().map_err(|_| EngineError::Stopped)?;
         let i420 = r.render_i420(&f, self.media.as_ref(), RenderOptions { width, height, quality })?;
         let us = t0.elapsed().as_micros().min(u128::from(u32::MAX)) as u32;

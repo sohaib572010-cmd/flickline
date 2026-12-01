@@ -3,6 +3,8 @@ import { applyResult, clipsOf, loadSnapshot, project, trackList } from '../src/c
 import type { ApplyResult, Project } from '../src/core/ipc/model';
 import { decodePacket } from '../src/core/ipc/tauri';
 import { formatSrt, parseCaptions } from '../src/core/captions';
+import { evalV } from '../src/core/props';
+import { FrameRing } from '../src/features/player/presenter';
 
 const base = (): Project => ({
   schema: 1,
@@ -74,6 +76,59 @@ describe('project mirror store', () => {
     expect(clipsOf('m')).toEqual([]);
     expect(trackList()).toHaveLength(1);
   });
+
+  it('evalV snapshots do not alias live SolidJS store proxies across reconcile updates', () => {
+    loadSnapshot(base());
+    const makeClip = (x: number, y: number) => ({
+      id: 'c-drag',
+      name: 'Title',
+      start: 0,
+      duration: 10,
+      enabled: true,
+      kind: {
+        type: 'text',
+        visual: { position: { base: { x, y } }, scale: { base: { x: 1, y: 1 } }, rotation: { base: 0 } },
+      },
+      transitionOut: null,
+      link: null,
+      attachedTo: null,
+    });
+    const r1 = {
+      rev: 1,
+      changes: [
+        { type: 'clipUpsert', trackId: 'm', clip: makeClip(0, 0) },
+        {
+          type: 'trackUpsert',
+          track: { id: 'm', kind: 'video', isMain: true, name: null, locked: false, hidden: false, muted: false },
+          clipIds: ['c-drag'],
+        },
+      ],
+      dirty: { all: false, ranges: [] },
+      undoLabel: null,
+      redoLabel: null,
+    } as unknown as ApplyResult;
+    expect(applyResult(r1)).toBe(true);
+    const clip = project.clips['c-drag'];
+    expect(clip).toBeDefined();
+    const pos0 = evalV((clip?.kind as { visual: { position: { base: { x: number; y: number } } } }).visual.position, 0);
+    expect(pos0).toEqual({ x: 0, y: 0 });
+    const r2 = {
+      rev: 2,
+      changes: [{ type: 'clipUpsert', trackId: 'm', clip: makeClip(-0.25, 0.15) }],
+      dirty: { all: false, ranges: [] },
+      undoLabel: null,
+      redoLabel: null,
+    } as unknown as ApplyResult;
+    expect(applyResult(r2)).toBe(true);
+    // Stored clip position updated, while the captured drag-start snapshot stays unchanged.
+    expect(pos0).toEqual({ x: 0, y: 0 });
+    expect(
+      evalV(
+        (project.clips['c-drag']?.kind as { visual: { position: { base: { x: number; y: number } } } }).visual.position,
+        0,
+      ),
+    ).toEqual({ x: -0.25, y: 0.15 });
+  });
 });
 
 describe('frame packet decode', () => {
@@ -97,6 +152,39 @@ describe('frame packet decode', () => {
       renderUs: 1500,
     });
     expect(decodePacket(new ArrayBuffer(10))).toBeNull();
+  });
+
+  it('decodes FLAG_FLUSH and drops stale lookahead frames in FrameRing', () => {
+    const buf = new ArrayBuffer(48 + 6);
+    const v = new DataView(buf);
+    v.setUint32(0, 0x31464c43, true);
+    v.setUint32(4, 4, true); // FLAG_FLUSH
+    v.setBigUint64(8, 50n, true);
+    v.setBigInt64(16, 100n, true);
+    [4, 2, 8, 4, 500, 0].forEach((x, i) => v.setUint32(24 + i * 4, x, true));
+    const flushed = decodePacket(buf);
+    expect(flushed?.kind === 'i420' && flushed.flush).toBe(true);
+
+    const ring = new FrameRing(8);
+    const make = (seq: number, pts: number, flush = false) => ({
+      kind: 'i420' as const,
+      seq,
+      pts,
+      width: 4,
+      height: 2,
+      yStride: 8,
+      cStride: 4,
+      renderUs: 100,
+      flush,
+      data: new Uint8Array(6),
+    });
+    ring.push(make(1, 100));
+    ring.push(make(2, 200));
+    ring.push(make(3, 300));
+    expect(ring.length).toBe(3);
+    expect(ring.push(make(4, 100, true))).toBe(true);
+    expect(ring.length).toBe(1);
+    expect(ring.pick(250, true)?.seq).toBe(4);
   });
 });
 

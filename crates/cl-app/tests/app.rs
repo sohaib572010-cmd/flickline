@@ -272,10 +272,11 @@ fn fx_thumbnails_render_with_the_real_engine() {
         eprintln!("skipping: no GPU engine ({e})");
         return;
     }
-    let sets: [(&str, Vec<String>); 3] = [
+    let sets: [(&str, Vec<String>); 4] = [
         ("effect", cl_assets::list(cl_render::effects::ShaderKind::Effect).into_iter().map(|a| a.id).collect()),
         ("transition", cl_assets::list(cl_render::effects::ShaderKind::Transition).into_iter().map(|a| a.id).collect()),
         ("filter", cl_assets::luts::recipes().into_iter().map(|r| r.id.to_owned()).collect()),
+        ("animation", cl_model::animations::list().into_iter().map(|a| a.id).collect()),
     ];
     for (kind, ids) in sets {
         assert_ne!(ids.len(), 0);

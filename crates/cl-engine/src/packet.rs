@@ -13,6 +13,8 @@ pub const HEADER: usize = 48;
 pub const FLAG_PAUSED: u32 = 1;
 /// Flag: produced during scrubbing.
 pub const FLAG_SCRUB: u32 = 2;
+/// Flag: live edit invalidated pre-edit lookahead frames (flush UI ring).
+pub const FLAG_FLUSH: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FramePacket {

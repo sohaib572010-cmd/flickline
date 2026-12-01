@@ -703,10 +703,19 @@ function drawClip(
       if (mc.speed.type === 'constant' && mc.speed.rate !== 1) badges += ` ${mc.speed.rate.toFixed(1)}x`;
       if (mc.speed.type === 'curve') badges += ' Curve';
       if (mc.reversed) badges += ' ⟲';
+      if (mc.filter) badges += ' ◐';
       if (mc.effects.length) badges += ' ✦';
+      if (mc.animation.in || mc.animation.out || mc.animation.combo || mc.animation.loop) badges += ' ◈';
       if (mc.audio.muted && !mc.audioOnly && media?.hasAudio) badges += ' 🔇';
       if (mc.freeze !== null) badges += ' ❄';
       if (media?.missing) badges += ' ⚠';
+    } else if (c.kind.type === 'text') {
+      if (c.kind.effects.length) badges += ' ✦';
+      if (c.kind.animation.in || c.kind.animation.out || c.kind.animation.combo || c.kind.animation.loop)
+        badges += ' ◈';
+    } else if (c.kind.type === 'sticker') {
+      if (c.kind.animation.in || c.kind.animation.out || c.kind.animation.combo || c.kind.animation.loop)
+        badges += ' ◈';
     }
     const icon =
       (

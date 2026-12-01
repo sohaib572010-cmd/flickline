@@ -198,8 +198,8 @@ pub struct App {
     ticker: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Angle viewer: preview shows every multicam angle in a grid.
     multicam_view: AtomicBool,
-    /// Source pictures for effect/transition/filter thumbnails, keyed by project.
-    fx_sources: Mutex<Option<(Option<ProjectId>, crate::fxthumb::Sources)>>,
+    /// Serializes background thumbnail renders so they never pile up ahead of live preview.
+    fx_thumb_lock: Mutex<()>,
 }
 
 impl std::fmt::Debug for App {
@@ -248,7 +248,7 @@ impl App {
             exporting: AtomicBool::new(false),
             stop: Arc::new(AtomicBool::new(false)),
             ticker: Mutex::new(None),
-            fx_sources: Mutex::new(None),
+            fx_thumb_lock: Mutex::new(()),
             multicam_view: AtomicBool::new(false),
             paths: paths.clone(),
         });
@@ -406,67 +406,25 @@ impl App {
         }
     }
 
-    /// Pictures used as the base of effect thumbnails: the open project's
-    /// first two visual media (posters), else the built-in sample scenes.
-    fn fx_sources(&self) -> Result<crate::fxthumb::Sources> {
-        use crate::fxthumb as fx;
-        let (pid, assets): (Option<ProjectId>, Vec<MediaAsset>) = {
-            let g = lock(&self.session)?;
-            match g.as_ref() {
-                Some(s) => {
-                    let p = s.editor.project();
-                    let visual: Vec<MediaAsset> = p
-                        .media
-                        .values()
-                        .filter(|a| {
-                            matches!(a.kind, MediaKind::Video | MediaKind::Image) && Path::new(&a.path).exists()
-                        })
-                        .take(2)
-                        .cloned()
-                        .collect();
-                    (Some(p.id), visual)
-                }
-                None => (None, Vec::new()),
-            }
-        };
-        if let Some((cached_pid, src)) = lock(&self.fx_sources)?.as_ref()
-            && *cached_pid == pid
-            && (src.key != 0 || assets.is_empty())
-        {
-            return Ok(src.clone());
-        }
-        let builtin = fx::builtin_sources();
-        let pics: Vec<Vec<u8>> = assets
-            .iter()
-            .filter_map(|a| self.derived.poster(a).ok().and_then(|r| fx::picture_from_bytes(&r.bytes)))
-            .collect();
-        let src = match pics.as_slice() {
-            [] => builtin,
-            [a] => {
-                fx::Sources { key: fx::source_key(&[&assets[0].path, "single"]), a: Arc::new(a.clone()), b: builtin.b }
-            }
-            [a, b, ..] => fx::Sources {
-                key: fx::source_key(&[&assets[0].path, &assets[1].path]),
-                a: Arc::new(a.clone()),
-                b: Arc::new(b.clone()),
-            },
-        };
-        *lock(&self.fx_sources)? = Some((pid, src.clone()));
-        Ok(src)
-    }
-
-    /// Engine-rendered thumbnail of an effect, transition or filter (JPEG).
+    /// Engine-rendered thumbnail of an effect, transition, filter, or animation (JPEG).
+    /// Always rendered against curated dedicated reference scenes and cached globally on disk.
     fn fx_thumb(&self, kind: crate::fxthumb::FxKind, fx_id: &str) -> Result<MediaResource> {
         use crate::fxthumb as fx;
-        let src = self.fx_sources()?;
-        let cache = fx::cache_path(&self.paths.cache_dir.join("fxthumbs"), &src, kind, fx_id);
+        let cache = fx::cache_path(&self.paths.cache_dir.join("fxthumbs"), kind, fx_id);
+        if let Ok(bytes) = std::fs::read(&cache) {
+            return Ok(fx::resource(bytes));
+        }
+        // Serialize GPU thumbnail renders so a grid of icons never queues dozens
+        // of waiters on the live preview renderer mutex.
+        let _gate = lock(&self.fx_thumb_lock)?;
         if let Ok(bytes) = std::fs::read(&cache) {
             return Ok(fx::resource(bytes));
         }
         let e = self.engine.try_get().ok_or_else(|| AppError::NotFound("renderer not ready".into()))?;
+        e.services.yield_to_preview();
         let bytes = {
             let mut renderer = lock(&e.services.renderer)?;
-            fx::render(&mut renderer, e.services.media.as_ref(), &src, kind, fx_id)
+            fx::render(&mut renderer, e.services.media.as_ref(), kind, fx_id)
         }
         .ok_or_else(|| AppError::NotFound(format!("fx/{fx_id}")))?;
         if let Some(dir) = cache.parent() {
@@ -822,7 +780,8 @@ impl App {
         match parts.as_slice() {
             ["fx", kind, fx_id] => {
                 let kind = crate::fxthumb::FxKind::parse(kind).ok_or_else(|| AppError::NotFound(path.to_owned()))?;
-                self.fx_thumb(kind, fx_id)
+                let decoded = crate::media::percent_decode(fx_id);
+                self.fx_thumb(kind, &decoded)
             }
             ["cover", pid_raw] => {
                 let pid: ProjectId = pid_raw.parse().map_err(|_| AppError::NotFound(path.to_owned()))?;
@@ -1910,11 +1869,28 @@ fn is_visual_only(cmd: &Command) -> bool {
             }
             true
         }
+        Command::InsertClips { clips, .. } => clips.iter().all(|c| {
+            matches!(
+                c.kind,
+                ClipKind::Effect(_)
+                    | ClipKind::Filter(_)
+                    | ClipKind::Adjustment(_)
+                    | ClipKind::Text(_)
+                    | ClipKind::Sticker(_)
+                    | ClipKind::Caption(_)
+            )
+        }),
+        Command::SetTransition { .. } | Command::ApplyTransitionToAll { .. } => true,
         Command::SetKeyframe { path, .. }
         | Command::RemoveKeyframe { path, .. }
         | Command::MoveKeyframe { path, .. }
         | Command::SetKeyframeInterp { path, .. }
-        | Command::ClearKeyframes { path, .. } => !path.starts_with("audio.") && !path.starts_with("speed."),
+        | Command::ClearKeyframes { path, .. } => {
+            !path.starts_with("audio.")
+                && !path.starts_with("speed.")
+                && !path.contains(".audio.")
+                && !path.contains(".speed.")
+        }
         _ => false,
     }
 }

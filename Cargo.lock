@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "cl-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-assets",
  "cl-audio",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "cl-assets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-core",
  "cl-model",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "cl-audio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-core",
  "cl-model",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "cl-bindings"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "cl-assets",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "cl-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "cl-assets",
@@ -474,7 +474,7 @@ dependencies = [
 
 [[package]]
 name = "cl-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glam",
  "proptest",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "cl-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-assets",
  "cl-audio",
@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "cl-export"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-audio",
  "cl-core",
@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "cl-media"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "cl-audio",
@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "cl-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-core",
  "criterion",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "cl-project-io"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chardetng",
  "cl-core",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "cl-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "cl-core",
@@ -600,7 +600,7 @@ dependencies = [
 
 [[package]]
 name = "cl-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cl-core",
  "cl-model",

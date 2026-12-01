@@ -250,10 +250,10 @@ export function Player(): JSX.Element {
     ro.observe(host);
     // eslint-disable-next-line solid/reactivity -- imperative frame callback
     const unsub = api().frames.subscribe((f) => {
-      ring.push(f);
-      // When paused/editing, present the newly arrived frame immediately instead
-      // of waiting up to 16ms for the next rAF tick.
-      if (!playing()) presentOnce();
+      const flushed = ring.push(f);
+      // Present immediately when paused/editing or when a live playback edit
+      // flushed stale lookahead frames, instead of waiting up to 16ms for rAF.
+      if (!playing() || flushed) presentOnce();
     });
     const unMeters = api().onMeters(setMeters);
     raf = requestAnimationFrame(present);
@@ -427,9 +427,13 @@ export function Player(): JSX.Element {
     targetEl.setPointerCapture(e.pointerId);
     void beginTxn(mode === 'move' ? 'Move' : mode === 'scale' ? 'Scale' : 'Rotate');
     const v = view();
+    const rw = Math.max(1, v.rw);
+    const rh = Math.max(1, v.rh);
     const t = localTime(c);
-    const pos0 = evalV(vis.position, t);
-    const scale0 = evalV(vis.scale, t).x;
+    const pStart = evalV(vis.position, t);
+    const pos0 = { x: pStart.x, y: pStart.y };
+    const sStart = evalV(vis.scale, t);
+    const scale0 = { x: sStart.x, y: sStart.y };
     const x0 = e.clientX;
     const y0 = e.clientY;
     const hostR = host.getBoundingClientRect();
@@ -437,23 +441,29 @@ export function Player(): JSX.Element {
     const cyScreen = hostR.top + b0.cy;
     const d0 = Math.hypot(x0 - cxScreen, y0 - cyScreen);
     const a0 = Math.atan2(y0 - cyScreen, x0 - cxScreen);
+    let finished = false;
     const move = (ev: PointerEvent): void => {
       if (mode === 'move') {
-        let px = pos0.x + ((ev.clientX - x0) / v.rw) * 2;
-        let py = pos0.y + ((ev.clientY - y0) / v.rh) * 2;
+        let px = pos0.x + ((ev.clientX - x0) / rw) * 2;
+        let py = pos0.y + ((ev.clientY - y0) / rh) * 2;
         const snap = !ev.ctrlKey;
         const gv = snap && Math.abs(px) < 0.02;
         const gh = snap && Math.abs(py) < 0.03;
         if (gv) px = 0;
         if (gh) py = 0;
         setGuides({ v: gv, h: gh });
-        setDrag({ ...b0, cx: v.rx + v.rw * 0.5 * (1 + px), cy: v.ry + v.rh * 0.5 * (1 + py) });
+        setDrag({ ...b0, cx: v.rx + rw * 0.5 * (1 + px), cy: v.ry + rh * 0.5 * (1 + py) });
         sendTransform(c, { x: px, y: py }, null, null);
       } else if (mode === 'scale') {
         const d = Math.hypot(ev.clientX - cxScreen, ev.clientY - cyScreen);
-        const s = Math.max(0.05, scale0 * (d / Math.max(1, d0)));
-        setDrag({ ...b0, w: (b0.w * s) / Math.max(0.01, scale0), h: (b0.h * s) / Math.max(0.01, scale0) });
-        sendTransform(c, null, s, null);
+        const factor = Math.max(0.05 / Math.max(0.01, Math.abs(scale0.x)), d / Math.max(1, d0));
+        const sx = Math.max(0.05, Math.abs(scale0.x) * factor) * (scale0.x < 0 ? -1 : 1);
+        setDrag({
+          ...b0,
+          w: (b0.w * Math.abs(sx)) / Math.max(0.01, Math.abs(scale0.x)),
+          h: (b0.h * Math.abs(sx)) / Math.max(0.01, Math.abs(scale0.x)),
+        });
+        sendTransform(c, null, sx, null);
       } else {
         let deg = b0.rot + ((Math.atan2(ev.clientY - cyScreen, ev.clientX - cxScreen) - a0) * 180) / Math.PI;
         if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
@@ -462,7 +472,11 @@ export function Player(): JSX.Element {
       }
     };
     const up = (): void => {
+      if (finished) return;
+      finished = true;
       targetEl.removeEventListener('pointermove', move as EventListener);
+      targetEl.removeEventListener('pointercancel', up);
+      targetEl.removeEventListener('lostpointercapture', up);
       window.removeEventListener('pointerup', up);
       sendTransform.flush();
       setGuides({ v: false, h: false });
@@ -471,6 +485,8 @@ export function Player(): JSX.Element {
       });
     };
     targetEl.addEventListener('pointermove', move as EventListener);
+    targetEl.addEventListener('pointercancel', up);
+    targetEl.addEventListener('lostpointercapture', up);
     window.addEventListener('pointerup', up);
   };
 
@@ -574,19 +590,23 @@ export function Player(): JSX.Element {
     void beginTxn(`Mask ${mode}`);
     const t = localTime(c);
     const v = view();
-    const c0 = evalV(mask.center, t);
-    const s0 = evalV(mask.size, t);
+    const rw = Math.max(1, v.rw);
+    const rh = Math.max(1, v.rh);
+    const cStart = evalV(mask.center, t);
+    const sStart = evalV(mask.size, t);
+    const c0 = { x: cStart.x, y: cStart.y };
+    const s0 = { x: sStart.x, y: sStart.y };
     const r0 = evalF(mask.rotation, t);
     const f0 = evalF(mask.feather, t);
     const x0 = e.clientX;
     const y0 = e.clientY;
     const send = rafThrottle((dx: number, dy: number, shift: boolean) => {
       if (mode === 'center') {
-        void setAnim(c, 'kind.mask.center', { x: c0.x + (dx / v.rw) * 2, y: c0.y + (dy / v.rh) * 2 });
+        void setAnim(c, 'kind.mask.center', { x: c0.x + (dx / rw) * 2, y: c0.y + (dy / rh) * 2 });
       } else if (mode === 'size') {
         void setAnim(c, 'kind.mask.size', {
-          x: Math.max(0.02, Math.min(2, s0.x + (dx / v.rw) * 2)),
-          y: Math.max(0.02, Math.min(2, s0.y + (dy / v.rh) * 2)),
+          x: Math.max(0.02, Math.min(2, s0.x + (dx / rw) * 2)),
+          y: Math.max(0.02, Math.min(2, s0.y + (dy / rh) * 2)),
         });
       } else if (mode === 'rotate') {
         let deg = r0 + dx * 0.6;
@@ -596,14 +616,21 @@ export function Player(): JSX.Element {
         void setAnim(c, 'kind.mask.feather', Math.max(0, Math.min(100, f0 + dy * 0.4)));
       }
     });
+    let finished = false;
     const move = (ev: PointerEvent): void => send(ev.clientX - x0, ev.clientY - y0, ev.shiftKey);
     const up = (): void => {
+      if (finished) return;
+      finished = true;
       targetEl.removeEventListener('pointermove', move as EventListener);
+      targetEl.removeEventListener('pointercancel', up);
+      targetEl.removeEventListener('lostpointercapture', up);
       window.removeEventListener('pointerup', up);
       send.flush();
       void commitTxn();
     };
     targetEl.addEventListener('pointermove', move as EventListener);
+    targetEl.addEventListener('pointercancel', up);
+    targetEl.addEventListener('lostpointercapture', up);
     window.addEventListener('pointerup', up);
   };
 

@@ -3,7 +3,7 @@
 //! rates, and statistics for the debug overlay.
 
 use crate::clock::{Clock, Monotonic};
-use crate::packet::{FLAG_PAUSED, FLAG_SCRUB};
+use crate::packet::{FLAG_FLUSH, FLAG_PAUSED, FLAG_SCRUB};
 use crate::services::Services;
 use crate::transport::FrameSlot;
 use cl_core::{Rational, Time, TimeRange};
@@ -306,7 +306,16 @@ impl Worker {
                 // Never schedule behind the clock: skip straight to the frame
                 // that is due now instead of dropping late frames one by one.
                 let due_k = (now_us as f64 / fd_us).floor() as i64;
-                if pass.k < due_k {
+                let mut frame_flags = 0;
+                if self.dirty {
+                    // A live edit (filter/effect/animation/transform) arrived while playing:
+                    // discard pre-edit lookahead frames and immediately re-render the current
+                    // frame so the change takes effect without waiting for lookahead to drain.
+                    self.dirty = false;
+                    self.slot.clear();
+                    pass.k = due_k.max(0);
+                    frame_flags = FLAG_FLUSH;
+                } else if pass.k < due_k {
                     if let Ok(mut s) = self.stats.lock() {
                         s.dropped += (due_k - pass.k) as u64;
                     }
@@ -326,11 +335,24 @@ impl Worker {
                     self.position = end.min(frame_t.max(Time::ZERO));
                     break 'play;
                 }
-                // Too far ahead of the clock: wait (bounded read-ahead).
+                // Too far ahead of the clock: wait on the message channel (not a blind sleep)
+                // so edits, seeks, or pause wake the worker immediately with zero delay.
                 let lead_us = frame_us - now_us;
                 let max_lead = (self.lookahead as f64 * fd_us) as i64;
-                if lead_us > max_lead {
-                    std::thread::sleep(Duration::from_micros((lead_us - max_lead).clamp(200, 10_000) as u64));
+                if frame_flags == 0 && lead_us > max_lead {
+                    let wait = Duration::from_micros((lead_us - max_lead).clamp(200, 10_000) as u64);
+                    match rx.recv_timeout(wait) {
+                        Ok(m) => {
+                            if !self.handle(m) {
+                                return;
+                            }
+                            if self.pass.is_none() || !matches!(self.state, PlaybackState::Playing { .. }) {
+                                break 'play;
+                            }
+                        }
+                        Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
                     continue;
                 }
                 if let Ok(mut s) = self.stats.lock() {
@@ -338,7 +360,7 @@ impl Worker {
                     s.min_lead_us = s.min_lead_us.min(lead_us);
                 }
                 pass.k += 1;
-                self.publish(frame_t, 0);
+                self.publish(frame_t, frame_flags);
                 self.position = frame_t;
                 if dir > 0 && k % 3 == 0 {
                     self.prefetch_upcoming(frame_t);

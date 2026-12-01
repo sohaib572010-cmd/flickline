@@ -775,7 +775,7 @@ function FxCard(props: {
   onAdd: () => void;
 }): JSX.Element {
   const [failed, setFailed] = createSignal(false);
-  const src = (): string | null => (failed() ? null : api().fxThumbUrl(props.kind, props.id, project.id ?? ''));
+  const src = (): string | null => (failed() ? null : api().fxThumbUrl(props.kind, props.id));
   const icon = (): IconName =>
     props.kind === 'effect' ? 'Sparkles' : props.kind === 'transition' ? 'ArrowLeftRight' : 'SwatchBook';
   return (

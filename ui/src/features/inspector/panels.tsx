@@ -854,6 +854,21 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
   );
 }
 
+function AnimCard(props: { id: string; name: string; active: boolean; onChoose: () => void }): JSX.Element {
+  const [failed, setFailed] = createSignal(false);
+  const src = (): string | null => (failed() ? null : api().fxThumbUrl('animation', props.id));
+  return (
+    <button class={`anim ${props.active ? 'active' : ''}`} title={props.name} onClick={() => props.onChoose()}>
+      <span class="tile">
+        <Show when={src()} fallback={<Icon name="Film" size={16} />}>
+          {(u) => <img src={u()} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />}
+        </Show>
+      </span>
+      <span class="anim-name">{props.name}</span>
+    </button>
+  );
+}
+
 export function AnimationPanel(props: { clip: Clip; text?: boolean }): JSX.Element {
   const sub = (): AnimKind => (ui.inspectorSub.animation as AnimKind | undefined) ?? 'in';
   const anim = (): ClipAnimations =>
@@ -895,19 +910,14 @@ export function AnimationPanel(props: { clip: Clip; text?: boolean }): JSX.Eleme
       />
       <div class="anim-grid">
         <button class={`anim ${!current() ? 'active' : ''}`} onClick={() => choose(null)}>
-          <span class="tile">
-            <Icon name="Ban" size={20} />
+          <span class="tile none">
+            <Icon name="Ban" size={18} />
           </span>
-          None
+          <span class="anim-name">None</span>
         </button>
         <For each={list()}>
           {(a) => (
-            <button class={`anim ${current()?.presetId === a.id ? 'active' : ''}`} onClick={() => choose(a.id)}>
-              <span class={`tile anim-${sub()}`}>
-                <Icon name="Film" size={16} />
-              </span>
-              {a.name}
-            </button>
+            <AnimCard id={a.id} name={a.name} active={current()?.presetId === a.id} onChoose={() => choose(a.id)} />
           )}
         </For>
       </div>

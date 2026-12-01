@@ -57,17 +57,19 @@ export function evalV(a: AnimV | undefined, t: number): Vec2 {
   if (!a) return { x: 0, y: 0 };
   const k = a.keyframes ?? [];
   const first = k[0];
-  if (!first) return a.base;
-  if (t <= first.t) return first.value;
+  if (!first) return { x: a.base.x, y: a.base.y };
+  if (t <= first.t) return { x: first.value.x, y: first.value.y };
   for (let i = 0; i + 1 < k.length; i++) {
     const x = k[i];
     const y = k[i + 1];
     if (x && y && t < y.t) {
+      if (x.interp?.type === 'hold') return { x: x.value.x, y: x.value.y };
       const p = ease((t - x.t) / Math.max(1, y.t - x.t), x.interp);
       return { x: x.value.x + (y.value.x - x.value.x) * p, y: x.value.y + (y.value.y - x.value.y) * p };
     }
   }
-  return k[k.length - 1]?.value ?? a.base;
+  const last = k[k.length - 1]?.value ?? a.base;
+  return { x: last.x, y: last.y };
 }
 
 export const localTime = (c: Clip): number => Math.round(Math.max(0, Math.min(c.duration, playhead() - c.start)));

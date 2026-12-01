@@ -143,9 +143,22 @@ export class FrameRing {
   private frames: PreviewFrame[] = [];
   constructor(private cap = 8) {}
 
-  push(f: PreviewFrame): void {
+  push(f: PreviewFrame): boolean {
+    const flushed = f.kind === 'i420' && !!f.flush;
+    if (flushed) {
+      // Live edit invalidated all pre-edit lookahead frames.
+      this.frames = [f];
+      return true;
+    }
+    // If a newer frame arrives for an already-buffered timestamp (e.g. paused
+    // edit or seek rewind), discard older frames at or past that pts so stale
+    // pre-edit frames never flash back.
+    if (this.frames.length && (this.frames[this.frames.length - 1]?.pts ?? -Infinity) >= f.pts) {
+      this.frames = this.frames.filter((old) => old.pts < f.pts);
+    }
     this.frames.push(f);
     if (this.frames.length > this.cap) this.frames.shift();
+    return false;
   }
 
   /**
