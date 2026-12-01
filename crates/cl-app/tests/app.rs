@@ -555,3 +555,20 @@ fn main_starts(app: &App) -> Vec<f64> {
     let p = app.snapshot().unwrap();
     p.timeline.tracks.iter().filter(|t| t.is_main).flat_map(|t| t.clips.iter().map(|c| c.start.as_secs_f64())).collect()
 }
+
+/// Dumps a few engine-rendered images (docs screenshots): `COVERS=<dir>`.
+#[test]
+#[ignore = "documentation helper"]
+fn dump_engine_covers() {
+    let Some(dir) = std::env::var_os("COVERS") else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _sink) = app(tmp.path(), true);
+    app.wait_engine().unwrap();
+    let ids: Vec<String> = cl_assets::luts::recipes().into_iter().map(|r| format!("filter/{}", r.id)).collect();
+    let fx: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Effect).into_iter().map(|a| format!("effect/{}", a.id)).collect();
+    let tr: Vec<String> = cl_assets::list(cl_render::effects::ShaderKind::Transition).into_iter().map(|a| format!("transition/{}", a.id)).collect();
+    for p in ids.iter().chain(&fx).chain(&tr) {
+        let r = app.read_media(&format!("fx/{p}")).unwrap();
+        std::fs::write(Path::new(&dir).join(format!("{}.jpg", p.replace('/', "_"))), r.bytes).unwrap();
+    }
+}
