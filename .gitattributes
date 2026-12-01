@@ -1,0 +1,12 @@
+# Keep LF line endings on every platform: generated files (test vectors,
+# bindings) are compared byte-for-byte, and the Windows CI checkout would
+# otherwise convert them to CRLF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.wasm binary
+*.wav binary
