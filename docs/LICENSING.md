@@ -2,13 +2,13 @@
 
 ## Project License
 
-Flickline is licensed under the **MIT License** (`LICENSE`, `Cargo.toml` `[workspace.package]`).
+Flickline is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** (`LICENSE`, `Cargo.toml` `[workspace.package]`).
 
 Flickline is an independent, offline open-source project and is **not affiliated with CapCut or ByteDance**. It does not bundle or redistribute any CapCut trademarks, icons, shaders, fonts, stickers, or media assets.
 
 ## Media Codecs & FFmpeg
 
-Flickline itself is MIT-licensed and does **not** statically link FFmpeg, `libx264`, `libx265`, or any GPL-licensed codec libraries. How FFmpeg is provided differs by platform:
+Flickline is licensed under **GPL-3.0-or-later** and does **not** statically link FFmpeg, `libx264`, `libx265`, or external codec libraries. How FFmpeg is provided differs by platform:
 
 - **Linux (AppImage, `.deb`, `.rpm`, `.tar.gz`, Flatpak):**
   - **CLI backend (default, ADR-0004):** invokes the user's system or Flatpak runtime `ffmpeg` / `ffprobe` binaries over subprocess pipes (no GPL codec libraries are bundled).

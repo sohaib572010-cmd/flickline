@@ -1,4 +1,4 @@
-// VHS — Flickline built-in effect (original work, MIT).
+// VHS — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv0: vec2<f32>) -> vec4<f32> {
     let k = p_intensity() / 100.0;
     let t = fx.time * (0.5 + p_speed() / 50.0);

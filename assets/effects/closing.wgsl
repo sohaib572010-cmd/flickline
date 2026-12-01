@@ -1,4 +1,4 @@
-// Closing — Flickline built-in effect (original work, MIT).
+// Closing — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let p = clamp((fx.duration - fx.time) / 1.2, 0.0, 1.0);
     let c = sample_src(uv);

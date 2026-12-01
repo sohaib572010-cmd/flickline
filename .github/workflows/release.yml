@@ -268,15 +268,6 @@ jobs:
 
           ### Direct One-Click Downloads
 
-          #### Windows (10 / 11, x64)
-
-          | Package | Format | How to Use |
-          |---|---|---|
-          | **`Flickline-windows-x64-setup.exe`** | **Installer (NSIS)** | Per-user installer (no admin rights required); installs WebView2 runtime if missing |
-          | **`Flickline-windows-x64-portable.zip`** | **Portable Archive** | Unzip anywhere and run `flickline.exe` (includes `flickline-cli.exe`) |
-
-          > **Bundled FFmpeg on Windows:** Windows packages include an unmodified, separately executed GPL shared build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)) — nothing else to install.
-
           #### Linux (x86_64)
 
           Built on **Ubuntu 22.04 LTS (glibc 2.35)** for broad compatibility across modern x86_64 Linux distributions (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, Rocky/AlmaLinux, NixOS, Void, Gentoo, and more).
@@ -289,7 +280,17 @@ jobs:
           | **`Flickline-linux-x86_64.tar.gz`** | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users | Extract & run `./flickline` or `./install.sh` (includes `flickline-cli`) |
 
           > **Linux requirement:** `ffmpeg` installed on your system (`sudo apt install ffmpeg` / `sudo dnf install ffmpeg-free` / `sudo pacman -S ffmpeg`).
-          > Verify downloads with `SHA256SUMS.txt`. See [`docs/DOCUMENTATION.md`](https://github.com/sohaib572010-cmd/flickline/blob/main/docs/DOCUMENTATION.md) for full documentation.
+
+          #### Windows (10 / 11, x64)
+
+          | Package | Format | How to Use |
+          |---|---|---|
+          | **`Flickline-windows-x64-setup.exe`** | **Installer (NSIS)** | Per-user installer (no admin rights required); installs WebView2 runtime if missing |
+          | **`Flickline-windows-x64-portable.zip`** | **Portable Archive** | Unzip anywhere and run `flickline.exe` (includes `flickline-cli.exe`) |
+
+          > **Bundled FFmpeg on Windows:** Windows packages include an unmodified, separately executed GPL shared build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)) — nothing else to install.
+
+          Verify downloads with `SHA256SUMS.txt`. See [`docs/DOCUMENTATION.md`](https://github.com/sohaib572010-cmd/flickline/blob/main/docs/DOCUMENTATION.md) for full documentation.
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

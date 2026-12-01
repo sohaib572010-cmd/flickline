@@ -1,4 +1,4 @@
-// Cross Zoom — Flickline built-in transition (original work, MIT).
+// Cross Zoom — Flickline built-in transition (original work, GPL-3.0-or-later).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let strength = sin(p * 3.14159) * 0.4;

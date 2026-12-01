@@ -1,4 +1,4 @@
-// Old TV — Flickline built-in effect (original work, MIT).
+// Old TV — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv0: vec2<f32>) -> vec4<f32> {
     let t = fx.time * (0.2 + p_speed() / 25.0);
     var uv = uv0;

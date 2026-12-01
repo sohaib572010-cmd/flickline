@@ -1,4 +1,4 @@
-// Edge Detect — Flickline built-in effect (original work, MIT).
+// Edge Detect — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let o = px();
     let tl = luma(sample_src(uv + vec2<f32>(-o.x, -o.y)).rgb);

@@ -1,4 +1,4 @@
-// Confetti — Flickline built-in effect (original work, MIT).
+// Confetti — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn particle_layer(uv: vec2<f32>, scale: f32, t: f32, seed: f32) -> vec2<f32> {
     // returns (intensity, cell hash)
     let p = uv * vec2<f32>(fx.aspect, 1.0) * scale;

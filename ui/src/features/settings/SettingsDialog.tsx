@@ -355,11 +355,14 @@ export function AboutDialog(props: { onClose: () => void }): JSX.Element {
     'specta (MIT)',
     'rtrb, ebur128, realfft (MIT/Apache-2.0)',
     'Noto Emoji (system font, OFL/Apache-2.0) for built-in stickers',
-    'Built-in effects, transitions, LUTs and SFX: original Flickline work (MIT / CC0)',
+    'Built-in effects, transitions, LUTs and SFX: original Flickline work (GPL-3.0-or-later / CC0)',
   ];
   return (
     <Dialog title="About Flickline" width={480} onClose={props.onClose}>
-      <p>Flickline 0.1.0 — a fast, offline video editor for Linux. No accounts, no cloud, no AI.</p>
+      <p>
+        Flickline 0.1.0 — a fast, offline video editor for Linux and Windows (GNU GPL v3.0 or later). No accounts, no
+        cloud, no AI.
+      </p>
       <h4>Third-party components</h4>
       <ul>
         <For each={libs}>{(l) => <li class="muted">{l}</li>}</For>

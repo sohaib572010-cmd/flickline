@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-222226?style=flat-square&logo=linux&logoColor=white" alt="Linux | Windows" />
   <img src="https://img.shields.io/badge/engine-Rust%20%2B%20wgpu-00c3cc?style=flat-square&logo=rust&logoColor=white" alt="Rust + wgpu" />
   <img src="https://img.shields.io/badge/UI-SolidJS%20%2B%20Tauri%202-ff8a1f?style=flat-square&logo=tauri&logoColor=white" alt="SolidJS + Tauri 2" />
-  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="GNU GPL v3.0 or later" />
 </p>
 
 <p align="center">
@@ -29,21 +29,6 @@
 ---
 
 ## Download
-
-### Windows (10 / 11, x64)
-
-<p align="center">
-  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-windows-x64-setup.exe">
-    <img src="https://img.shields.io/badge/Download-Windows%20Installer%20(.exe)-0078d4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows installer" />
-  </a>
-  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-windows-x64-portable.zip">
-    <img src="https://img.shields.io/badge/Download-Windows%20Portable%20(.zip)-005a9e?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows portable zip" />
-  </a>
-</p>
-
-- **Installer:** run `Flickline-windows-x64-setup.exe` (per-user install, no admin rights needed).
-- **Portable:** unzip `Flickline-windows-x64-portable.zip` anywhere and run `flickline.exe`.
-- FFmpeg is **bundled** — nothing else to install. Uses the WebView2 runtime that ships with Windows 10/11 (the installer adds it if missing).
 
 ### Linux
 
@@ -73,9 +58,24 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 | [**RPM Package** (`.rpm`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.rpm) | Fedora 38+, RHEL 9+, Rocky/AlmaLinux, CentOS Stream, openSUSE | `sudo dnf install ./Flickline-linux-x86_64.rpm` |
 | [**Portable Archive** (`.tar.gz`)](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-linux-x86_64.tar.gz) | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users (includes `flickline-cli`) | Extract and run `./flickline` or `./install.sh` |
 
-Verify downloads with [`SHA256SUMS.txt`](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/SHA256SUMS.txt) or browse [all releases](https://github.com/sohaib572010-cmd/flickline/releases).
-
 > **Runtime requirement:** Only `ffmpeg` is required on your system (pulled in automatically by `.deb` and `.rpm`; for AppImage or `.tar.gz`, install via `sudo apt install ffmpeg`, `sudo dnf install ffmpeg-free`, or `sudo pacman -S ffmpeg`).
+
+### Windows (10 / 11, x64)
+
+<p align="center">
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-windows-x64-setup.exe">
+    <img src="https://img.shields.io/badge/Download-Windows%20Installer%20(.exe)-0078d4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows installer" />
+  </a>
+  <a href="https://github.com/sohaib572010-cmd/flickline/releases/latest/download/Flickline-windows-x64-portable.zip">
+    <img src="https://img.shields.io/badge/Download-Windows%20Portable%20(.zip)-005a9e?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows portable zip" />
+  </a>
+</p>
+
+- **Installer:** run `Flickline-windows-x64-setup.exe` (per-user install, no admin rights needed).
+- **Portable:** unzip `Flickline-windows-x64-portable.zip` anywhere and run `flickline.exe`.
+- FFmpeg is **bundled** — nothing else to install. Uses the WebView2 runtime that ships with Windows 10/11 (the installer adds it if missing).
+
+Verify downloads with [`SHA256SUMS.txt`](https://github.com/sohaib572010-cmd/flickline/releases/latest/download/SHA256SUMS.txt) or browse [all releases](https://github.com/sohaib572010-cmd/flickline/releases).
 
 ---
 
@@ -157,7 +157,7 @@ Contributions of all kinds are warmly welcome! Whether you are testing packages 
 
 ### How You Can Help
 
-- **Test Across Linux & Windows:** Try the Windows installer/portable zip or the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz` on your machine (Windows 10/11, Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
+- **Test Across Linux & Windows:** Try the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz`, or the Windows installer/portable zip on your machine (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, Windows 10/11, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
 - **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and graphics APIs (Vulkan / DirectX 12 / OpenGL, Wayland / X11). Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
 - **Submit Pull Requests:** Bug fixes, performance improvements, new WGSL effects or transitions, UI/UX polish, packaging recipes (e.g. AUR / Flatpak / Nix), and documentation improvements are all welcome via [Pull Requests](https://github.com/sohaib572010-cmd/flickline/pulls).
 
@@ -273,4 +273,4 @@ See [**`docs/DOCUMENTATION.md`**](docs/DOCUMENTATION.md) for the complete user &
 
 ## Licensing
 
-Flickline is licensed under the **MIT License** — see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. On Linux, Flickline uses the system (or Flatpak runtime) FFmpeg. The Windows packages include an unmodified, separately executed GPL build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)).
+Flickline is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [`LICENSE`](LICENSE) and [`docs/LICENSING.md`](docs/LICENSING.md) for full third-party attributions and asset licenses. On Linux, Flickline uses the system (or Flatpak runtime) FFmpeg. The Windows packages include an unmodified, separately executed GPL build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)).

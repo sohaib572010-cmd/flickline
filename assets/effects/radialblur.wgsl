@@ -1,4 +1,4 @@
-// Spin Blur — Flickline built-in effect (original work, MIT).
+// Spin Blur — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let a = p_intensity() / 100.0 * 0.25;
     var acc = vec4<f32>(0.0);

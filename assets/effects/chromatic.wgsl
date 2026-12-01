@@ -1,4 +1,4 @@
-// Chromatic Aberration — Flickline built-in effect (original work, MIT).
+// Chromatic Aberration — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let d = (uv - 0.5);
     let k = p_intensity() / 100.0 * 0.02;

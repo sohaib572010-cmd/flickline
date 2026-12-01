@@ -16,7 +16,7 @@ Last updated: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, mu
 | **Dev shim** (`scripts/dev-shim.sh`, ADR-0016) | generates stub `.pc` files + `.so` symlinks to the installed runtime libs so `src-tauri` and `cl-audio --features output` (cpal) build, test, and run without `-devel` packages |
 | **System dev packages** (`ffmpeg-devel`, `clang-devel`, etc.) | **missing** (`sudo` required; see `README.md`). Only the optional `native` in-process FFmpeg feature stays blocked on C headers; the full desktop application builds and runs via the CLI FFmpeg backend + `dev-shim.sh`. |
 
-Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (**MIT**).
+Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (**GPL-3.0-or-later**).
 
 ## Verification status (2026-12-01)
 
@@ -35,7 +35,7 @@ Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (
 | UI `prettier --check src tests` | **pass** | formatted |
 | UI `vitest run` | **66 passed (10 test files)** | unit tests across model/store/timeline/inspector/keymap/mock |
 | Production UI build (`pnpm --filter flickline-ui build`) | **pass** | `ui/dist/` ready for Tauri shell |
-| Windows & Linux Release workflow (`.github/workflows/release.yml`) | **pass** | Ubuntu 22.04 AppImage/`.deb`/`.rpm`/`.tar.gz` + Windows x64 NSIS installer & portable `.zip` with bundled shared FFmpeg |
+| Linux & Windows Release workflow (`.github/workflows/release.yml`) | **pass** | Ubuntu 22.04 AppImage/`.deb`/`.rpm`/`.tar.gz` + Windows x64 NSIS installer & portable `.zip` with bundled shared FFmpeg |
 
 ## Phase status (PLAN §23)
 

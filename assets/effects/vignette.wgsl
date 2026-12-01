@@ -1,4 +1,4 @@
-// Vignette — Flickline built-in effect (original work, MIT).
+// Vignette — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let d = length((uv - 0.5) * vec2<f32>(fx.aspect, 1.0)) / length(vec2<f32>(fx.aspect, 1.0) * 0.5);

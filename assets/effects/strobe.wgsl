@@ -1,4 +1,4 @@
-// Strobe — Flickline built-in effect (original work, MIT).
+// Strobe — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let on = step(0.5, fract(fx.time * (1.0 + p_speed() / 8.0)));

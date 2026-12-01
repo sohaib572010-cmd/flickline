@@ -1,4 +1,4 @@
-// Light Leak — Flickline built-in effect (original work, MIT).
+// Light Leak — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample_src(uv);
     let t = fx.time * (0.05 + p_speed() / 300.0);

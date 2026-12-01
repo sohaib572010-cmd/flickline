@@ -1,4 +1,4 @@
-// Doorway — Flickline built-in transition (original work, MIT).
+// Doorway — Flickline built-in transition (original work, GPL-3.0-or-later).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let half = abs(uv.x - 0.5);

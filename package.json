@@ -1,6 +1,7 @@
 {
   "name": "flickline-workspace",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "dev": "pnpm --filter flickline-ui dev",

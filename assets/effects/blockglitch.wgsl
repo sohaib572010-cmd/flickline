@@ -1,4 +1,4 @@
-// Block Glitch — Flickline built-in effect (original work, MIT).
+// Block Glitch — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv0: vec2<f32>) -> vec4<f32> {
     let k = p_intensity() / 100.0;
     let f = floor(fx.time * (4.0 + p_speed() / 5.0));

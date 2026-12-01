@@ -1,4 +1,4 @@
-// Wave — Flickline built-in effect (original work, MIT).
+// Wave — Flickline built-in effect (original work, GPL-3.0-or-later).
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let k = p_intensity() / 100.0 * 0.03;
     let f = 4.0 + p_frequency() / 5.0;

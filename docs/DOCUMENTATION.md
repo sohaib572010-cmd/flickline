@@ -1,6 +1,6 @@
 # Flickline Documentation
 
-**Version 0.1.0** · **License:** MIT · **Platforms:** Linux (x86_64) & Windows (10 / 11, x64)
+**Version 0.1.0** · **License:** GPL-3.0-or-later · **Platforms:** Linux (x86_64) & Windows (10 / 11, x64)
 
 Flickline is a fast, offline, GPU-accelerated non-linear video editor for Linux and Windows. Combining a Rust media and rendering engine (`wgpu`, `cosmic-text`, `cpal`, FFmpeg) with a reactive SolidJS desktop interface inside Tauri 2, Flickline delivers responsive multi-track editing, real-time WGSL shaders, professional color grading, video stabilization, multi-camera editing, smart editing tools, keyframe animation, studio-grade audio processing, light and dark themes, and hardware-accelerated export — completely offline, with no accounts, no cloud dependencies, and no telemetry.
 
@@ -45,23 +45,13 @@ Flickline is a fast, offline, GPU-accelerated non-linear video editor for Linux 
 - **Frame-Exact Timing:** All timeline positions, durations, and keyframes are stored as integer **flicks** ($1\text{ second} = 705{,}600{,}000\text{ flicks}$), cleanly dividing every standard video frame rate (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120 fps) and audio sample rate (44.1 kHz, 48 kHz, 96 kHz) with zero floating-point drift.
 - **Rust Owns the Heavy Lifting:** Decoding, frame caching, GPU compositing, audio mixing, persistence, and export execute entirely in native Rust threads; the SolidJS frontend acts as a thin, responsive view over an authoritative Rust model.
 - **Predictable Performance:** Bounded caches, automatic hardware decoding for heavy sources, off-main-thread I/O, virtualized Canvas2D timeline rendering, lock-free real-time audio ring buffers, and explicit latency budgets keep scrubbing and playback fluid even on large timelines.
-- **Self-Contained & License-Clean:** Built-in WGSL shaders, 3D LUT recipes, clip/text animations, 36 studio CC0 sound effects, and open-source fonts ship cleanly with the MIT-licensed application. On Linux, Flickline uses the system FFmpeg; Windows packages bundle an unmodified, separately executed GPL shared FFmpeg build (see [`docs/LICENSING.md`](LICENSING.md)).
+- **Self-Contained & License-Clean:** Built-in WGSL shaders, 3D LUT recipes, clip/text animations, 36 studio CC0 sound effects, and open-source fonts ship cleanly with the GPL-3.0-or-later application. On Linux, Flickline uses the system FFmpeg; Windows packages bundle an unmodified, separately executed GPL shared FFmpeg build (see [`docs/LICENSING.md`](LICENSING.md)).
 
 ---
 
 ## 2. Installation & Platform Support
 
-Flickline provides prebuilt one-click downloads on the [GitHub Releases](https://github.com/sohaib572010-cmd/flickline/releases/latest) page for both Windows and Linux:
-
-### Windows (10 / 11, x64)
-
-| Format | Details | Install / Run |
-|---|---|---|
-| **Windows Installer** (`Flickline-windows-x64-setup.exe`) | NSIS per-user installer (no administrator rights needed); installs WebView2 if missing | Download and run the installer |
-| **Windows Portable** (`Flickline-windows-x64-portable.zip`) | Self-contained folder including `flickline.exe`, `flickline-cli.exe`, bundled fonts, and FFmpeg | Unzip anywhere and launch `flickline.exe` |
-
-- **Bundled FFmpeg:** Windows packages include an unmodified GPL shared build of FFmpeg (`ffmpeg/ffmpeg.exe`, `ffmpeg/ffprobe.exe`, DLLs, and `ffmpeg/LICENSE.txt`) — nothing else to install.
-- **Runtime:** Uses the Microsoft Edge WebView2 runtime pre-installed on Windows 10/11 and DirectX 12 / Vulkan via `wgpu`.
+Flickline provides prebuilt one-click downloads on the [GitHub Releases](https://github.com/sohaib572010-cmd/flickline/releases/latest) page for both Linux and Windows:
 
 ### Linux (x86_64)
 
@@ -75,11 +65,21 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 | **Portable Archive** (`Flickline-linux-x86_64.tar.gz`) | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, Slackware, custom setups | Extract and run `./flickline` or `./install.sh` to install desktop launcher & CLI into `~/.local` |
 | **Flatpak Manifest** | Any distro with Flatpak | Build locally via `packaging/flatpak/app.flickline.Flickline.yml` |
 
+### Windows (10 / 11, x64)
+
+| Format | Details | Install / Run |
+|---|---|---|
+| **Windows Installer** (`Flickline-windows-x64-setup.exe`) | NSIS per-user installer (no administrator rights needed); installs WebView2 if missing | Download and run the installer |
+| **Windows Portable** (`Flickline-windows-x64-portable.zip`) | Self-contained folder including `flickline.exe`, `flickline-cli.exe`, bundled fonts, and FFmpeg | Unzip anywhere and launch `flickline.exe` |
+
+- **Bundled FFmpeg:** Windows packages include an unmodified GPL shared build of FFmpeg (`ffmpeg/ffmpeg.exe`, `ffmpeg/ffprobe.exe`, DLLs, and `ffmpeg/LICENSE.txt`) — nothing else to install.
+- **Runtime:** Uses the Microsoft Edge WebView2 runtime pre-installed on Windows 10/11 and DirectX 12 / Vulkan via `wgpu`.
+
 ### Runtime Requirements
 
 - **OS:** 64-bit Linux (x86_64, Wayland or X11) or 64-bit Windows 10 / 11 (x64).
-- **Graphics:** Vulkan 1.1+, DirectX 12 (Windows), or OpenGL 3.3+ GPU driver (Mesa RADV/Iris/Zink, NVIDIA, AMD, Intel, or software fallback).
-- **Media Tools:** Bundled automatically on Windows. On Linux, `ffmpeg` and `ffprobe` on `PATH` (declared as a package dependency in `.deb` and `.rpm`; AppImage strips its internal `APPDIR` library paths when spawning system `ffmpeg`/`ffprobe` so newer distros work cleanly).
+- **Graphics:** Vulkan 1.1+, OpenGL 3.3+, or DirectX 12 (Windows) GPU driver (Mesa RADV/Iris/Zink, NVIDIA, AMD, Intel, or software fallback).
+- **Media Tools:** On Linux, `ffmpeg` and `ffprobe` on `PATH` (declared as a package dependency in `.deb` and `.rpm`; AppImage strips its internal `APPDIR` library paths when spawning system `ffmpeg`/`ffprobe` so newer distros work cleanly). On Windows, FFmpeg is bundled automatically.
 - **Audio:** PipeWire / ALSA on Linux, WASAPI on Windows (via `cpal`).
 - **Desktop WebView:** GTK 3 + WebKitGTK 4.1 on Linux (pulled automatically by `.deb`/`.rpm` and bundled inside the AppImage); WebView2 on Windows.
 
@@ -489,8 +489,8 @@ scripts/e2e/run.sh
 
 Flickline is community-driven and welcomes Issues and Pull Requests from everyone:
 
-- **Linux & Windows Testing:** Help validate the Windows installer/portable zip and the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz` across Windows 10/11 and Debian, Ubuntu, Fedora, Arch, openSUSE, NixOS, Void, Gentoo, Linux Mint, Pop!_OS, and derivative distros.
-- **GPU & Driver Coverage (NVIDIA, AMD, Intel):** Open an Issue or PR sharing test results for Vulkan/DX12/OpenGL compositing, timeline scrubbing, and hardware export (NVENC/VAAPI) on **NVIDIA**, **AMD**, and **Intel** GPUs across Windows, Wayland, and X11. Please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
+- **Linux & Windows Testing:** Help validate the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz`, as well as the Windows installer/portable zip across Debian, Ubuntu, Fedora, Arch, openSUSE, NixOS, Void, Gentoo, Linux Mint, Pop!_OS, derivative distros, and Windows 10/11.
+- **GPU & Driver Coverage (NVIDIA, AMD, Intel):** Open an Issue or PR sharing test results for Vulkan/DX12/OpenGL compositing, timeline scrubbing, and hardware export (NVENC/VAAPI) on **NVIDIA**, **AMD**, and **Intel** GPUs across Linux (Wayland / X11) and Windows. Please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
 - **Code, Shaders & Packaging:** Pull Requests for bug fixes, WGSL effects/transitions, UI enhancements, and distribution packaging (AUR, Flatpak, Nix, Winget/Scoop) are always welcome.
 
 ---
@@ -507,4 +507,4 @@ Flickline is community-driven and welcomes Issues and Pull Requests from everyon
 
 ## 12. Licensing & Third-Party Notices
 
-Flickline is released under the **MIT License** ([`LICENSE`](../LICENSE)). On Linux, Flickline invokes the system (or Flatpak runtime) FFmpeg. Windows packages include an unmodified, separately executed GPL shared build of FFmpeg from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (`ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)). For full third-party dependency licenses and asset attributions (including CC0 sound effects and SIL OFL fonts), see [`docs/LICENSING.md`](LICENSING.md).
+Flickline is released under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** ([`LICENSE`](../LICENSE)). On Linux, Flickline invokes the system (or Flatpak runtime) FFmpeg. Windows packages include an unmodified, separately executed GPL shared build of FFmpeg from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (`ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)). For full third-party dependency licenses and asset attributions (including CC0 sound effects and SIL OFL fonts), see [`docs/LICENSING.md`](LICENSING.md).

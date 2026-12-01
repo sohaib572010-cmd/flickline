@@ -1,4 +1,4 @@
-// Squeeze — Flickline built-in transition (original work, MIT).
+// Squeeze — Flickline built-in transition (original work, GPL-3.0-or-later).
 fn transition(uv: vec2<f32>) -> vec4<f32> {
     let p = fx.progress;
     let ya = (uv.y - 0.5) / max(1.0 - p, 1e-3) + 0.5;
