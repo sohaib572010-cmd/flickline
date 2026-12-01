@@ -105,6 +105,8 @@ fn main() {
             commands::analyze_motion,
             commands::create_multicam,
             commands::set_multicam_view,
+            commands::split_at_scenes,
+            commands::remove_silences,
             commands::evaluate_frame,
             commands::preview_configure,
             commands::seek,

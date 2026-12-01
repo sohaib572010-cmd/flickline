@@ -189,6 +189,9 @@ pub struct AudioProps {
     pub beats: Vec<Time>,
     /// Embedded audio muted (e.g. after "Separate audio").
     pub muted: bool,
+    /// Noise reduction strength 0..1 (`None` = off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub denoise: Option<f32>,
 }
 
 impl Default for AudioProps {
@@ -203,6 +206,7 @@ impl Default for AudioProps {
             voice_fx: None,
             beats: Vec::new(),
             muted: false,
+            denoise: None,
         }
     }
 }

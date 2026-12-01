@@ -22,6 +22,7 @@ import type {
   RelinkCandidate,
   WindowControls,
   MulticamRequest,
+  SmartEdit,
 } from './backend';
 import type {
   AppSettings,
@@ -753,6 +754,12 @@ export class MockBackend implements Backend {
     return this.apply(cmd);
   }
   setMulticamView(_on: boolean): void {}
+  splitAtScenes(): Promise<SmartEdit> {
+    return Promise.reject(new Error('Scene detection needs the desktop app'));
+  }
+  removeSilences(): Promise<SmartEdit> {
+    return Promise.reject(new Error('Silence detection needs the desktop app'));
+  }
   onJobProgress(): () => void {
     return () => undefined;
   }

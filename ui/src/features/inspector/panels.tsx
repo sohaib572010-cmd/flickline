@@ -526,6 +526,18 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
           </div>
         </Show>
       </Section>
+      <Section
+        title="Noise reduction"
+        enabled={getPath(props.clip, 'kind.audio.denoise') != null}
+        onToggle={(on) => void setProp(props.clip, 'kind.audio.denoise', on ? 0.6 : null)}
+      >
+        <Show
+          when={getPath(props.clip, 'kind.audio.denoise') != null}
+          fallback={<div class="hint">Reduce hiss, hum, fan and room noise in voice recordings.</div>}
+        >
+          <NumRow clip={props.clip} path="kind.audio.denoise" label="Strength" min={0} max={1} k={100} unit="%" />
+        </Show>
+      </Section>
       <Section title="Beats">
         <PropertyRow label="Sensitivity">
           <Slider

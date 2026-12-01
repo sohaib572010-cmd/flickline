@@ -110,6 +110,11 @@ export interface WindowControls {
   close(): void;
 }
 
+export interface SmartEdit {
+  amount: number;
+  result: ApplyResult | null;
+}
+
 export interface MulticamRequest {
   clips: string[];
   media: string[];
@@ -208,6 +213,10 @@ export interface Backend {
   generateProxy(mediaId: string): void;
   /** Builds a multicam clip from timeline clips / bin media (synced by audio, timeline or start). */
   createMulticam(req: MulticamRequest): Promise<ApplyResult>;
+  /** Splits a clip at shot changes (`sensitivity` 0..1); `amount` = cuts made. */
+  splitAtScenes(clipId: string, sensitivity: number): Promise<SmartEdit>;
+  /** Ripple-deletes silences from a clip; `amount` = seconds removed. */
+  removeSilences(clipId: string, noiseDb: number, minSecs: number, padding: number): Promise<SmartEdit>;
   /** Angle viewer: the preview shows every multicam angle in a grid. */
   setMulticamView(on: boolean): void;
   /** Analyzes a video's camera motion for stabilization (progress via `onJobProgress`). */

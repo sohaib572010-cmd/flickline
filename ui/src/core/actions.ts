@@ -1,6 +1,7 @@
 // Editing actions shared by shortcuts, menus, toolbars and context menus.
 import { api } from './ipc';
 import type { AttrMask, Clip, ClipKind, Command, MediaAsset, MulticamGroup, TrackTarget } from './ipc/model';
+import type { SmartEdit } from './ipc/backend';
 import {
   applyResult,
   clipsOf,
@@ -965,4 +966,51 @@ export async function switchAngle(angle: number): Promise<void> {
 export function toggleMulticamView(on = !ui.multicamView): void {
   setUi('multicamView', on);
   api().setMulticamView(on);
+}
+
+// ---------------------------------------------------------------- analysis edits
+
+function selectedMediaClip(): ClipState | undefined {
+  return ui.selection.map((id) => project.clips[id]).find((c) => c?.kind.type === 'media');
+}
+
+async function smartEdit(
+  label: string,
+  f: (clipId: string) => Promise<SmartEdit>,
+  done: (n: number) => string,
+): Promise<void> {
+  const c = selectedMediaClip();
+  if (!c) {
+    toast('Select a video or audio clip first', 'error');
+    return;
+  }
+  await serial(async () => {
+    try {
+      toast(`${label}…`);
+      const r = await f(c.id);
+      if (r.result && !applyResult(r.result)) loadSnapshot(await api().snapshot(), r.result.rev);
+      pruneSelection();
+      toast(done(r.amount));
+    } catch (e) {
+      toast(String(e).replace(/^Error: /, ''), 'error');
+    }
+  });
+}
+
+/** Splits the selected clip at every shot change. */
+export function splitAtScenes(sensitivity = 0.5): Promise<void> {
+  return smartEdit(
+    'Detecting scene changes',
+    (id) => api().splitAtScenes(id, sensitivity),
+    (n) => (n ? `Split at ${n} scene change${n === 1 ? '' : 's'}` : 'No scene changes found'),
+  );
+}
+
+/** Removes silent stretches from the selected clip (ripple). */
+export function removeSilences(noiseDb = -38, minSecs = 0.6, padding = 0.15): Promise<void> {
+  return smartEdit(
+    'Detecting silences',
+    (id) => api().removeSilences(id, noiseDb, minSecs, padding),
+    (s) => (s > 0 ? `Removed ${s.toFixed(1)} s of silence` : 'No silences found'),
+  );
 }

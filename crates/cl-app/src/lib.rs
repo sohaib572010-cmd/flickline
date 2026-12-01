@@ -15,6 +15,7 @@ mod app;
 mod engine;
 mod fxthumb;
 mod media;
+mod smart;
 
 pub use app::{
     App, AppPaths, AutosaveState, BeatResult, ClockSync, CustomAsset, Filmstrip, JobProgress, MulticamRequest,

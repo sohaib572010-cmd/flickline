@@ -44,7 +44,7 @@ fn chunk_key(clip: &Clip, chunk: i64) -> u64 {
         m.media.hash(&mut h);
         m.source_in.hash(&mut h);
         m.reversed.hash(&mut h);
-        format!("{:?}{:?}", m.speed, m.audio.voice_fx).hash(&mut h);
+        format!("{:?}{:?}{:?}", m.speed, m.audio.voice_fx, m.audio.denoise).hash(&mut h);
     }
     h.finish()
 }
@@ -279,6 +279,9 @@ fn render_chunk(clip: &Clip, ci: i64, src: &dyn PcmSource) -> (Vec<f32>, bool) {
     };
     if let Some(fx) = &m.audio.voice_fx {
         voice::apply(&mut buf, fx);
+    }
+    if let Some(s) = m.audio.denoise {
+        crate::denoise::apply(&mut buf, CHANNELS, s);
     }
     buf.drain(..lead as usize * CHANNELS);
     (buf, complete)

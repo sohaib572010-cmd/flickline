@@ -497,3 +497,61 @@ fn multicam_syncs_angles_by_audio_and_switches() {
     // Master audio from camera A spans the whole edit.
     assert!(snap.timeline.clips().any(|c| c.media().is_some_and(|m| m.audio_only && m.media == a.id)));
 }
+
+/// 6 s clip: a hard shot change at 3 s, and silence from 2 s to 4 s.
+fn scenes_fixture(dir: &Path) -> PathBuf {
+    let out = dir.join("scenes.mp4");
+    let ok = Proc::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3"])
+        .args(["-f", "lavfi", "-i", "smptebars=size=320x180:rate=30:duration=3"])
+        .args(["-f", "lavfi", "-i", "aevalsrc='0.5*sin(440*2*PI*t)*(lt(t,2)+gte(t,4))':s=48000:d=6"])
+        .args(["-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a", "-t", "6"])
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .arg(&out)
+        .status()
+        .expect("ffmpeg")
+        .success();
+    assert!(ok, "fixture generation failed");
+    out
+}
+
+#[test]
+fn split_at_scenes_and_remove_silences() {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = scenes_fixture(tmp.path());
+    let (app, _sink) = app(tmp.path(), false);
+    let p = app.create_project("Smart").unwrap();
+    app.open_project(p.id).unwrap();
+    let a = app.import_media(&[media]).unwrap().remove(0);
+    let insert = |app: &App| {
+        let c = Clip::from_media(&a, Time::ZERO);
+        let id = c.id;
+        app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c] }).unwrap();
+        id
+    };
+    // Scene split: one cut close to 3 s, one undo step.
+    let id = insert(&app);
+    let (cuts, _) = app.split_at_scenes(id, 0.5).unwrap();
+    assert_eq!(cuts, 1);
+    let starts: Vec<f64> = main_starts(&app);
+    assert_eq!(starts.len(), 2);
+    assert!((starts[1] - 3.0).abs() < 0.1, "cut at {}", starts[1]);
+    app.undo().unwrap();
+    assert_eq!(main_clips(&app), 1, "split was a single undo step");
+
+    // Silence removal on the restored clip: 2 s of silence minus 2 × 0.25 s padding.
+    let only = app.snapshot().unwrap().timeline.clips().next().unwrap().id;
+    let (removed, _) = app.remove_silences(only, -40.0, 0.5, 0.25).unwrap();
+    let r = removed.as_secs_f64();
+    assert!((r - 1.5).abs() < 0.15, "removed {r}");
+    let total = app.snapshot().unwrap().duration().as_secs_f64();
+    assert!((total - (6.0 - r)).abs() < 0.05, "timeline {total}");
+    app.undo().unwrap();
+    assert!((app.snapshot().unwrap().duration().as_secs_f64() - 6.0).abs() < 0.05);
+}
+
+fn main_starts(app: &App) -> Vec<f64> {
+    let p = app.snapshot().unwrap();
+    p.timeline.tracks.iter().filter(|t| t.is_main).flat_map(|t| t.clips.iter().map(|c| c.start.as_secs_f64())).collect()
+}

@@ -155,6 +155,8 @@ export type AudioProps_Deserialize = {
 	beats?: Time[],
 	/**  Embedded audio muted (e.g. after "Separate audio"). */
 	muted?: boolean,
+	/**  Noise reduction strength 0..1 (`None` = off). */
+	denoise?: number | null,
 };
 
 /**  Audio properties of a clip with sound. */
@@ -174,6 +176,8 @@ export type AudioProps_Serialize = {
 	beats: Time[],
 	/**  Embedded audio muted (e.g. after "Separate audio"). */
 	muted: boolean,
+	/**  Noise reduction strength 0..1 (`None` = off). */
+	denoise?: number,
 };
 
 export type AudioSettings = AudioSettings_Serialize | AudioSettings_Deserialize;

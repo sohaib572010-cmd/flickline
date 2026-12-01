@@ -132,6 +132,32 @@ pub async fn create_multicam(app: Core<'_>, req: cl_app::MulticamRequest) -> Res
     blocking(&app, move |a| a.create_multicam(&req)).await
 }
 
+/// `{ amount, result }`: cuts made, and the applied edit (if any).
+#[tauri::command]
+pub async fn split_at_scenes(app: Core<'_>, clip_id: ClipId, sensitivity: f32) -> Res<serde_json::Value> {
+    blocking(&app, move |a| {
+        let (n, r) = a.split_at_scenes(clip_id, sensitivity)?;
+        Ok(serde_json::json!({ "amount": n, "result": r }))
+    })
+    .await
+}
+
+/// `{ amount, result }`: seconds removed, and the applied edit (if any).
+#[tauri::command]
+pub async fn remove_silences(
+    app: Core<'_>,
+    clip_id: ClipId,
+    noise_db: f32,
+    min_secs: f32,
+    padding: f32,
+) -> Res<serde_json::Value> {
+    blocking(&app, move |a| {
+        let (t, r) = a.remove_silences(clip_id, noise_db, min_secs, padding)?;
+        Ok(serde_json::json!({ "amount": t.as_secs_f64(), "result": r }))
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn set_multicam_view(app: Core<'_>, on: bool) {
     app.inner().set_multicam_view(on);

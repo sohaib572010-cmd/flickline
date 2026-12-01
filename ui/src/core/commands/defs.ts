@@ -223,6 +223,20 @@ export function registerAllCommands(hooks: {
     { id: 'clip.ungroup', title: 'Ungroup', category: 'Editing', enabled: hasSel, run: A.ungroup },
     { id: 'clip.compound', title: 'Create compound clip', category: 'Editing', enabled: hasSel, run: A.compound },
     {
+      id: 'clip.splitScenes',
+      title: 'Split at scene changes',
+      category: 'Editing',
+      enabled: hasSel,
+      run: () => A.splitAtScenes(),
+    },
+    {
+      id: 'clip.removeSilences',
+      title: 'Remove silences',
+      category: 'Editing',
+      enabled: hasSel,
+      run: () => A.removeSilences(),
+    },
+    {
       id: 'multicam.create',
       title: 'Create multicam clip (sync by audio)',
       category: 'Multicam',

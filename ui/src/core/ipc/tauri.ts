@@ -17,6 +17,7 @@ import type {
   FrameSource,
   JobProgress,
   MulticamRequest,
+  SmartEdit,
   MeterLevels,
   PlaybackStatsSnapshot,
   PreviewFrame,
@@ -400,6 +401,12 @@ export class TauriBackend implements Backend {
   }
   createMulticam(req: MulticamRequest): Promise<ApplyResult> {
     return invoke('create_multicam', { req });
+  }
+  splitAtScenes(clipId: string, sensitivity: number): Promise<SmartEdit> {
+    return invoke('split_at_scenes', { clipId, sensitivity });
+  }
+  removeSilences(clipId: string, noiseDb: number, minSecs: number, padding: number): Promise<SmartEdit> {
+    return invoke('remove_silences', { clipId, noiseDb, minSecs, padding });
   }
   setMulticamView(on: boolean): void {
     void invoke('set_multicam_view', { on });

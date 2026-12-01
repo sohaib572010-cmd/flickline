@@ -937,6 +937,8 @@ export function Timeline(): JSX.Element {
         disabled: !has,
         submenu: [
           cmd('Split', 'clip.split'),
+          cmd('Split at scene changes', 'clip.splitScenes', c?.kind.type !== 'media'),
+          cmd('Remove silences', 'clip.removeSilences', c?.kind.type !== 'media'),
           cmd('Freeze frame', 'clip.freeze'),
           cmd('Reverse', 'clip.reverse'),
           cmd('Mirror', 'clip.mirror'),
