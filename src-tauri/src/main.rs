@@ -18,6 +18,7 @@
 
 mod commands;
 mod protocol;
+mod self_update;
 mod updater;
 
 use cl_app::{App, AppEvent, AppPaths, EventSink};
@@ -78,12 +79,14 @@ fn main() {
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,wgpu_core=warn,wgpu_hal=warn,naga=warn")),
         )
         .init();
+    updater::ensure_crypto_provider();
     let paths = AppPaths::from_env();
     configure_webkit(&paths);
 
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("cl-frame", protocol::frame)
         .register_asynchronous_uri_scheme_protocol("cl-media", protocol::media)
         .setup(move |app| {
@@ -157,6 +160,8 @@ fn main() {
             commands::reveal_in_folder,
             commands::app_version,
             commands::check_for_updates,
+            commands::update_install_kind,
+            commands::install_update,
             commands::list_fonts,
             commands::font_catalog,
             commands::import_fonts,

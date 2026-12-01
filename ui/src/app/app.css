@@ -618,3 +618,44 @@
   display: flex;
   justify-content: flex-start;
 }
+.update-progress {
+  height: 6px;
+  background: var(--well);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.update-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.update-progress > div.indeterminate {
+  opacity: 0.6;
+  animation: update-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes update-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+.update-progress-label {
+  font-size: var(--fs-xs);
+}
+.update-error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  border: 1px solid var(--danger);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.update-error .btn {
+  margin-top: 6px;
+  margin-left: -8px;
+}

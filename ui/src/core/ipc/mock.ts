@@ -21,6 +21,7 @@ import type {
   Quality,
   RelinkCandidate,
   UpdateInfo,
+  UpdateInstallKind,
   WindowControls,
   MulticamRequest,
   SmartEdit,
@@ -1036,19 +1037,25 @@ export class MockBackend implements Backend {
   }
   async revealInFolder(): Promise<void> {}
   async appVersion(): Promise<string> {
-    return '0.1.3';
+    return '0.1.4';
   }
   async checkForUpdates(): Promise<UpdateInfo> {
     return {
-      currentVersion: '0.1.3',
-      latestVersion: '0.1.3',
-      tagName: 'v0.1.3',
+      currentVersion: '0.1.4',
+      latestVersion: '0.1.4',
+      tagName: 'v0.1.4',
       updateAvailable: false,
       releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/latest',
-      releaseName: 'Flickline v0.1.3',
+      releaseName: 'Flickline v0.1.4',
       releaseNotes: null,
       publishedAt: null,
       assets: [],
     };
+  }
+  async updateInstallKind(): Promise<UpdateInstallKind> {
+    return 'manual';
+  }
+  async installUpdate(): Promise<void> {
+    throw new Error('In-app updates are only available in the desktop app');
   }
 }

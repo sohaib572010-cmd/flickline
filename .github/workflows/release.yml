@@ -1,7 +1,11 @@
 # Release pipeline.
 #   * build-linux   — AppImage, .deb, .rpm, portable .tar.gz on Ubuntu 22.04 (glibc 2.35 baseline).
 #   * build-windows — NSIS installer + portable .zip (x64, WebView2), with a bundled ffmpeg build.
-#   * publish       — attaches everything to the GitHub release. Runs on a `v*` tag push, or on a
+#   * Both build jobs sign the AppImage/.deb/.rpm/NSIS bundles for the in-app updater
+#     (secrets TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD; public key in
+#     src-tauri/tauri.conf.json) and emit an `updater-*.json` fragment with URL + signature.
+#   * publish       — merges the fragments into `latest.json` (read by the app at
+#                     /releases/latest/download/latest.json) and attaches everything to the GitHub release. Runs on a `v*` tag push, or on a
 #                     manual dispatch with `publish: true`. A dispatch without it only produces
 #                     downloadable workflow artifacts (for testing builds before a release).
 name: Release
@@ -15,7 +19,7 @@ on:
       tag:
         description: "Release tag (e.g. v0.1.3)"
         required: true
-        default: "v0.1.3"
+        default: "v0.1.4"
       publish:
         description: "Publish the GitHub release (otherwise only build artifacts)"
         type: boolean
@@ -23,6 +27,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
   build-linux:
@@ -72,6 +79,8 @@ jobs:
       - name: Build Tauri bundles (AppImage, deb, rpm)
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm dlx @tauri-apps/cli@^2 build --bundles deb,rpm,appimage
 
       - name: Stage multi-distro release artifacts
@@ -89,6 +98,10 @@ jobs:
           test -f "$APPIMAGE"
           test -f "$DEB"
           test -f "$RPM"
+          # Updater signatures (createUpdaterArtifacts); missing means the signing secrets are not set.
+          test -s "$APPIMAGE.sig"
+          test -s "$DEB.sig"
+          test -s "$RPM.sig"
 
           # Stable filenames so /releases/latest/download/<file> always provides one-click downloads
           cp "$APPIMAGE" "$OUT/Flickline-linux-x86_64.AppImage"
@@ -124,11 +137,34 @@ jobs:
           ls -lh "$OUT"
           cat "$OUT/SHA256SUMS.txt"
 
+          # Updater manifest fragment: one entry per self-updating bundle type
+          # ({os}-{arch}-{bundle} keys, matched by tauri-plugin-updater).
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          mkdir -p "$GITHUB_WORKSPACE/updater"
+          jq -n \
+            --arg base "$BASE" \
+            --rawfile appimage "$APPIMAGE.sig" \
+            --rawfile deb "$DEB.sig" \
+            --rawfile rpm "$RPM.sig" \
+            '{
+              "linux-x86_64-appimage": { signature: ($appimage | gsub("\\s"; "")), url: "\($base)/Flickline-linux-x86_64.AppImage" },
+              "linux-x86_64-deb":      { signature: ($deb | gsub("\\s"; "")),      url: "\($base)/Flickline-linux-amd64.deb" },
+              "linux-x86_64-rpm":      { signature: ($rpm | gsub("\\s"; "")),      url: "\($base)/Flickline-linux-x86_64.rpm" }
+            }' > "$GITHUB_WORKSPACE/updater/updater-linux.json"
+          cat "$GITHUB_WORKSPACE/updater/updater-linux.json"
+
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
           name: flickline-linux
           path: dist-release/*
+          if-no-files-found: error
+
+      - name: Upload Linux updater fragment
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-linux
+          path: updater/updater-linux.json
           if-no-files-found: error
 
   build-windows:
@@ -205,6 +241,9 @@ jobs:
         run: cargo build --release -p cl-cli
 
       - name: Build Tauri bundle (NSIS)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm dlx @tauri-apps/cli@^2 build --bundles nsis
 
       # Guard against regressions: the GUI must be a Windows-subsystem binary (2), not a
@@ -230,6 +269,21 @@ jobs:
           if (-not $setup) { throw "NSIS installer not found" }
           Copy-Item $setup.FullName "$out/Flickline-windows-x64-setup.exe"
 
+          # Updater manifest fragment for the NSIS installer (signature from createUpdaterArtifacts).
+          $sigPath = "$($setup.FullName).sig"
+          if (-not (Test-Path $sigPath) -or (Get-Item $sigPath).Length -eq 0) {
+            throw "Updater signature missing: are TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) set?"
+          }
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG"
+          New-Item -ItemType Directory -Force -Path updater | Out-Null
+          @{
+            "windows-x86_64-nsis" = @{
+              signature = (Get-Content -Raw $sigPath).Trim()
+              url       = "$base/Flickline-windows-x64-setup.exe"
+            }
+          } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM updater/updater-windows.json
+          Get-Content updater/updater-windows.json
+
           # Portable build: unzip and run flickline.exe (WebView2 runtime required; preinstalled on Windows 10/11).
           $pkg = "stage/Flickline-windows-x64"
           New-Item -ItemType Directory -Force -Path "$pkg/ffmpeg", "$pkg/fonts" | Out-Null
@@ -253,6 +307,13 @@ jobs:
           path: dist-release/*
           if-no-files-found: error
 
+      - name: Upload Windows updater fragment
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-windows
+          path: updater/updater-windows.json
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub release
     needs: [build-linux, build-windows]
@@ -264,8 +325,31 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: flickline-*
           path: dist-release
           merge-multiple: true
+
+      - name: Download updater fragments
+        uses: actions/download-artifact@v4
+        with:
+          pattern: updater-*
+          path: updater
+          merge-multiple: true
+
+      # latest.json is what installed copies poll (releases/latest/download/latest.json).
+      # `version` must match the version recorded in each signature (requireSignedVersion).
+      - name: Assemble updater manifest (latest.json)
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          jq -s \
+            --arg version "$VERSION" \
+            --arg notes "Flickline $RELEASE_TAG — see https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{ version: $version, notes: $notes, pub_date: $date, platforms: (add) }' \
+            updater/updater-linux.json updater/updater-windows.json > dist-release/latest.json
+          jq -e '.platforms | has("windows-x86_64-nsis") and has("linux-x86_64-appimage") and has("linux-x86_64-deb") and has("linux-x86_64-rpm")' dist-release/latest.json
+          cat dist-release/latest.json
 
       - name: Merge checksums
         run: |
@@ -279,15 +363,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="$RELEASE_TAG"
           cat > /tmp/release-notes.md << 'EOF'
           ## Flickline — Offline GPU-Accelerated Video Editor for Linux & Windows
 
           Fast, 100% offline multi-track video editor built with Rust + `wgpu` and SolidJS + Tauri 2. Includes video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, 51 GPU effects, 42 transitions, 39 3D LUT filters, full color grading, styled text & captions, light & dark themes, and hardware-accelerated export.
 
-          ### Highlights in v0.1.3
-          - **Windows: no more PowerShell / terminal window on launch.** `flickline.exe` is now built as a GUI-subsystem application, so Windows no longer opens a console window alongside the editor. That extra window caused some antivirus products (including Microsoft Defender) to flag and quarantine the executable.
-          - **Release build guard:** the Windows release pipeline now verifies that `flickline.exe` is a GUI-subsystem binary and fails the build otherwise, so this cannot regress.
+          ### Highlights in v0.1.4
+          - **In-app updates.** When a new version is released, Flickline now offers **Update now**: it downloads the update, verifies its cryptographic signature, saves your project, installs it and restarts — no browser, no re-downloading the whole app by hand.
+            - Supported for the **Windows installer**, the **AppImage**, and the **.deb** / **.rpm** packages (the system packages ask for your password to install).
+            - Portable `.tar.gz` / `.zip` builds and Flatpak keep the previous behaviour (open the download page).
+          - Updates are signed; Flickline refuses any download whose signature does not match its built-in public key, or which was signed for a different version.
+
+          > **Upgrading from v0.1.3 or earlier:** download v0.1.4 once from the table below. From v0.1.4 on, future versions install from inside the app.
 
           ### Direct One-Click Downloads
 

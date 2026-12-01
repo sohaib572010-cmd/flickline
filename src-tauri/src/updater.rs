@@ -288,7 +288,8 @@ fn evaluate_release(release: GhRelease, current_version: &str, os: &str) -> Resu
     })
 }
 
-fn ensure_crypto_provider() {
+/// Installs the process-wide rustls crypto provider (ring) once; shared with the updater plugin.
+pub fn ensure_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

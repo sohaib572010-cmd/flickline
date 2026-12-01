@@ -122,6 +122,19 @@ export interface UpdateInfo {
   assets: UpdateAsset[];
 }
 
+/**
+ * How the running copy was installed. Everything except `manual` can download,
+ * verify and install updates in-app; `manual` (portable archives, Flatpak, dev
+ * builds) falls back to opening the download page.
+ */
+export type UpdateInstallKind = 'nsis' | 'appimage' | 'deb' | 'rpm' | 'manual';
+
+/** Progress of an in-app update, streamed from the backend. */
+export type UpdateProgress =
+  | { phase: 'downloading'; downloaded: number; total: number | null }
+  | { phase: 'installing' }
+  | { phase: 'restarting' };
+
 /** Client-side-decorated window controls (PLAN §16.1: `decorations: false`). */
 export interface WindowControls {
   minimize(): void;
@@ -272,4 +285,7 @@ export interface Backend {
   revealInFolder(path: string): Promise<void>;
   appVersion(): Promise<string>;
   checkForUpdates(): Promise<UpdateInfo>;
+  updateInstallKind(): Promise<UpdateInstallKind>;
+  /** Downloads, verifies and installs the latest release, then restarts the app (does not resolve on success). */
+  installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void>;
 }

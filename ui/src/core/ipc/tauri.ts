@@ -1,7 +1,7 @@
 // Tauri backend: commands via `invoke`, events via `listen`, preview frames
 // via the `cl-frame://` custom URI scheme (ADR-0007), thumbnails and
 // waveforms via `cl-media://`.
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -24,6 +24,8 @@ import type {
   Quality,
   RelinkCandidate,
   UpdateInfo,
+  UpdateInstallKind,
+  UpdateProgress,
   WindowControls,
 } from './backend';
 import type {
@@ -512,5 +514,13 @@ export class TauriBackend implements Backend {
   }
   checkForUpdates(): Promise<UpdateInfo> {
     return invoke('check_for_updates');
+  }
+  updateInstallKind(): Promise<UpdateInstallKind> {
+    return invoke('update_install_kind');
+  }
+  installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+    const channel = new Channel<UpdateProgress>();
+    channel.onmessage = onProgress;
+    return invoke('install_update', { onProgress: channel });
   }
 }

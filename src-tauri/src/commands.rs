@@ -458,6 +458,19 @@ pub async fn check_for_updates() -> Res<crate::updater::UpdateInfo> {
 }
 
 #[tauri::command]
+pub fn update_install_kind() -> crate::self_update::InstallKind {
+    crate::self_update::detect_install_kind()
+}
+
+#[tauri::command]
+pub async fn install_update(
+    handle: tauri::AppHandle,
+    on_progress: tauri::ipc::Channel<crate::self_update::UpdateProgress>,
+) -> Res<()> {
+    crate::self_update::install_latest(handle, on_progress).await.map_err(AppError::Internal)
+}
+
+#[tauri::command]
 pub async fn list_fonts(app: Core<'_>) -> Res<Vec<String>> {
     blocking(&app, |a| Ok(a.list_fonts())).await
 }

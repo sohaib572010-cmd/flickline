@@ -1,8 +1,19 @@
-import { For, Show, type JSX } from 'solid-js';
+import { For, Show, onMount, type JSX } from 'solid-js';
 import { Dialog } from '../../components/Controls';
 import { Icon } from '../../components/Icon';
-import type { UpdateAsset } from '../../core/ipc/backend';
-import { latestUpdateInfo, openUpdateDownload, skipUpdateVersion } from '../../core/updater';
+import type { UpdateAsset, UpdateInstallKind, UpdateProgress } from '../../core/ipc/backend';
+import {
+  canInstallInApp,
+  installUpdate,
+  isInstallingUpdate,
+  latestUpdateInfo,
+  openUpdateDownload,
+  refreshInstallKind,
+  skipUpdateVersion,
+  updateInstallError,
+  updateInstallKind,
+  updateInstallProgress,
+} from '../../core/updater';
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '';
@@ -28,6 +39,40 @@ function assetLabel(asset: UpdateAsset): string {
   if (lower.endsWith('.zip')) return 'Windows Portable (.zip)';
   if (lower.endsWith('.dmg')) return 'macOS Disk Image (.dmg)';
   return asset.name;
+}
+
+/** Explains what "Update now" will do for this kind of installation. */
+function installCopy(kind: UpdateInstallKind): string {
+  switch (kind) {
+    case 'nsis':
+      return 'Flickline will download the update, verify its signature, save your project and run the installer. The app reopens automatically when it finishes.';
+    case 'deb':
+    case 'rpm':
+      return 'Flickline will download the update, verify its signature and install the system package. You will be asked for your password, then the app restarts.';
+    default:
+      return 'Flickline will download the update, verify its signature, save your project and restart itself.';
+  }
+}
+
+function progressPercent(p: UpdateProgress | null): number | null {
+  if (!p) return 0;
+  if (p.phase !== 'downloading') return 100;
+  if (!p.total) return null;
+  return Math.min(100, (p.downloaded / p.total) * 100);
+}
+
+function progressLabel(p: UpdateProgress | null): string {
+  if (!p) return 'Preparing update…';
+  switch (p.phase) {
+    case 'downloading':
+      return p.total
+        ? `Downloading… ${formatBytes(p.downloaded)} of ${formatBytes(p.total)}`
+        : `Downloading… ${formatBytes(p.downloaded)}`;
+    case 'installing':
+      return 'Installing…';
+    case 'restarting':
+      return 'Restarting Flickline…';
+  }
 }
 
 /** Extracts concise human-readable highlight lines from GitHub Markdown release notes. */
@@ -59,6 +104,11 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
   const notes = (): string[] => summarizeNotes(info()?.releaseNotes ?? null);
   const published = (): string | null => formatDate(info()?.publishedAt ?? null);
 
+  const busy = (): boolean => isInstallingUpdate();
+  const inApp = (): boolean => canInstallInApp() && !updateInstallError();
+
+  onMount(() => void refreshInstallKind());
+
   const onDownload = (url: string): void => {
     if (!url) return;
     void openUpdateDownload(url);
@@ -70,24 +120,39 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
     props.onClose();
   };
 
+  // The install cannot be cancelled once started; keep the dialog open until the app restarts.
+  const onClose = (): void => {
+    if (!busy()) props.onClose();
+  };
+
   return (
     <Dialog
       title="Update available"
       width={520}
-      onClose={props.onClose}
+      onClose={onClose}
       footer={
         <>
-          <button class="btn ghost" style={{ 'margin-right': 'auto' }} onClick={onSkip}>
+          <button class="btn ghost" style={{ 'margin-right': 'auto' }} disabled={busy()} onClick={onSkip}>
             Skip this version
           </button>
-          <button class="btn" onClick={props.onClose}>
+          <button class="btn" disabled={busy()} onClick={onClose}>
             Remind me later
           </button>
           <Show when={info()}>
-            <button class="btn primary" onClick={() => onDownload(primaryUrl())}>
-              <Icon name="Download" size={14} />
-              Download update
-            </button>
+            <Show
+              when={inApp()}
+              fallback={
+                <button class="btn primary" onClick={() => onDownload(primaryUrl())}>
+                  <Icon name="Download" size={14} />
+                  {updateInstallError() ? 'Download manually' : 'Download update'}
+                </button>
+              }
+            >
+              <button class="btn primary" disabled={busy()} onClick={() => void installUpdate()}>
+                <Icon name="RefreshCw" size={14} />
+                {busy() ? 'Updating…' : 'Update now'}
+              </button>
+            </Show>
           </Show>
         </>
       }
@@ -110,10 +175,44 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
               </div>
             </div>
 
-            <p class="update-copy">
-              A newer version of Flickline is available on GitHub. Download the latest release to get bug fixes and new
-              features.
-            </p>
+            <Show
+              when={canInstallInApp()}
+              fallback={
+                <p class="update-copy">
+                  A newer version of Flickline is available on GitHub. Download the latest release to get bug fixes and
+                  new features.
+                </p>
+              }
+            >
+              <p class="update-copy">{installCopy(updateInstallKind())}</p>
+            </Show>
+
+            <Show when={busy()}>
+              <div class="update-section" role="status" aria-live="polite">
+                <div class="update-progress">
+                  <div
+                    classList={{ indeterminate: progressPercent(updateInstallProgress()) === null }}
+                    style={{ width: `${progressPercent(updateInstallProgress()) ?? 100}%` }}
+                  />
+                </div>
+                <div class="muted update-progress-label">{progressLabel(updateInstallProgress())}</div>
+              </div>
+            </Show>
+
+            <Show when={updateInstallError()}>
+              {(err) => (
+                <div class="update-error" role="alert">
+                  <Icon name="TriangleAlert" size={14} />
+                  <div>
+                    <div>The update could not be installed automatically.</div>
+                    <div class="muted">{err()}</div>
+                    <button class="btn ghost sm" onClick={() => void installUpdate()}>
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Show>
 
             <Show when={notes().length > 0}>
               <div class="update-section">

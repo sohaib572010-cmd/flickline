@@ -1,7 +1,7 @@
 // Application version-check service and reactive state.
 import { createSignal } from 'solid-js';
 import { api } from './ipc';
-import type { UpdateInfo } from './ipc/backend';
+import type { UpdateInfo, UpdateInstallKind, UpdateProgress } from './ipc/backend';
 import { setUi, toast } from './store/ui';
 
 const LS_SKIPPED = 'flickline.update.skippedVersion';
@@ -10,8 +10,12 @@ const STARTUP_DELAY_MS = 1500;
 const [checking, setChecking] = createSignal(false);
 const [updateInfo, setUpdateInfo] = createSignal<UpdateInfo | null>(null);
 const [updateError, setUpdateError] = createSignal<string | null>(null);
-const [currentVersion, setCurrentVersion] = createSignal('0.1.3');
+const [currentVersion, setCurrentVersion] = createSignal('0.1.4');
 const [skippedVersion, setSkippedVersion] = createSignal<string | null>(readSkipped());
+const [installKind, setInstallKind] = createSignal<UpdateInstallKind>('manual');
+const [installing, setInstalling] = createSignal(false);
+const [installProgress, setInstallProgress] = createSignal<UpdateProgress | null>(null);
+const [installError, setInstallError] = createSignal<string | null>(null);
 
 function readSkipped(): string | null {
   try {
@@ -99,6 +103,58 @@ export async function checkForUpdates(options: { silent?: boolean } = {}): Promi
   }
 }
 
+/** How this copy was installed (decides between in-app install and manual download). */
+export function updateInstallKind(): UpdateInstallKind {
+  return installKind();
+}
+
+/** True when this installation can download and install updates by itself. */
+export function canInstallInApp(): boolean {
+  return installKind() !== 'manual';
+}
+
+export function isInstallingUpdate(): boolean {
+  return installing();
+}
+
+export function updateInstallProgress(): UpdateProgress | null {
+  return installProgress();
+}
+
+export function updateInstallError(): string | null {
+  return installError();
+}
+
+/** Reads the install kind from the backend; failures leave the safe `manual` default. */
+export async function refreshInstallKind(): Promise<UpdateInstallKind> {
+  try {
+    setInstallKind(await api().updateInstallKind());
+  } catch {
+    setInstallKind('manual');
+  }
+  return installKind();
+}
+
+/**
+ * Downloads, verifies and installs the latest release in-app. The backend saves
+ * the open project and restarts Flickline when done, so on success this promise
+ * never settles; it only resolves after a failure (with the error recorded).
+ */
+export async function installUpdate(): Promise<void> {
+  if (installing() || !canInstallInApp()) return;
+  setInstalling(true);
+  setInstallError(null);
+  setInstallProgress(null);
+  try {
+    await api().installUpdate((p) => setInstallProgress(p));
+  } catch (e) {
+    setInstallError(e instanceof Error ? e.message : String(e));
+    setInstallProgress(null);
+  } finally {
+    setInstalling(false);
+  }
+}
+
 /** Opens a GitHub release or asset download URL in the user's browser. */
 export async function openUpdateDownload(url: string): Promise<void> {
   try {
@@ -120,6 +176,8 @@ export function scheduleStartupUpdateCheck(delayMs = STARTUP_DELAY_MS): () => vo
       if (!cancelled && v) setCurrentVersion(v);
     })
     .catch(() => undefined);
+
+  void refreshInstallKind();
 
   const timer = window.setTimeout(() => {
     if (cancelled) return;
@@ -145,6 +203,10 @@ export function resetUpdaterStateForTest(): void {
   setChecking(false);
   setUpdateInfo(null);
   setUpdateError(null);
-  setCurrentVersion('0.1.3');
+  setCurrentVersion('0.1.4');
   clearSkippedUpdateVersion();
+  setInstallKind('manual');
+  setInstalling(false);
+  setInstallProgress(null);
+  setInstallError(null);
 }

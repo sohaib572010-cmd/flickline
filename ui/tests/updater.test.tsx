@@ -1,16 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { setBackend } from '../src/core/ipc';
-import type { Backend, UpdateInfo } from '../src/core/ipc/backend';
+import type { Backend, UpdateInfo, UpdateInstallKind, UpdateProgress } from '../src/core/ipc/backend';
 import type { AppSettings } from '../src/core/ipc/model';
 import { setUi, ui } from '../src/core/store/ui';
 import {
   appVersion,
+  canInstallInApp,
   checkForUpdates,
+  installUpdate,
+  isInstallingUpdate,
   hasAvailableUpdate,
+  refreshInstallKind,
   resetUpdaterStateForTest,
   scheduleStartupUpdateCheck,
   skipUpdateVersion,
+  updateInstallError,
 } from '../src/core/updater';
 import { UpdateDialog } from '../src/features/updates/UpdateDialog';
 
@@ -82,6 +87,8 @@ function stubBackend(overrides: Partial<Backend>): {
     getSettings: vi.fn<() => Promise<AppSettings>>().mockResolvedValue(makeSettings(true)),
     checkForUpdates: check,
     openUrl,
+    updateInstallKind: vi.fn<() => Promise<UpdateInstallKind>>().mockResolvedValue('manual'),
+    installUpdate: vi.fn().mockRejectedValue(new Error('not supported')),
     ...overrides,
   } as unknown as Backend;
   setBackend(fake);
@@ -200,5 +207,65 @@ describe('version checker', () => {
     expect(hasAvailableUpdate()).toBe(false);
 
     view.unmount();
+  });
+
+  it('treats a failing install-kind query as a manual installation', async () => {
+    stubBackend({ updateInstallKind: vi.fn().mockRejectedValue(new Error('old backend')) });
+    expect(await refreshInstallKind()).toBe('manual');
+    expect(canInstallInApp()).toBe(false);
+  });
+
+  it('installs in-app with progress when the installation supports it', async () => {
+    let report: ((p: UpdateProgress) => void) | undefined;
+    let fail: ((e: Error) => void) | undefined;
+    const install = vi.fn((onProgress: (p: UpdateProgress) => void) => {
+      report = onProgress;
+      return new Promise<void>((_, reject) => (fail = reject));
+    });
+    const openUrl = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined);
+    stubBackend({
+      checkForUpdates: vi.fn().mockResolvedValue(SAMPLE_UPDATE),
+      updateInstallKind: vi.fn().mockResolvedValue('appimage'),
+      installUpdate: install,
+      openUrl,
+    });
+    await checkForUpdates({ silent: true });
+    const onClose = vi.fn();
+    const view = render(() => <UpdateDialog onClose={onClose} />);
+
+    const updateNow = await screen.findByText('Update now');
+    expect(screen.queryByText('Download update')).toBeNull();
+    fireEvent.click(updateNow);
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(isInstallingUpdate()).toBe(true);
+    expect(screen.getByText('Preparing update…')).toBeTruthy();
+
+    report?.({ phase: 'downloading', downloaded: 1024 * 1024, total: 4 * 1024 * 1024 });
+    expect(await screen.findByText('Downloading… 1.0 MB of 4.0 MB')).toBeTruthy();
+    report?.({ phase: 'installing' });
+    expect(await screen.findByText('Installing…')).toBeTruthy();
+
+    // The dialog cannot be dismissed while the update is being installed.
+    fireEvent.click(screen.getByText('Remind me later'));
+    expect(onClose).not.toHaveBeenCalled();
+
+    // A failure surfaces the error and falls back to the manual download.
+    fail?.(new Error('signature mismatch'));
+    expect(await screen.findByText('signature mismatch')).toBeTruthy();
+    expect(isInstallingUpdate()).toBe(false);
+    expect(updateInstallError()).toBe('signature mismatch');
+    fireEvent.click(screen.getByText('Download manually'));
+    expect(openUrl).toHaveBeenCalledWith(SAMPLE_UPDATE.assets[0]?.downloadUrl);
+
+    view.unmount();
+  });
+
+  it('does not start an in-app install for manual installations', async () => {
+    const install = vi.fn().mockResolvedValue(undefined);
+    stubBackend({ installUpdate: install });
+    await refreshInstallKind();
+    await installUpdate();
+    expect(install).not.toHaveBeenCalled();
+    await waitFor(() => expect(isInstallingUpdate()).toBe(false));
   });
 });
