@@ -5,7 +5,8 @@
 <h1 align="center">Flickline</h1>
 
 <p align="center">
-  <strong>A fast, offline, GPU-accelerated video editor for Linux and Windows.</strong>
+  <strong>A fast, offline, GPU-accelerated video editor for Linux and Windows.</strong><br />
+  <a href="https://flickline.org/"><strong>flickline.org</strong></a>
 </p>
 
 <p align="center">
