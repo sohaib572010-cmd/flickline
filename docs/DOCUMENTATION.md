@@ -63,7 +63,7 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 | **Debian Package** (`Flickline-linux-amd64.deb`) | Debian 12+, Ubuntu 22.04+, Linux Mint, Pop!_OS, Zorin OS, elementary OS, MX Linux | `sudo apt install ./Flickline-linux-amd64.deb` |
 | **RPM Package** (`Flickline-linux-x86_64.rpm`) | Fedora 38+, RHEL 9+, Rocky/AlmaLinux 9+, CentOS Stream, openSUSE Leap/Tumbleweed | `sudo dnf install ./Flickline-linux-x86_64.rpm` (or `sudo zypper install`) |
 | **Portable Archive** (`Flickline-linux-x86_64.tar.gz`) | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, Slackware, custom setups | Extract and run `./flickline` or `./install.sh` to install desktop launcher & CLI into `~/.local` |
-| **Flatpak Manifest** | Any distro with Flatpak | Build locally via `packaging/flatpak/app.flickline.Flickline.yml` |
+| **Flatpak Manifest** | Any distro with Flatpak | Build locally via `packaging/flatpak/org.flickline.Flickline.yml` |
 
 ### Windows (10 / 11, x64)
 

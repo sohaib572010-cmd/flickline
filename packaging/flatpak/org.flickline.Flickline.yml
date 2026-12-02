@@ -1,0 +1,60 @@
+# Flatpak manifest for Flathub (org.flickline.Flickline).
+#
+# Local build & test:
+#   pnpm install && pnpm --filter flickline-ui build
+#   flatpak run org.flatpak.Builder --force-clean --user --install \
+#     --install-deps-from=flathub --repo=repo builddir \
+#     packaging/flatpak/org.flickline.Flickline.yml
+#
+# Flathub lint check:
+#   flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest \
+#     packaging/flatpak/org.flickline.Flickline.yml
+#   flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+#
+# Before submitting to flathub/flathub (offline build required):
+#   1. Replace `type: dir` below with `type: git` (url + tag + commit).
+#   2. Generate `cargo-sources.json` via flatpak-cargo-generator from `Cargo.lock`
+#      and `node-sources.json` via flatpak-node-generator from `pnpm-lock.yaml`,
+#      then add them under `sources:` and build the UI inside `build-commands`.
+app-id: org.flickline.Flickline
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '25.08'
+    add-ld-path: .
+command: flickline
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-videos
+  - --filesystem=xdg-music:ro
+  - --filesystem=xdg-pictures:ro
+  - --env=PATH=/app/bin:/usr/bin:/app/lib/ffmpeg/bin
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  env:
+    CARGO_HOME: /run/build/flickline/cargo
+modules:
+  - name: flickline
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+      - mkdir -p /app/lib/ffmpeg /app/share/flickline/fonts
+      - install -Dm755 target/tauri/release/flickline /app/bin/flickline
+      - cp -a assets/fonts/. /app/share/flickline/fonts/
+      - install -Dm644 packaging/flickline.desktop /app/share/applications/org.flickline.Flickline.desktop
+      - install -Dm644 packaging/icons/flickline.png /app/share/icons/hicolor/512x512/apps/org.flickline.Flickline.png
+      - install -Dm644 packaging/org.flickline.Flickline.metainfo.xml /app/share/metainfo/org.flickline.Flickline.metainfo.xml
+      - sed -i 's/^Icon=flickline$/Icon=org.flickline.Flickline/' /app/share/applications/org.flickline.Flickline.desktop
+    sources:
+      - type: dir
+        path: ../..

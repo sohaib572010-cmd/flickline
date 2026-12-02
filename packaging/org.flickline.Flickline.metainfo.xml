@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.flickline.Flickline</id>
+  <name>Flickline</name>
+  <summary>Fast, offline, GPU-accelerated video editor</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <developer id="org.flickline">
+    <name>Flickline Contributors</name>
+  </developer>
+
+  <url type="homepage">https://flickline.org</url>
+  <url type="bugtracker">https://github.com/sohaib572010-cmd/flickline/issues</url>
+  <url type="vcs-browser">https://github.com/sohaib572010-cmd/flickline</url>
+
+  <description>
+    <p>Flickline is a fast, offline, GPU-accelerated video editor built with Rust and wgpu. It works completely locally with no account, no cloud lock-in, no AI bloat, and no telemetry.</p>
+    <p>Key features:</p>
+    <ul>
+      <li>Multi-track timeline with main-track magnet, A/V linkage, keyframes, compound clips, and markers</li>
+      <li>51 real-time WGSL GPU effects, 42 transitions, 39 procedural 3D LUT filters, and custom .cube LUT import</li>
+      <li>Color grading with Lift/Gamma/Gain/Offset wheels, RGB and Luma curves, and 8-band HSL</li>
+      <li>Masks, chroma key, styled typography, SRT/VTT/LRC captions, and speed curves</li>
+      <li>Video stabilization, multi-camera editing, scene-change splitting, silence removal, and audio noise reduction</li>
+      <li>Hardware-accelerated export (H.264, H.265, AV1, VP9, ProRes, GIF) with VAAPI and NVENC support</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">org.flickline.Flickline.desktop</launchable>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#d6f5f7</color>
+    <color type="primary" scheme_preference="dark">#0d3b40</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Multi-track editing workspace in dark mode</caption>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/editor-workspace.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Real-time GPU video effects and transitions</caption>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/effects-transitions.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Color grading wheels, curves, HSL, and 3D LUT filters</caption>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/color-grading.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Light mode editing workspace</caption>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/editor-workspace-light.png</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>AudioVideoEditing</category>
+  </categories>
+
+  <keywords>
+    <keyword>video</keyword>
+    <keyword>editor</keyword>
+    <keyword>timeline</keyword>
+    <keyword>montage</keyword>
+    <keyword>color grading</keyword>
+  </keywords>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <requires>
+    <display_length compare="ge">1024</display_length>
+  </requires>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.4" date="2026-12-02">
+      <description>
+        <p>Added in-app self-update verification and packaging polish.</p>
+      </description>
+    </release>
+    <release version="0.1.3" date="2026-12-01"/>
+    <release version="0.1.2" date="2026-12-01"/>
+    <release version="0.1.1" date="2026-12-01"/>
+    <release version="0.1.0" date="2026-11-30"/>
+  </releases>
+</component>

@@ -119,7 +119,7 @@ jobs:
           cp -a assets/fonts/. "$PKG/fonts/"
           cp packaging/flickline.desktop "$PKG/flickline.desktop"
           cp packaging/icons/flickline.png "$PKG/flickline.png"
-          cp packaging/app.flickline.Flickline.metainfo.xml "$PKG/app.flickline.Flickline.metainfo.xml"
+          cp packaging/org.flickline.Flickline.metainfo.xml "$PKG/org.flickline.Flickline.metainfo.xml"
           cp packaging/install.sh "$PKG/install.sh"
           cp packaging/uninstall.sh "$PKG/uninstall.sh"
           chmod +x "$PKG/install.sh" "$PKG/uninstall.sh"
