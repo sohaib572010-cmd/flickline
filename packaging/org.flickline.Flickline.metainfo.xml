@@ -37,19 +37,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Multi-track editing workspace in dark mode</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/editor-workspace.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/editor-workspace.png</image>
     </screenshot>
     <screenshot>
       <caption>Real-time GPU video effects and transitions</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/effects-transitions.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/effects-transitions.png</image>
     </screenshot>
     <screenshot>
       <caption>Color grading wheels, curves, HSL, and 3D LUT filters</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/color-grading.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/color-grading.png</image>
     </screenshot>
     <screenshot>
       <caption>Light mode editing workspace</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.4/docs/screenshots/editor-workspace-light.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/editor-workspace-light.png</image>
     </screenshot>
   </screenshots>
 
@@ -79,6 +79,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.1.5" date="2026-12-16">
+      <description>
+        <p>Caption import now recovers cues missing a blank separator and warns with the source line numbers.</p>
+      </description>
+    </release>
     <release version="0.1.4" date="2026-12-02">
       <description>
         <p>Added in-app self-update verification and packaging polish.</p>
