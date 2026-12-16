@@ -20,7 +20,34 @@ function ts(s: string): number | null {
 
 const strip = (s: string): string => s.replace(/<[^>]*>/g, '');
 
+/** A non-fatal problem found while importing (1-based line numbers). */
+export interface CaptionWarning {
+  lines: number[];
+  msg: string;
+}
+
+/** Parses a cue timing line (`start --> end [settings]`), if it is one. */
+function timing(l: string): [number, number] | null {
+  if (!l.includes('-->')) return null;
+  const [a, b] = l.split('-->');
+  const start = ts(a ?? '');
+  const end = ts((b ?? '').trim().split(/\s+/)[0] ?? '');
+  return start !== null && end !== null ? [start, end] : null;
+}
+
 export function parseCaptions(text: string, format: 'srt' | 'vtt' | 'lrc'): Cue[] {
+  return parseCaptionsWithWarnings(text, format).cues;
+}
+
+/**
+ * Like {@link parseCaptions}, but also reports recoverable problems in malformed
+ * input, e.g. an SRT cue missing the blank line before the next cue.
+ */
+export function parseCaptionsWithWarnings(
+  text: string,
+  format: 'srt' | 'vtt' | 'lrc',
+): { cues: Cue[]; warnings: CaptionWarning[] } {
+  const warnings: CaptionWarning[] = [];
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   if (format === 'lrc') {
     const stamps: { t: number; text: string }[] = [];
@@ -33,9 +60,10 @@ export function parseCaptions(text: string, format: 'srt' | 'vtt' | 'lrc'): Cue[
       }
     }
     stamps.sort((a, b) => a.t - b.t);
-    return stamps
+    const cues = stamps
       .map((s, i) => ({ start: s.t, end: stamps[i + 1]?.t ?? s.t + 3 * FLICKS_PER_SECOND, text: s.text }))
       .filter((c) => c.text && c.end > c.start);
+    return { cues, warnings };
   }
   const cues: Cue[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -45,10 +73,28 @@ export function parseCaptions(text: string, format: 'srt' | 'vtt' | 'lrc'): Cue[
     const start = ts(a ?? '');
     const end = ts((b ?? '').trim().split(/\s+/)[0] ?? '');
     const body: string[] = [];
-    while (i + 1 < lines.length && (lines[i + 1] ?? '').trim() !== '') body.push(strip(lines[++i] ?? ''));
+    while (i + 1 < lines.length && (lines[i + 1] ?? '').trim() !== '') {
+      const next = lines[i + 1] ?? '';
+      // A timing line inside a cue body means the blank separator before the next
+      // cue is missing: end this cue here and drop the stray index line.
+      if (timing(next)) {
+        const at = [i + 2];
+        if (/^\d+$/.test((body[body.length - 1] ?? '').trim())) {
+          body.pop();
+          at.unshift(i + 1);
+        }
+        const what = at.length === 2 ? 'index/timing lines' : 'timing line';
+        warnings.push({
+          lines: at,
+          msg: `missing blank line before cue at line ${at.join('/')} (${what}); split into a new cue`,
+        });
+        break;
+      }
+      body.push(strip(lines[++i] ?? ''));
+    }
     if (start !== null && end !== null && end > start) cues.push({ start, end, text: body.join('\n') });
   }
-  return cues.sort((x, y) => x.start - y.start);
+  return { cues: cues.sort((x, y) => x.start - y.start), warnings };
 }
 
 const pad = (n: number, w = 2): string => String(n).padStart(w, '0');

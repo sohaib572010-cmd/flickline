@@ -6,7 +6,7 @@ import type { Clip, Command } from '../../core/ipc/model';
 import { project, trackList, clipsOf } from '../../core/store/project';
 import { select, toast } from '../../core/store/ui';
 import { playhead } from '../../core/store/playback';
-import { parseCaptions, formatSrt } from '../../core/captions';
+import { parseCaptionsWithWarnings, formatSrt } from '../../core/captions';
 import { formatTimecode, secondsToFlicks } from '../../core/time';
 import { fps } from '../../core/store/project';
 import { uuidv7 } from '../../core/util';
@@ -84,7 +84,7 @@ export function CaptionsTab(props: { importOnly?: boolean }): JSX.Element {
     if (!file) return;
     const ext = file.name.split('.').pop()?.toLowerCase();
     const fmt = ext === 'vtt' ? 'vtt' : ext === 'lrc' ? 'lrc' : 'srt';
-    const cues = parseCaptions(await file.text(), fmt);
+    const { cues, warnings } = parseCaptionsWithWarnings(await file.text(), fmt);
     if (!cues.length) return toast('No captions found in file', 'error');
     const commands: Command[] = cues.map((c) => ({
       type: 'insertClips',
@@ -93,7 +93,14 @@ export function CaptionsTab(props: { importOnly?: boolean }): JSX.Element {
       clips: [captionClip(c.text, 0, c.end - c.start)],
     }));
     await A.run({ type: 'batch', label: 'Import captions', commands });
-    toast(`Imported ${cues.length} captions`);
+    if (warnings.length) {
+      const at = warnings.map((w) => w.lines.join('/')).join(', ');
+      toast(
+        `Imported ${cues.length} captions. ${warnings.length} missing blank line${warnings.length > 1 ? 's' : ''} between cues (check source lines ${at})`,
+        'error',
+      );
+      for (const w of warnings) console.warn(`${file.name}: line ${w.lines.join('/')}: ${w.msg}`);
+    } else toast(`Imported ${cues.length} captions`);
   };
   const exportCaps = async (fmt: 'srt' | 'vtt' | 'lrc'): Promise<void> => {
     if (api().kind === 'tauri') {

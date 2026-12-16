@@ -15,6 +15,15 @@ pub struct Cue {
     pub text: String,
 }
 
+/// A non-fatal problem found while importing a caption file (1-based line numbers).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionWarning {
+    pub lines: Vec<usize>,
+    pub msg: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -85,7 +94,14 @@ fn fmt_vtt(t: Time) -> String {
     format!("{h:02}:{m:02}:{s:02}.{ms:03}")
 }
 
-fn parse_blocks(text: &str, vtt: bool) -> Result<Vec<Cue>> {
+/// Parses `l` as a cue timing line (`start --> end [settings]`), if it is one.
+fn timing_line(l: &str, line: usize) -> Option<(Time, Time)> {
+    let (a, b) = l.split_once("-->")?;
+    let b = b.split_whitespace().next()?;
+    Some((parse_ts(a, line).ok()?, parse_ts(b, line).ok()?))
+}
+
+fn parse_blocks(text: &str, vtt: bool, warnings: &mut Vec<CaptionWarning>) -> Result<Vec<Cue>> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut cues = Vec::new();
     let mut lines = text.lines().enumerate().peekable();
@@ -115,9 +131,25 @@ fn parse_blocks(text: &str, vtt: bool) -> Result<Vec<Cue>> {
         let b = it.next().unwrap_or_default().split_whitespace().next().unwrap_or_default();
         let start = parse_ts(a, i + 1)?;
         let end = parse_ts(b, i + 1)?;
-        let mut body = Vec::new();
-        while let Some((_, l)) = lines.peek() {
+        let mut body: Vec<String> = Vec::new();
+        while let Some(&(j, l)) = lines.peek() {
             if l.trim().is_empty() {
+                break;
+            }
+            // A timing line inside a cue body means the blank separator before the
+            // next cue is missing: end this cue here and drop the stray index line.
+            if timing_line(l, j + 1).is_some() {
+                let mut at = vec![j + 1];
+                if body.last().is_some_and(|b| !b.is_empty() && b.trim().bytes().all(|c| c.is_ascii_digit())) {
+                    body.pop();
+                    at.insert(0, j);
+                }
+                let what = if at.len() == 2 { "index/timing lines" } else { "timing line" };
+                let nums = at.iter().map(ToString::to_string).collect::<Vec<_>>().join("/");
+                warnings.push(CaptionWarning {
+                    msg: format!("missing blank line before cue at line {nums} ({what}); split into a new cue"),
+                    lines: at,
+                });
                 break;
             }
             body.push(strip_tags(l));
@@ -177,11 +209,19 @@ fn parse_lrc(text: &str, default_last: Time) -> Result<Vec<Cue>> {
 }
 
 pub fn parse(text: &str, format: CaptionFormat) -> Result<Vec<Cue>> {
-    match format {
-        CaptionFormat::Srt => parse_blocks(text, false),
-        CaptionFormat::Vtt => parse_blocks(text, true),
-        CaptionFormat::Lrc => parse_lrc(text, Time::from_secs(3)),
-    }
+    parse_with_warnings(text, format).map(|(cues, _)| cues)
+}
+
+/// Like [`parse`], but also reports recoverable problems in malformed input
+/// (e.g. an SRT cue missing its blank separator), so callers can surface them.
+pub fn parse_with_warnings(text: &str, format: CaptionFormat) -> Result<(Vec<Cue>, Vec<CaptionWarning>)> {
+    let mut warnings = Vec::new();
+    let cues = match format {
+        CaptionFormat::Srt => parse_blocks(text, false, &mut warnings)?,
+        CaptionFormat::Vtt => parse_blocks(text, true, &mut warnings)?,
+        CaptionFormat::Lrc => parse_lrc(text, Time::from_secs(3))?,
+    };
+    Ok((cues, warnings))
 }
 
 pub fn write(cues: &[Cue], format: CaptionFormat) -> String {
@@ -250,6 +290,43 @@ mod tests {
         assert_eq!(decode_text(&[0xEF, 0xBB, 0xBF, b'h', b'i']), "hi");
         let latin1 = encoding_rs::WINDOWS_1252.encode("café crème").0;
         assert_eq!(decode_text(&latin1), "café crème");
+    }
+
+    #[test]
+    fn srt_missing_blank_separator_splits_and_warns() {
+        let src =
+            "1\r\n00:00:01,000 --> 00:00:02,500\r\nBonjour.\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nÀ bientôt.\r\n";
+        let (cues, warnings) = parse_with_warnings(src, CaptionFormat::Srt).unwrap();
+        assert_eq!(
+            cues,
+            vec![
+                Cue { start: Time::from_secs(1), end: Time::from_millis(2500), text: "Bonjour.".into() },
+                Cue { start: Time::from_secs(3), end: Time::from_secs(4), text: "À bientôt.".into() },
+            ]
+        );
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].lines, vec![4, 5]);
+        assert_eq!(parse(&write(&cues, CaptionFormat::Srt), CaptionFormat::Srt).unwrap(), cues);
+
+        // Well-formed input (and numeric dialogue lines) produce no warnings.
+        let (ok, w) = parse_with_warnings(SRT, CaptionFormat::Srt).unwrap();
+        assert_eq!(ok.len(), 2);
+        assert_eq!(w, Vec::<CaptionWarning>::new());
+        let (n, w) = parse_with_warnings("1\n00:00:01,000 --> 00:00:02,000\n42\n", CaptionFormat::Srt).unwrap();
+        assert_eq!(n[0].text, "42");
+        assert_eq!(w, Vec::<CaptionWarning>::new());
+    }
+
+    #[test]
+    fn missing_separator_without_index_and_in_vtt() {
+        let src = "1\n00:00:01,000 --> 00:00:02,000\nA\n00:00:03,000 --> 00:00:04,000\nB\n";
+        let (cues, w) = parse_with_warnings(src, CaptionFormat::Srt).unwrap();
+        assert_eq!(cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["A", "B"]);
+        assert_eq!(w[0].lines, vec![4]);
+        let v = "WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n00:03.000 --> 00:04.000\nYo\n";
+        let (cues, w) = parse_with_warnings(v, CaptionFormat::Vtt).unwrap();
+        assert_eq!(cues.len(), 2);
+        assert_eq!(w[0].lines, vec![5]);
     }
 
     #[test]
