@@ -10,3 +10,4 @@
 *.otf binary
 *.wasm binary
 *.wav binary
+crates/cl-update/tests/data/* -text

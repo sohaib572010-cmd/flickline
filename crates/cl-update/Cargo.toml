@@ -1,0 +1,27 @@
+[package]
+name = "cl-update"
+description = "Flickline updates: release manifest, package signatures, and the helper that installs Linux packages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Installed by the .deb and .rpm as /usr/libexec/flickline-update-helper and run by polkit as
+# root: keep the dependencies few.
+[[bin]]
+name = "flickline-update-helper"
+path = "src/bin/helper.rs"
+
+[dependencies]
+base64 = "0.23"
+minisign-verify = "0.3"
+semver = { version = "1", features = ["serde"] }
+serde.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

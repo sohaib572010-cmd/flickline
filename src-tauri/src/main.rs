@@ -18,8 +18,7 @@
 
 mod commands;
 mod protocol;
-mod self_update;
-mod updater;
+mod update;
 
 use cl_app::{App, AppEvent, AppPaths, EventSink, diag};
 use std::sync::Arc;
@@ -143,7 +142,7 @@ fn main() {
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,wgpu_core=warn,wgpu_hal=warn,naga=warn")),
         )
         .init();
-    updater::ensure_crypto_provider();
+    std::thread::spawn(update::clean_up);
     if safe {
         tracing::warn!("safe mode: stored settings and graphics drivers are not used");
     }
@@ -157,7 +156,6 @@ fn main() {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("cl-frame", protocol::frame)
         .register_asynchronous_uri_scheme_protocol("cl-media", protocol::media)
         .setup(move |app| {
@@ -288,7 +286,6 @@ fn main() {
             commands::bench_report,
             commands::app_version,
             commands::check_for_updates,
-            commands::update_install_kind,
             commands::install_update,
             commands::open_player_window,
             commands::list_fonts,
@@ -302,11 +299,12 @@ fn main() {
 
     match built {
         Ok(app) => app.run(move |handle, event| {
-            if let RunEvent::Exit = event
-                && let Some(core) = handle.try_state::<Arc<App>>()
-            {
-                core.shutdown();
-                diag::start_went_well(&state);
+            if let RunEvent::Exit = event {
+                if let Some(core) = handle.try_state::<Arc<App>>() {
+                    core.shutdown();
+                    diag::start_went_well(&state);
+                }
+                update::start_next();
             }
         }),
         Err(e) => {

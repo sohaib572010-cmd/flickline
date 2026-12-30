@@ -184,30 +184,26 @@ export interface CustomAsset {
   path: string;
 }
 
-export interface UpdateAsset {
+export interface UpdateDownload {
   name: string;
-  downloadUrl: string;
+  url: string;
   size: number;
 }
+
+/** How this copy can be updated: `manual` ones (archives, Flatpak) are downloaded by hand. */
+export type UpdateInstallKind = 'nsis' | 'appimage' | 'deb' | 'rpm' | 'manual';
 
 export interface UpdateInfo {
   currentVersion: string;
   latestVersion: string;
-  tagName: string;
   updateAvailable: boolean;
+  installKind: UpdateInstallKind;
   releaseUrl: string;
-  releaseName: string | null;
   releaseNotes: string | null;
   publishedAt: string | null;
-  assets: UpdateAsset[];
+  /** Files for this system, the best match first. */
+  downloads: UpdateDownload[];
 }
-
-/**
- * How the running copy was installed. Everything except `manual` can download,
- * verify and install updates in-app; `manual` (portable archives, Flatpak, dev
- * builds) falls back to opening the download page.
- */
-export type UpdateInstallKind = 'nsis' | 'appimage' | 'deb' | 'rpm' | 'manual';
 
 /** Progress of an in-app update, streamed from the backend. */
 export type UpdateProgress =
@@ -512,7 +508,6 @@ export interface Backend {
   revealInFolder(path: string): Promise<void>;
   appVersion(): Promise<string>;
   checkForUpdates(): Promise<UpdateInfo>;
-  updateInstallKind(): Promise<UpdateInstallKind>;
-  /** Downloads, verifies and installs the latest release, then restarts the app (does not resolve on success). */
+  /** Installs the newest release, then closes the app and opens the new version. */
   installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void>;
 }

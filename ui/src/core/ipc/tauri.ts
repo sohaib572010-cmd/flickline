@@ -35,7 +35,6 @@ import type {
   Quality,
   RelinkCandidate,
   UpdateInfo,
-  UpdateInstallKind,
   UpdateProgress,
   PlayerWindowControls,
   WindowControls,
@@ -736,9 +735,6 @@ export class TauriBackend implements Backend {
   }
   checkForUpdates(): Promise<UpdateInfo> {
     return invoke('check_for_updates');
-  }
-  updateInstallKind(): Promise<UpdateInstallKind> {
-    return invoke('update_install_kind');
   }
   installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
     const channel = new Channel<UpdateProgress>();

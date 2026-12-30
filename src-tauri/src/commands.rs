@@ -751,7 +751,7 @@ pub fn open_path(handle: tauri::AppHandle, path: String) -> Res<()> {
 
 #[tauri::command]
 pub fn open_url(handle: tauri::AppHandle, url: String) -> Res<()> {
-    if !crate::updater::is_safe_https_url(&url) {
+    if !cl_update::is_https_url(&url) {
         return Err(AppError::Internal("Only https:// URLs can be opened".to_owned()));
     }
     handle.opener().open_url(&url, None::<&str>).map_err(|e| AppError::Internal(e.to_string()))
@@ -779,25 +779,20 @@ pub fn bench_report(handle: tauri::AppHandle, report: serde_json::Value) {
 
 #[tauri::command]
 pub fn app_version() -> String {
-    crate::updater::CURRENT_VERSION.to_owned()
+    crate::update::CURRENT_VERSION.to_owned()
 }
 
 #[tauri::command]
-pub async fn check_for_updates() -> Res<crate::updater::UpdateInfo> {
-    crate::updater::check_for_updates().await.map_err(AppError::Internal)
-}
-
-#[tauri::command]
-pub fn update_install_kind() -> crate::self_update::InstallKind {
-    crate::self_update::detect_install_kind()
+pub async fn check_for_updates() -> Res<crate::update::UpdateInfo> {
+    crate::update::check().await.map_err(AppError::Invalid)
 }
 
 #[tauri::command]
 pub async fn install_update(
     handle: tauri::AppHandle,
-    on_progress: tauri::ipc::Channel<crate::self_update::UpdateProgress>,
+    on_progress: tauri::ipc::Channel<crate::update::UpdateProgress>,
 ) -> Res<()> {
-    crate::self_update::install_latest(handle, on_progress).await.map_err(AppError::Internal)
+    crate::update::install(handle, on_progress).await.map_err(AppError::Invalid)
 }
 
 #[tauri::command]

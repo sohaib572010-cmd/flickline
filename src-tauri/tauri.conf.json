@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Flickline",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "org.flickline.Flickline",
   "build": {
     "frontendDist": "../ui/dist",
@@ -49,16 +49,23 @@
       "../assets/fonts": "fonts"
     },
     "linux": {
-      "deb": { "depends": ["ffmpeg"], "desktopTemplate": "../packaging/flickline.desktop" },
-      "rpm": { "depends": ["/usr/bin/ffmpeg"], "desktopTemplate": "../packaging/flickline.desktop" }
+      "deb": { "depends": ["ffmpeg"], "recommends": ["pkexec"], "desktopTemplate": "../packaging/flickline.desktop",
+        "files": {
+          "/usr/libexec/flickline-update-helper": "../target/release/flickline-update-helper",
+          "/usr/share/polkit-1/actions/org.flickline.update.policy": "../packaging/linux/org.flickline.update.policy"
+        }
+      },
+      "rpm": { "depends": ["/usr/bin/ffmpeg"], "recommends": ["polkit"], "desktopTemplate": "../packaging/flickline.desktop",
+        "files": {
+          "/usr/libexec/flickline-update-helper": "../target/release/flickline-update-helper",
+          "/usr/share/polkit-1/actions/org.flickline.update.policy": "../packaging/linux/org.flickline.update.policy"
+        }
+      }
     }
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMxQzJGMUNFNTJDMkNCMzQKUldRMHk4SlN6dkhDTWVKZHZuME5zMWRYV0pEbjdodlRCQUZKcXJUUUxub25qTkFtQ09vT3JSQ0cK",
-      "endpoints": ["https://github.com/sohaib572010-cmd/flickline/releases/latest/download/latest.json"],
-      "requireSignedVersion": true,
-      "windows": { "installMode": "passive" }
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMxQzJGMUNFNTJDMkNCMzQKUldRMHk4SlN6dkhDTWVKZHZuME5zMWRYV0pEbjdodlRCQUZKcXJUUUxub25qTkFtQ09vT3JSQ0cK"
     }
   }
 }

@@ -79,6 +79,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.1.0" date="2026-12-31">
+      <description>
+        <p>Updating is one click: no passwords, and Flickline opens again by itself with the new version.</p>
+        <ul>
+          <li>Updates no longer fail on current Fedora versions</li>
+          <li>Interrupted downloads continue instead of starting over</li>
+          <li>On Windows the files of the old version are removed</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-30">
       <description>
         <p>Editing, text, sound and export are rebuilt for speed and precision.</p>

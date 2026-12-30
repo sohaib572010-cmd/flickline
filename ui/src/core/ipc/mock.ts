@@ -33,7 +33,6 @@ import type {
   Quality,
   RelinkCandidate,
   UpdateInfo,
-  UpdateInstallKind,
   PlayerWindowControls,
   WindowControls,
   MulticamRequest,
@@ -1358,17 +1357,13 @@ export class MockBackend implements Backend {
     return {
       currentVersion: UI_VERSION,
       latestVersion: UI_VERSION,
-      tagName: `v${UI_VERSION}`,
       updateAvailable: false,
+      installKind: 'manual',
       releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/latest',
-      releaseName: `Flickline v${UI_VERSION}`,
       releaseNotes: null,
       publishedAt: null,
-      assets: [],
+      downloads: [],
     };
-  }
-  async updateInstallKind(): Promise<UpdateInstallKind> {
-    return 'manual';
   }
   async installUpdate(): Promise<void> {
     throw new Error('In-app updates are only available in the desktop app');

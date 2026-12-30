@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { setBackend } from '../src/core/ipc';
-import type { Backend, UpdateInfo, UpdateInstallKind, UpdateProgress } from '../src/core/ipc/backend';
+import type { Backend, ExportJob, UpdateInfo, UpdateProgress } from '../src/core/ipc/backend';
 import type { AppSettings } from '../src/core/ipc/model';
+import { installExports } from '../src/core/store/exports';
 import { setUi, ui } from '../src/core/store/ui';
 import {
   appVersion,
@@ -11,7 +12,6 @@ import {
   installUpdate,
   isInstallingUpdate,
   hasAvailableUpdate,
-  refreshInstallKind,
   resetUpdaterStateForTest,
   scheduleStartupUpdateCheck,
   skipUpdateVersion,
@@ -22,22 +22,20 @@ import { UpdateDialog } from '../src/features/updates/UpdateDialog';
 const SAMPLE_UPDATE: UpdateInfo = {
   currentVersion: '0.1.1',
   latestVersion: '0.2.0',
-  tagName: 'v0.2.0',
   updateAvailable: true,
+  installKind: 'manual',
   releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/tag/v0.2.0',
-  releaseName: 'Flickline v0.2.0',
   releaseNotes: '### Highlights in v0.2.0\n- **Faster timeline:** Snappier scrubbing\n- Bug fixes',
   publishedAt: '2026-12-10T10:00:00Z',
-  assets: [
+  downloads: [
     {
       name: 'Flickline-linux-x86_64.AppImage',
-      downloadUrl:
-        'https://github.com/sohaib572010-cmd/flickline/releases/download/v0.2.0/Flickline-linux-x86_64.AppImage',
+      url: 'https://github.com/sohaib572010-cmd/flickline/releases/download/v0.2.0/Flickline-linux-x86_64.AppImage',
       size: 48 * 1024 * 1024,
     },
     {
       name: 'Flickline-linux-amd64.deb',
-      downloadUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/download/v0.2.0/Flickline-linux-amd64.deb',
+      url: 'https://github.com/sohaib572010-cmd/flickline/releases/download/v0.2.0/Flickline-linux-amd64.deb',
       size: 42 * 1024 * 1024,
     },
   ],
@@ -46,13 +44,12 @@ const SAMPLE_UPDATE: UpdateInfo = {
 const UP_TO_DATE: UpdateInfo = {
   currentVersion: '0.1.1',
   latestVersion: '0.1.1',
-  tagName: 'v0.1.1',
   updateAvailable: false,
+  installKind: 'manual',
   releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/tag/v0.1.1',
-  releaseName: 'Flickline v0.1.1',
   releaseNotes: null,
   publishedAt: null,
-  assets: [],
+  downloads: [],
 };
 
 function makeSettings(checkUpdates: boolean): AppSettings {
@@ -87,7 +84,6 @@ function stubBackend(overrides: Partial<Backend>): {
     getSettings: vi.fn<() => Promise<AppSettings>>().mockResolvedValue(makeSettings(true)),
     checkForUpdates: check,
     openUrl,
-    updateInstallKind: vi.fn<() => Promise<UpdateInstallKind>>().mockResolvedValue('manual'),
     installUpdate: vi.fn().mockRejectedValue(new Error('not supported')),
     ...overrides,
   } as unknown as Backend;
@@ -197,7 +193,7 @@ describe('version checker', () => {
     expect(screen.getByText('Debian / Ubuntu (.deb)')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Download update'));
-    expect(openUrl).toHaveBeenCalledWith(SAMPLE_UPDATE.assets[0]?.downloadUrl);
+    expect(openUrl).toHaveBeenCalledWith(SAMPLE_UPDATE.downloads[0]?.url);
 
     fireEvent.click(screen.getByText('View release page on GitHub'));
     expect(openUrl).toHaveBeenCalledWith(SAMPLE_UPDATE.releaseUrl);
@@ -209,12 +205,6 @@ describe('version checker', () => {
     view.unmount();
   });
 
-  it('treats a failing install-kind query as a manual installation', async () => {
-    stubBackend({ updateInstallKind: vi.fn().mockRejectedValue(new Error('old backend')) });
-    expect(await refreshInstallKind()).toBe('manual');
-    expect(canInstallInApp()).toBe(false);
-  });
-
   it('installs in-app with progress when the installation supports it', async () => {
     let report: ((p: UpdateProgress) => void) | undefined;
     let fail: ((e: Error) => void) | undefined;
@@ -224,8 +214,7 @@ describe('version checker', () => {
     });
     const openUrl = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined);
     stubBackend({
-      checkForUpdates: vi.fn().mockResolvedValue(SAMPLE_UPDATE),
-      updateInstallKind: vi.fn().mockResolvedValue('appimage'),
+      checkForUpdates: vi.fn().mockResolvedValue({ ...SAMPLE_UPDATE, installKind: 'rpm' }),
       installUpdate: install,
       openUrl,
     });
@@ -255,17 +244,69 @@ describe('version checker', () => {
     expect(isInstallingUpdate()).toBe(false);
     expect(updateInstallError()).toBe('signature mismatch');
     fireEvent.click(screen.getByText('Download manually'));
-    expect(openUrl).toHaveBeenCalledWith(SAMPLE_UPDATE.assets[0]?.downloadUrl);
+    expect(openUrl).toHaveBeenCalledWith(SAMPLE_UPDATE.downloads[0]?.url);
 
     view.unmount();
   });
 
-  it('does not start an in-app install for manual installations', async () => {
+  it('does not install by itself when this copy cannot', async () => {
     const install = vi.fn().mockResolvedValue(undefined);
-    stubBackend({ installUpdate: install });
-    await refreshInstallKind();
+    stubBackend({ checkForUpdates: vi.fn().mockResolvedValue(SAMPLE_UPDATE), installUpdate: install });
+    await checkForUpdates({ silent: true });
+    expect(canInstallInApp()).toBe(false);
     await installUpdate();
     expect(install).not.toHaveBeenCalled();
-    await waitFor(() => expect(isInstallingUpdate()).toBe(false));
+  });
+
+  it('waits for exports', async () => {
+    const install = vi.fn().mockResolvedValue(undefined);
+    let report: ((jobs: ExportJob[]) => void) | undefined;
+    stubBackend({
+      checkForUpdates: vi.fn().mockResolvedValue({ ...SAMPLE_UPDATE, installKind: 'rpm' }),
+      installUpdate: install,
+      onExportJobs: (cb: (jobs: ExportJob[]) => void) => {
+        report = cb;
+        return () => undefined;
+      },
+      exportJobs: vi.fn().mockResolvedValue([]),
+    });
+    const stop = installExports();
+    report?.([{ id: 'j', state: 'running', path: '/a.mp4' } as unknown as ExportJob]);
+    await checkForUpdates({ silent: true });
+    await installUpdate();
+    expect(install).not.toHaveBeenCalled();
+    report?.([]);
+    await installUpdate();
+    expect(install).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it.each([
+    ['0.2.0', 'info', 'was updated to v0.2.0'],
+    ['0.1.1', 'error', 'v0.2.0 was not installed'],
+  ])('tells after the restart how the update went (now v%s)', async (running, kind, text) => {
+    vi.useFakeTimers();
+    stubBackend({
+      checkForUpdates: vi.fn().mockResolvedValue({ ...SAMPLE_UPDATE, installKind: 'rpm' }),
+      installUpdate: vi.fn().mockResolvedValue(undefined),
+      appVersion: vi.fn().mockResolvedValue(running),
+      getSettings: vi.fn().mockResolvedValue(makeSettings(false)),
+    });
+    await checkForUpdates({ silent: true });
+    await installUpdate();
+    expect(isInstallingUpdate()).toBe(true);
+
+    scheduleStartupUpdateCheck(50)();
+    const stop = scheduleStartupUpdateCheck(50);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ui.toast?.kind).toBe(kind);
+    expect(ui.toast?.text).toContain(text);
+
+    // Said once.
+    setUi('toast', null);
+    scheduleStartupUpdateCheck(50);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ui.toast).toBeNull();
+    stop();
   });
 });

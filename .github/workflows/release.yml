@@ -1,13 +1,16 @@
 # Release pipeline.
 #   * build-linux   — AppImage, .deb, .rpm, portable .tar.gz on Ubuntu 22.04 (glibc 2.35 baseline).
 #   * build-windows — NSIS installer + portable .zip (x64, WebView2), with a bundled ffmpeg build.
-#   * Both build jobs sign the AppImage/.deb/.rpm/NSIS bundles for the in-app updater
-#     (secrets TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD; public key in
-#     src-tauri/tauri.conf.json) and emit an `updater-*.json` fragment with URL + signature.
-#   * publish       — merges the fragments into `latest.json` (read by the app at
-#                     /releases/latest/download/latest.json) and attaches everything to the GitHub release. Runs on a `v*` tag push, or on a
-#                     manual dispatch with `publish: true`. A dispatch without it only produces
-#                     downloadable workflow artifacts (for testing builds before a release).
+#   * Both build jobs sign the packages for the in-app updates (ADR-0022) with the secrets
+#     TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD. The public key is in
+#     crates/cl-update/src/signature.rs and src-tauri/tauri.conf.json.
+#   * test-linux-update and a step of build-windows install the previous release and update it
+#     to this one. Nothing is published if that fails.
+#   * publish       — writes `latest.json`, which installed copies read from
+#                     /releases/latest/download/latest.json, and attaches everything to the GitHub
+#                     release. Runs on a `v*` tag push, or on a manual dispatch with
+#                     `publish: true`. A dispatch without it only builds and tests.
+# The text of the release is .github/release-notes.md; its "What's new" is shown in the app.
 name: Release
 
 on:
@@ -19,7 +22,7 @@ on:
       tag:
         description: "Release tag (e.g. v0.1.3)"
         required: true
-        default: "v1.0.0"
+        default: "v1.1.0"
       publish:
         description: "Publish the GitHub release (otherwise only build artifacts)"
         type: boolean
@@ -37,6 +40,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check that the tag is the version
+        run: |
+          for f in Cargo.toml src-tauri/Cargo.toml; do
+            grep -m1 '^version' "$f" | grep -Fx "version = \"${RELEASE_TAG#v}\""
+          done
+          for f in src-tauri/tauri.conf.json ui/package.json; do
+            test "$(jq -r .version "$f")" = "${RELEASE_TAG#v}"
+          done
 
       - name: Install system build dependencies
         run: |
@@ -73,8 +85,14 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
-      - name: Build headless CLI (flickline-cli)
-        run: cargo build --release -p cl-cli
+      # The update helper goes into the .deb and .rpm (tauri.conf.json). The second one believes
+      # that an old version is installed; only test-linux-update uses it.
+      - name: Build headless CLI and update helper
+        run: |
+          FLICKLINE_BUILD_INSTALLED_VERSION=0.0.1 cargo build --release -p cl-update
+          mkdir -p update-test
+          mv target/release/flickline-update-helper update-test/
+          cargo build --release -p cl-cli -p cl-update
 
       - name: Build Tauri bundles (AppImage, deb, rpm)
         env:
@@ -152,6 +170,8 @@ jobs:
               "linux-x86_64-rpm":      { signature: ($rpm | gsub("\\s"; "")),      url: "\($base)/Flickline-linux-x86_64.rpm" }
             }' > "$GITHUB_WORKSPACE/updater/updater-linux.json"
           cat "$GITHUB_WORKSPACE/updater/updater-linux.json"
+          cp "$DEB.sig" "$GITHUB_WORKSPACE/update-test/deb.sig"
+          cp "$RPM.sig" "$GITHUB_WORKSPACE/update-test/rpm.sig"
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
@@ -166,6 +186,47 @@ jobs:
           name: updater-linux
           path: updater/updater-linux.json
           if-no-files-found: error
+
+      - name: Upload update test
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-update-linux
+          path: update-test/*
+          if-no-files-found: error
+
+  test-linux-update:
+    name: Update on ${{ matrix.image }}
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "fedora:latest", type: rpm, file: Flickline-linux-x86_64.rpm }
+          - { image: "debian:12", type: deb, file: Flickline-linux-amd64.deb }
+          - { image: "ubuntu:24.04", type: deb, file: Flickline-linux-amd64.deb }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: flickline-linux
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-update-linux
+          path: update-test
+      - name: Update the previous release to this one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName \
+            --jq "map(.tagName) | map(select(. != \"$RELEASE_TAG\"))[0]")
+          gh release download "$previous" --pattern "${{ matrix.file }}" --dir old
+          chmod +x update-test/flickline-update-helper
+          docker run --rm -v "$PWD:/w:ro" -w /w "${{ matrix.image }}" scripts/test-linux-update.sh \
+            "old/${{ matrix.file }}" "new/${{ matrix.file }}" "update-test/${{ matrix.type }}.sig" \
+            update-test/flickline-update-helper "${RELEASE_TAG#v}"
 
   build-windows:
     name: Build Windows installer (x64)
@@ -300,6 +361,19 @@ jobs:
           } | Set-Content "$out/SHA256SUMS-windows.txt"
           Get-Content "$out/SHA256SUMS-windows.txt"
 
+      - name: Update the previous release to this one
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $previous = gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' |
+            Where-Object { $_ -ne $env:RELEASE_TAG } | Select-Object -First 1
+          gh release download $previous --pattern Flickline-windows-x64-setup.exe --dir old
+          scripts/test-windows-update.ps1 -Old old/Flickline-windows-x64-setup.exe `
+            -New dist-release/Flickline-windows-x64-setup.exe -Version $env:RELEASE_TAG.TrimStart('v')
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -316,7 +390,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [build-linux, build-windows]
+    needs: [build-linux, build-windows, test-linux-update]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     runs-on: ubuntu-22.04
     steps:
@@ -336,20 +410,26 @@ jobs:
           path: updater
           merge-multiple: true
 
-      # latest.json is what installed copies poll (releases/latest/download/latest.json).
-      # `version` must match the version recorded in each signature (requireSignedVersion).
-      - name: Assemble updater manifest (latest.json)
+      # Format: crates/cl-update/src/manifest.rs. Copies from 0.1.4 to 1.0.0 read it as well.
+      - name: Write latest.json
         run: |
           set -euo pipefail
-          VERSION="${RELEASE_TAG#v}"
+          awk '/^### /{on=0} /^### What.s new/{on=1;next} on' .github/release-notes.md > notes.md
+          test -s notes.md
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+          (cd dist-release && stat -c '%n %s' Flickline-*) \
+            | jq -R --arg base "$base" 'split(" ") | {name: .[0], url: "\($base)/\(.[0])", size: (.[1] | tonumber)}' \
+            | jq -s . > downloads.json
           jq -s \
-            --arg version "$VERSION" \
-            --arg notes "Flickline $RELEASE_TAG — see https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}" \
+            --arg version "${RELEASE_TAG#v}" \
+            --rawfile notes notes.md \
+            --slurpfile downloads downloads.json \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{ version: $version, notes: $notes, pub_date: $date, platforms: (add) }' \
+            '{ version: $version, notes: $notes, pub_date: $date, platforms: add, downloads: $downloads[0] }' \
             updater/updater-linux.json updater/updater-windows.json > dist-release/latest.json
-          jq -e '.platforms | has("windows-x86_64-nsis") and has("linux-x86_64-appimage") and has("linux-x86_64-deb") and has("linux-x86_64-rpm")' dist-release/latest.json
           cat dist-release/latest.json
+          jq -e '(.platforms | has("windows-x86_64-nsis") and has("linux-x86_64-appimage")
+                  and has("linux-x86_64-deb") and has("linux-x86_64-rpm")) and (.downloads | length) == 6' dist-release/latest.json
 
       - name: Merge checksums
         run: |
@@ -364,63 +444,12 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$RELEASE_TAG"
-          cat > /tmp/release-notes.md << 'EOF'
-          ## Flickline — Offline GPU-Accelerated Video Editor for Linux & Windows
-
-          Fast, 100% offline multi-track video editor built with Rust + `wgpu` and SolidJS + Tauri 2. Includes video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, 51 GPU effects, 42 transitions, 39 3D LUT filters, full color grading, styled text & captions, light & dark themes, and hardware-accelerated export.
-
-          ### Highlights in v1.0.0
-          Editing, text, sound and export are rebuilt for speed and precision.
-
-          - **Instant editing.** Drags, sliders and typing show at once, and each is a single undo step.
-          - **Text on the canvas.** Write and style text directly on the picture, also when it is turned or right-to-left.
-          - **Timeline tools.** Ripple, roll, slip and slide, J and L cuts, solo, marker lists, compounds that open in place, and a source monitor with insert and overwrite.
-          - **Audio.** Mixer with equaliser, compressor, reverb, ducking and voice-over takes.
-          - **Visuals.** Mask lists, drawn masks, track mattes, corner pin, shapes, scopes, pan and zoom, smooth slow motion.
-          - **Export.** A background queue, more formats and more hardware encoders.
-          - **Workflow.** OpenTimelineIO, FCPXML and EDL, project packages, command palette, workspaces, second player window.
-          - **Language and accessibility.** Arabic interface, keyboard access to clips, interface size, safe mode and diagnostics.
-
-          ### Before you update
-          - **Projects saved by v1.0.0 cannot be opened by v0.1.5 or earlier.** The file from before is kept as `project.v1.json`.
-          - Some clips may look different: alignment of several text lines, speech bubbles, crop angles, image canvas backgrounds and curves per clip are now drawn, and text turned by 90 degrees is no longer squashed.
-          - Files with several sound tracks play the first one. Proxies are made automatically for heavy files (change this in the project settings).
-          - The interface follows the system language.
-
-          > **Updating:** v0.1.4 and later can install this version from inside the app (Windows installer, AppImage, .deb, .rpm). From v0.1.3 or earlier, and for the portable and Flatpak builds, download it from the table below.
-
-          ### Direct One-Click Downloads
-
-          #### Linux (x86_64)
-
-          Built on **Ubuntu 22.04 LTS (glibc 2.35)** for broad compatibility across modern x86_64 Linux distributions (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, Rocky/AlmaLinux, NixOS, Void, Gentoo, and more).
-
-          | Package | Supported Distributions | How to Use |
-          |---|---|---|
-          | **`Flickline-linux-x86_64.AppImage`** | **Universal — All Linux distros** | Download, run `chmod +x Flickline-linux-x86_64.AppImage && ./Flickline-linux-x86_64.AppImage` (or double-click) |
-          | **`Flickline-linux-amd64.deb`** | Debian 12+, Ubuntu 22.04+, Linux Mint, Pop!_OS, Zorin, elementary | `sudo apt install ./Flickline-linux-amd64.deb` |
-          | **`Flickline-linux-x86_64.rpm`** | Fedora 38+, RHEL 9+, Rocky/AlmaLinux, openSUSE | `sudo dnf install ./Flickline-linux-x86_64.rpm` |
-          | **`Flickline-linux-x86_64.tar.gz`** | Arch Linux, EndeavourOS, CachyOS, Gentoo, Void, & CLI users | Extract & run `./flickline` or `./install.sh` (includes `flickline-cli`) |
-
-          > **Linux requirement:** `ffmpeg` installed on your system (`sudo apt install ffmpeg` / `sudo dnf install ffmpeg-free` / `sudo pacman -S ffmpeg`).
-
-          #### Windows (10 / 11, x64)
-
-          | Package | Format | How to Use |
-          |---|---|---|
-          | **`Flickline-windows-x64-setup.exe`** | **Installer (NSIS)** | Per-user installer (no admin rights required); installs WebView2 runtime if missing |
-          | **`Flickline-windows-x64-portable.zip`** | **Portable Archive** | Unzip anywhere and run `flickline.exe` (includes `flickline-cli.exe`) |
-
-          > **Bundled FFmpeg on Windows:** Windows packages include an unmodified, separately executed GPL shared build of FFmpeg ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), license in `ffmpeg/LICENSE.txt`, source at [ffmpeg.org](https://ffmpeg.org/download.html)) — nothing else to install.
-
-          Verify downloads with `SHA256SUMS.txt`. See [`docs/DOCUMENTATION.md`](https://github.com/sohaib572010-cmd/flickline/blob/main/docs/DOCUMENTATION.md) for full documentation.
-          EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-release/* --clobber
-            gh release edit "$TAG" --notes-file /tmp/release-notes.md
+            gh release edit "$TAG" --notes-file .github/release-notes.md
           else
-            gh release create "$TAG" dist-release/* \
+            gh release create "$TAG" dist-release/* --target "$GITHUB_SHA" \
               --title "Flickline $TAG" \
-              --notes-file /tmp/release-notes.md
+              --notes-file .github/release-notes.md
           fi

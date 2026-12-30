@@ -268,6 +268,7 @@ See [**`docs/DOCUMENTATION.md`**](docs/DOCUMENTATION.md) for the complete user &
 | `crates/cl-assets` | Built-in effects, transitions, 3D LUT recipes, SFX, stickers, text presets |
 | `crates/cl-project-io` | Persistence, autosave, backups, crash recovery, migrations, SRT/VTT/LRC captions |
 | `crates/cl-app` | Headless application core wrapped by the desktop shell |
+| `crates/cl-update` | Release manifest, package signatures, and the helper that installs `.rpm` and `.deb` updates |
 | `crates/cl-cli` | `flickline-cli` headless tool (probe, render, export, benchmarks) |
 | `crates/cl-wasm`, `crates/cl-bindings` | WebAssembly model for browser mock mode & Specta TypeScript type generation |
 | `src-tauri/` | Tauri 2 desktop shell, IPC commands, events, `cl-frame://` & `cl-media://` custom schemes |

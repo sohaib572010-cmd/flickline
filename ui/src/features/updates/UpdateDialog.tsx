@@ -1,7 +1,7 @@
-import { For, Show, onMount, type JSX } from 'solid-js';
+import { For, Show, type JSX } from 'solid-js';
 import { Dialog } from '../../components/Controls';
 import { Icon } from '../../components/Icon';
-import type { UpdateAsset, UpdateInstallKind, UpdateProgress } from '../../core/ipc/backend';
+import type { UpdateDownload, UpdateProgress } from '../../core/ipc/backend';
 import { t } from '../../core/i18n';
 import {
   canInstallInApp,
@@ -9,11 +9,10 @@ import {
   isInstallingUpdate,
   latestUpdateInfo,
   openUpdateDownload,
-  refreshInstallKind,
   skipUpdateVersion,
   updateInstallError,
-  updateInstallKind,
   updateInstallProgress,
+  updateWaitsForExport,
 } from '../../core/updater';
 
 function formatBytes(bytes: number): string {
@@ -29,34 +28,15 @@ function formatDate(iso: string | null): string | null {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function assetLabel(asset: UpdateAsset): string {
-  const lower = asset.name.toLowerCase();
-  if (lower.endsWith('.appimage')) return t('Linux AppImage (Universal)');
-  if (lower.endsWith('.deb')) return t('Debian / Ubuntu (.deb)');
-  if (lower.endsWith('.rpm')) return t('Fedora / RHEL (.rpm)');
-  if (lower.endsWith('.tar.gz')) return t('Portable Archive (.tar.gz)');
-  if (lower.endsWith('.exe')) return t('Windows Installer (.exe)');
-  if (lower.endsWith('.msi')) return t('Windows Installer (.msi)');
-  if (lower.endsWith('.zip')) return t('Windows Portable (.zip)');
-  if (lower.endsWith('.dmg')) return t('macOS Disk Image (.dmg)');
-  return asset.name;
-}
-
-/** Explains what "Update now" will do for this kind of installation. */
-function installCopy(kind: UpdateInstallKind): string {
-  switch (kind) {
-    case 'nsis':
-      return t(
-        'Flickline will download the update, verify its signature, save your project and run the installer. The app reopens automatically when it finishes.',
-      );
-    case 'deb':
-    case 'rpm':
-      return t(
-        'Flickline will download the update, verify its signature and install the system package. You will be asked for your password, then the app restarts.',
-      );
-    default:
-      return t('Flickline will download the update, verify its signature, save your project and restart itself.');
-  }
+function downloadLabel(file: UpdateDownload): string {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.appimage')) return t('Linux AppImage (Universal)');
+  if (name.endsWith('.deb')) return t('Debian / Ubuntu (.deb)');
+  if (name.endsWith('.rpm')) return t('Fedora / RHEL (.rpm)');
+  if (name.endsWith('.tar.gz')) return t('Portable Archive (.tar.gz)');
+  if (name.endsWith('.exe')) return t('Windows Installer (.exe)');
+  if (name.endsWith('.zip')) return t('Windows Portable (.zip)');
+  return file.name;
 }
 
 function progressPercent(p: UpdateProgress | null): number | null {
@@ -106,20 +86,14 @@ function summarizeNotes(raw: string | null): string[] {
 }
 
 export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
-  const info = (): ReturnType<typeof latestUpdateInfo> => latestUpdateInfo();
-  const primaryAsset = (): UpdateAsset | undefined => info()?.assets[0];
-  const primaryUrl = (): string => primaryAsset()?.downloadUrl ?? info()?.releaseUrl ?? '';
+  const info = latestUpdateInfo;
   const notes = (): string[] => summarizeNotes(info()?.releaseNotes ?? null);
   const published = (): string | null => formatDate(info()?.publishedAt ?? null);
+  const busy = isInstallingUpdate;
+  const byHand = (): boolean => !canInstallInApp() || !!updateInstallError();
 
-  const busy = (): boolean => isInstallingUpdate();
-  const inApp = (): boolean => canInstallInApp() && !updateInstallError();
-
-  onMount(() => void refreshInstallKind());
-
-  const onDownload = (url: string): void => {
-    if (!url) return;
-    void openUpdateDownload(url);
+  const onDownload = (url: string | undefined): void => {
+    if (url) void openUpdateDownload(url);
   };
 
   const onSkip = (): void => {
@@ -128,7 +102,7 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
     props.onClose();
   };
 
-  // The install cannot be cancelled once started; keep the dialog open until the app restarts.
+  // An installation runs to its end; the dialog stays until the app closes.
   const onClose = (): void => {
     if (!busy()) props.onClose();
   };
@@ -148,15 +122,19 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
           </button>
           <Show when={info()}>
             <Show
-              when={inApp()}
+              when={!byHand()}
               fallback={
-                <button class="btn primary" onClick={() => onDownload(primaryUrl())}>
+                <button class="btn primary" onClick={() => onDownload(info()?.downloads[0]?.url ?? info()?.releaseUrl)}>
                   <Icon name="Download" size={14} />
                   {updateInstallError() ? t('Download manually') : t('Download update')}
                 </button>
               }
             >
-              <button class="btn primary" disabled={busy()} onClick={() => void installUpdate()}>
+              <button
+                class="btn primary"
+                disabled={busy() || updateWaitsForExport()}
+                onClick={() => void installUpdate()}
+              >
                 <Icon name="RefreshCw" size={14} />
                 {busy() ? t('Updating…') : t('Update now')}
               </button>
@@ -173,9 +151,7 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
                 <Icon name="ArrowUpCircle" size={22} />
               </span>
               <div class="update-meta">
-                <div class="update-heading">
-                  {u().releaseName ?? t('Flickline {tagName}', { tagName: u().tagName })}
-                </div>
+                <div class="update-heading">{`Flickline v${u().latestVersion}`}</div>
                 <div class="update-versions muted">
                   <span class="mono">v{u().currentVersion}</span>
                   <span aria-hidden="true">→</span>
@@ -195,7 +171,13 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
                 </p>
               }
             >
-              <p class="update-copy">{installCopy(updateInstallKind())}</p>
+              <p class="update-copy">
+                {t('Your project is saved, then Flickline closes and opens again with the new version.')}
+              </p>
+            </Show>
+
+            <Show when={canInstallInApp() && !busy() && updateWaitsForExport()}>
+              <p class="update-copy">{t('Finish or cancel the export first, then update')}</p>
             </Show>
 
             <Show when={busy()}>
@@ -234,17 +216,17 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
               </div>
             </Show>
 
-            <Show when={u().assets.length > 0}>
+            <Show when={byHand() && u().downloads.length > 0}>
               <div class="update-section">
                 <div class="update-section-title">{t('Direct downloads')}</div>
                 <div class="update-assets">
-                  <For each={u().assets}>
-                    {(asset) => (
-                      <button class="update-asset-row" onClick={() => onDownload(asset.downloadUrl)}>
+                  <For each={u().downloads}>
+                    {(file) => (
+                      <button class="update-asset-row" onClick={() => onDownload(file.url)}>
                         <Icon name="Download" size={14} />
-                        <span class="update-asset-name">{assetLabel(asset)}</span>
-                        <Show when={asset.size > 0}>
-                          <span class="mono muted update-asset-size">{formatBytes(asset.size)}</span>
+                        <span class="update-asset-name">{downloadLabel(file)}</span>
+                        <Show when={file.size > 0}>
+                          <span class="mono muted update-asset-size">{formatBytes(file.size)}</span>
                         </Show>
                       </button>
                     )}

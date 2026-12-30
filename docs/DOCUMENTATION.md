@@ -76,6 +76,19 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 - **Bundled FFmpeg:** Windows packages include an unmodified GPL shared build of FFmpeg (`ffmpeg/ffmpeg.exe`, `ffmpeg/ffprobe.exe`, DLLs, and `ffmpeg/LICENSE.txt`) — nothing else to install.
 - **Runtime:** Uses the Microsoft Edge WebView2 runtime pre-installed on Windows 10/11 and DirectX 12 / Vulkan via `wgpu`.
 
+### Updates
+
+Flickline looks for a new release at startup (switch it off in **Settings**) or with **Menu → Check for updates…**. **Update now** downloads it, checks its signature, saves the project, replaces the old version and opens the new one.
+
+| Installed as | What happens |
+|---|---|
+| `.rpm`, `.deb` | The system package is replaced, without a password for the person at the computer |
+| AppImage | The file is replaced where it is |
+| Windows installer | The new installer runs by itself, without administrator rights |
+| `.tar.gz`, portable `.zip`, Flatpak, Silverblue | The dialog offers the right download |
+
+From v1.0.0 or earlier on Fedora, install the new `.rpm` once by hand: `sudo dnf install ./Flickline-linux-x86_64.rpm`. How it works: [ADR-0022](adr/0022-updates.md).
+
 ### Runtime Requirements
 
 - **OS:** 64-bit Linux (x86_64, Wayland or X11) or 64-bit Windows 10 / 11 (x64).
@@ -229,6 +242,7 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 | `crates/cl-project-io` | Atomic persistence, autosave, rotating backups, crash recovery, schema migrations, cross-platform paths (Linux XDG / Windows Known Folders), media relinking, SRT/VTT/LRC captions |
 | `crates/cl-app` | Headless application controller orchestrating all subsystems, GPU-rendered effect/transition/filter thumbnailer (`fxthumb`), smart editing tools; wrapped by the Tauri shell and testable without a GUI |
 | `crates/cl-cli` | `flickline-cli` scriptable headless CLI for media probing, project creation, frame rendering, proxy generation, export, and benchmarking |
+| `crates/cl-update` | Release manifest, package signatures, and the root helper that installs `.rpm` and `.deb` updates |
 | `crates/cl-wasm` | WebAssembly compilation target of `cl-model` powering browser mock-mode UI development |
 | `crates/cl-bindings` | Automatic Specta TypeScript type generator (`ui/src/core/ipc/bindings.ts`) |
 | `src-tauri/` | Isolated Tauri 2 shell (`ADR-0014`), native file dialogs, `cl-frame://` and `cl-media://` custom URI protocols (WebKitGTK & WebView2), NSIS Windows packaging config, NVIDIA/Wayland WebKitGTK safeguards |
@@ -247,6 +261,7 @@ All major architectural decisions are recorded as Architecture Decision Records 
 - **Live Edits (`ADR-0018`):** Gestures and typing are drawn from an overlay in the same frame and committed as one command on release.
 - **Text Pipeline (`ADR-0019`):** The renderer owns text layout; the canvas editor draws caret and selection from it.
 - **Linked Editing (`ADR-0020`) and Schema 2 (`ADR-0021`):** Linked clips are kept in sync by the model; projects have a new schema number.
+- **Updates (`ADR-0022`):** Signed packages, a small polkit helper for `.rpm` and `.deb`, and a restart by the app itself.
 - **Typed IPC Contract (`ADR-0012`, `ADR-0017`):** Specta generates TypeScript definitions from Rust structs; CI enforces zero drift via `cargo run -q -p cl-bindings -- --check`.
 
 ---

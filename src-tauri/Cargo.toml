@@ -1,7 +1,7 @@
 [package]
 name = "flickline"
 description = "Flickline — a fast, offline video editor for Linux (Tauri 2 shell)"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -20,17 +20,16 @@ tauri = { version = "2.13", features = [] }
 # XDG desktop portal file pickers (Flatpak-friendly; avoids a second gtk-sys, PLAN §22).
 tauri-plugin-dialog = { version = "2.7", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-opener = "2"
-# In-app self-update (signed artifacts + latest.json on GitHub Releases); rustls only, like reqwest below.
-tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "zip"] }
 cl-app = { path = "../crates/cl-app" }
 cl-core = { path = "../crates/cl-core" }
 cl-model = { path = "../crates/cl-model" }
 cl-render = { path = "../crates/cl-render" }
 cl-export = { path = "../crates/cl-export" }
 cl-project-io = { path = "../crates/cl-project-io" }
+cl-update = { path = "../crates/cl-update" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "http2"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
@@ -38,6 +37,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 # Already in the tree through Tauri; used for the signals of a logout or shutdown.
 [target.'cfg(target_os = "linux")'.dependencies]
 tokio = { version = "1", default-features = false, features = ["signal"] }
+libc = "0.2"
 
 [features]
 # `custom-protocol` serves the bundled UI (ui/dist); `cargo tauri dev` disables

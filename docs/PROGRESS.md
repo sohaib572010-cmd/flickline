@@ -1,9 +1,9 @@
 # Flickline — implementation progress
 
-Documentation: [`docs/DOCUMENTATION.md`](DOCUMENTATION.md); architectural decisions in [`docs/adr/`](adr/) (0001–0021).
+Documentation: [`docs/DOCUMENTATION.md`](DOCUMENTATION.md); architectural decisions in [`docs/adr/`](adr/) (0001–0022).
 This file records implementation status, verified checks/measurements, and remaining host-blocked items.
 
-Last updated: 2026-12-30 (overhaul, see below). Before that: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, multicam, smart edits, Windows build & release prep).
+Last updated: 2026-12-31 (v1.1.0: new update system, [ADR-0022](adr/0022-updates.md)). Before that: 2026-12-30 (overhaul, see below). Before that: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, multicam, smart edits, Windows build & release prep).
 
 ## Overhaul (plan: [`docs/plans/OVERHAUL_PLAN.md`](plans/OVERHAUL_PLAN.md))
 
