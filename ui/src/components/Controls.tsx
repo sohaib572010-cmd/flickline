@@ -1,14 +1,17 @@
 import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { Icon } from './Icon';
+import { rtl, t } from '../core/i18n';
+import { useRowLabel } from './rowLabel';
 
 export function Toggle(props: { value: boolean; onChange: (v: boolean) => void; 'aria-label'?: string }): JSX.Element {
+  const row = useRowLabel();
   return (
     <button
       class={`toggle ${props.value ? 'on' : ''}`}
       role="switch"
       aria-checked={props.value}
-      aria-label={props['aria-label']}
+      aria-label={props['aria-label'] ?? row()}
       onClick={() => props.onChange(!props.value)}
     />
   );
@@ -56,19 +59,28 @@ export function Select<T extends string | number>(props: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
+  mixed?: boolean;
   width?: number;
+  'aria-label'?: string;
 }): JSX.Element {
+  const row = useRowLabel();
   return (
     <span class="select" style={props.width ? { width: `${props.width}px` } : undefined}>
       <select
+        aria-label={props['aria-label'] ?? row()}
         style={props.width ? { width: `${props.width}px` } : undefined}
-        value={String(props.value)}
+        value={props.mixed ? '' : String(props.value)}
         onChange={(e) => {
           const raw = e.currentTarget.value;
           const opt = props.options.find((o) => String(o.value) === raw);
           if (opt) props.onChange(opt.value);
         }}
       >
+        <Show when={props.mixed}>
+          <option value="" disabled>
+            {t('Mixed')}
+          </option>
+        </Show>
         <For each={props.options}>{(o) => <option value={String(o.value)}>{o.label}</option>}</For>
       </select>
     </span>
@@ -135,7 +147,7 @@ export function Menu(props: {
     const btn = el.querySelectorAll('button.item')[itemIndex(i)] as HTMLElement | undefined;
     if (!btn) return;
     const r = btn.getBoundingClientRect();
-    setSub({ idx: i, x: r.right + 2, y: r.top - 4 });
+    setSub({ idx: i, x: rtl ? r.left - 2 : r.right + 2, y: r.top - 4 });
   };
   const activate = (i: number): void => {
     const it = props.items[i];
@@ -174,13 +186,13 @@ export function Menu(props: {
         handled();
         move(-1);
         break;
-      case 'ArrowRight':
+      case rtl ? 'ArrowLeft' : 'ArrowRight':
         if (focus() >= 0 && props.items[focus()]?.submenu) {
           handled();
           openSub(focus());
         }
         break;
-      case 'ArrowLeft':
+      case rtl ? 'ArrowRight' : 'ArrowLeft':
         if (props.onBack) {
           handled();
           props.onBack();
@@ -200,7 +212,11 @@ export function Menu(props: {
     window.addEventListener('keydown', onKey, true);
     const r = el.getBoundingClientRect();
     if (r.bottom > window.innerHeight) el.style.top = `${Math.max(4, window.innerHeight - r.height - 4)}px`;
-    if (r.right > window.innerWidth) {
+    if (rtl && props.tree) {
+      // Submenus open towards the left, or on the other side without room there.
+      const left = props.x - r.width;
+      el.style.left = `${left >= 4 ? left : Math.min(props.x + 184, window.innerWidth - r.width - 4)}px`;
+    } else if (r.right > window.innerWidth) {
       // Submenus flip to the left of their parent when there is no room.
       const left = props.tree ? props.x - r.width - 4 - 180 : window.innerWidth - r.width - 4;
       el.style.left = `${Math.max(4, left)}px`;
@@ -244,7 +260,7 @@ export function Menu(props: {
                 {it.label}
                 <Show when={it.submenu} fallback={<span class="kbd">{it.shortcut}</span>}>
                   <span class="chev">
-                    <Icon name="ChevronRight" size={13} />
+                    <Icon name="ChevronRight" size={13} class="flip" />
                   </span>
                 </Show>
               </button>
@@ -273,6 +289,38 @@ export function Menu(props: {
   );
 }
 
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
+
+/** Keeps the focus inside an open dialog and gives it back afterwards. */
+export function holdFocus(el: HTMLElement): void {
+  const before = document.activeElement as HTMLElement | null;
+  const inside = (): HTMLElement[] =>
+    [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0);
+  if (!el.contains(document.activeElement)) {
+    const list = inside();
+    // Not the cross in the corner, if there is anything else.
+    (list.find((x) => !x.classList.contains('close')) ?? list[0] ?? el).focus({ preventScroll: true });
+  }
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Tab') return;
+    const list = inside();
+    const [first, last] = [list[0], list[list.length - 1]];
+    const at = document.activeElement;
+    if (!first || !last) return;
+    if (e.shiftKey ? at === first || !el.contains(at) : at === last || !el.contains(at)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  };
+  el.addEventListener('keydown', onKey);
+  onCleanup(() => {
+    el.removeEventListener('keydown', onKey);
+    if (before?.isConnected && (document.activeElement === document.body || el.contains(document.activeElement)))
+      before.focus({ preventScroll: true });
+  });
+}
+
 export function Dialog(props: {
   title: string;
   onClose: () => void;
@@ -280,11 +328,15 @@ export function Dialog(props: {
   children: JSX.Element;
   footer?: JSX.Element;
 }): JSX.Element {
+  let el!: HTMLDivElement;
+  onMount(() => holdFocus(el));
   return (
     <Portal>
       <div class="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
         <div
           class="dialog"
+          ref={el}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={props.title}
@@ -292,7 +344,7 @@ export function Dialog(props: {
         >
           <header>
             {props.title}
-            <button class="icon-btn close" aria-label="Close" onClick={() => props.onClose()}>
+            <button class="icon-btn close" aria-label={t('Close')} onClick={() => props.onClose()}>
               <Icon name="X" />
             </button>
           </header>
@@ -303,29 +355,6 @@ export function Dialog(props: {
         </div>
       </div>
     </Portal>
-  );
-}
-
-export function ColorField(props: {
-  value: string;
-  onChange: (hex: string) => void;
-  onStart?: () => void;
-  onEnd?: () => void;
-}): JSX.Element {
-  return (
-    <span class="colorfield">
-      <input
-        type="color"
-        value={props.value.slice(0, 7)}
-        onFocus={() => props.onStart?.()}
-        onInput={(e) => props.onChange(e.currentTarget.value)}
-        onChange={() => props.onEnd?.()}
-        onBlur={() => props.onEnd?.()}
-      />
-      <span class="mono muted" style={{ 'font-size': '11px' }}>
-        {props.value.slice(0, 7)}
-      </span>
-    </span>
   );
 }
 
@@ -348,7 +377,7 @@ export function Section(props: {
             class={`checkbox ${props.enabled ? 'on' : ''}`}
             role="checkbox"
             aria-checked={!!props.enabled}
-            aria-label={`Enable ${props.title}`}
+            aria-label={t('Enable {title}', { title: props.title })}
             onClick={() => props.onToggle?.(!props.enabled)}
           >
             {props.enabled && <Icon name="Check" size={11} />}
@@ -356,6 +385,7 @@ export function Section(props: {
         </Show>
         <button
           style={{ display: 'inline-flex', 'align-items': 'center', gap: '4px', 'font-weight': 600 }}
+          aria-expanded={open()}
           onClick={() => setOpen(!open())}
         >
           {props.title}

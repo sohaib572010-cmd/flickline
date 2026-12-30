@@ -162,17 +162,20 @@ export class FrameRing {
   }
 
   /**
-   * Playing: the latest frame with pts <= clock. Paused: the newest frame not
-   * past the playhead, so frames rendered ahead during playback never flash
-   * after a pause (the exact paused frame follows within one render).
+   * Playing: the latest frame with pts <= clock. Paused: whatever the engine
+   * rendered last for the paused playhead, even if the UI's playhead differs,
+   * so an edit is always visible. Only look-ahead frames left over from
+   * playback are held back until the exact paused frame arrives.
    */
   pick(clock: number, playing: boolean): PreviewFrame | undefined {
     if (!playing) {
+      const newest = this.frames[this.frames.length - 1];
+      if (!newest || newest.kind === 'canvas' || newest.still) return newest;
       for (let i = this.frames.length - 1; i >= 0; i--) {
         const f = this.frames[i];
         if (f && f.pts <= clock + 1) return f;
       }
-      return this.frames[this.frames.length - 1];
+      return newest;
     }
     let best: PreviewFrame | undefined;
     for (const f of this.frames) if (f.pts <= clock + 1) best = f;

@@ -1,19 +1,23 @@
-import { For, Index, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Index, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { Icon, type IconName } from '../../components/Icon';
 import { Section, Select, Tabs, Toggle, Checkbox } from '../../components/Controls';
 import { PropertyRow } from '../../components/PropertyRow';
 import { Slider } from '../../components/Slider';
 import { NumberField } from '../../components/NumberField';
 import * as A from '../../core/actions';
+import * as R from '../../core/arrange';
 import { api } from '../../core/ipc';
 import type { CustomAsset, MeterLevels } from '../../core/ipc/backend';
 import type {
   AnimKind,
+  AudioFx,
   BlendMode,
   Clip,
   ClipAnimations,
+  ColorAdjust,
+  Command,
   EffectInstance,
-  MaskShape,
+  FadeCurve,
   Speed,
   SpeedPoint,
   Stabilize,
@@ -23,13 +27,23 @@ import { project } from '../../core/store/project';
 import { jobRunning, jobStarted, jobs } from '../../core/store/jobs';
 import { setUi, toast, ui } from '../../core/store/ui';
 import { catalog } from '../../core/catalog';
-import { getPath, setProp } from '../../core/props';
+import { getPath, propStepAll, setProp, setPropAll, targets } from '../../core/props';
+import { sampleCurve } from '../../core/curve';
 import { playhead } from '../../core/store/playback';
-import { capitalize, rafThrottle } from '../../core/util';
+import { capitalize } from '../../core/util';
+import { beginLive, liveOnly, liveValue } from '../../core/live';
+import { dragPointer } from '../../core/pointer';
 import { FLICKS_PER_SECOND, formatTimecode, secondsToFlicks } from '../../core/time';
 import { fps } from '../../core/store/project';
+import { startCrop } from '../../core/crop';
+import { PAN_ZOOMS, panZoom, type PanZoom } from '../../core/panZoom';
+import * as G from '../../core/grade';
+import { pickPlace, toHsv } from '../../core/color';
+import { emptyAdjust } from '../../core/clips';
+import { patchAll, replacing } from '../../core/path';
+import { FxChain } from './audioFx';
+import { t } from '../../core/i18n';
 import { AnimRow, BoolRow, ColorRow, NumRow, ScaleRow, SelectRow, Vec2Row, gesture } from './rows';
-import { FontPicker } from './FontPicker';
 
 const vis = 'kind.visual';
 const canvasW = (): number => project.settings?.canvas.width ?? 1920;
@@ -54,76 +68,101 @@ export function fitFraction(c: Clip): { w: number; h: number } {
 }
 
 export function TransformPanel(props: { clip: Clip }): JSX.Element {
-  const scale = (): { x: number; y: number } =>
-    (getPath(props.clip, `${vis}.scale.base`) as { x: number; y: number } | undefined) ?? { x: 1, y: 1 };
-  /** Aligns an edge/centre to the canvas; `x`/`y` are -1 (left/top), 0 (centre), 1 (right/bottom). */
-  const align = (x: -1 | 0 | 1 | null, y: -1 | 0 | 1 | null): void => {
-    const v = getPath(props.clip, `${vis}.position.base`) as { x: number; y: number };
-    const f = fitFraction(props.clip);
-    const s = scale();
-    const nx = x === null ? v.x : x * (1 - f.w * Math.abs(s.x));
-    const ny = y === null ? v.y : y * (1 - f.h * Math.abs(s.y));
-    void setProp(props.clip, `${vis}.position.base`, { x: nx, y: ny });
-  };
-  const fill = (): void => {
-    const f = fitFraction(props.clip);
-    const k = 1 / Math.min(f.w, f.h);
-    void setProp(props.clip, vis, { scale: { base: { x: k, y: k } }, position: { base: { x: 0, y: 0 } } });
-  };
+  const many = (): boolean => ui.selection.length > 1;
+  // Several clips line up with each other, one clip with the picture.
+  const align = (x: -1 | 0 | 1 | null, y: -1 | 0 | 1 | null): void =>
+    void (many() ? R.alignTogether(x, y) : R.alignTo(x, y));
   const btn = (icon: IconName, label: string, f: () => void): JSX.Element => (
     <button class="icon-btn" title={label} aria-label={label} onClick={f}>
       <Icon name={icon} size={15} />
     </button>
   );
   return (
-    <Section title="Transform">
+    <Section title={t('Transform')}>
       <ScaleRow
         clip={props.clip}
         path={`${vis}.scale`}
         uniform={(getPath(props.clip, `${vis}.uniformScale`) as boolean | undefined) ?? true}
       />
-      <BoolRow clip={props.clip} path={`${vis}.uniformScale`} label="Uniform scale" />
-      <Vec2Row clip={props.clip} path={`${vis}.position`} label="Position" kx={canvasW() / 2} ky={canvasH() / 2} />
+      <BoolRow clip={props.clip} path={`${vis}.uniformScale`} label={t('Uniform scale')} />
+      <Vec2Row clip={props.clip} path={`${vis}.position`} label={t('Position')} kx={canvasW() / 2} ky={canvasH() / 2} />
       <AnimRow
         clip={props.clip}
         path={`${vis}.rotation`}
-        label="Rotate"
+        label={t('Rotate')}
         min={-360}
         max={360}
         unit="°"
         step={0.1}
         decimals={1}
       />
+      <Show when={((getPath(props.clip, `${vis}.position.keyframes`) as unknown[] | undefined) ?? []).length > 1}>
+        <BoolRow clip={props.clip} path={`${vis}.orientToPath`} label={t('Turn with the path')} />
+      </Show>
       <div class="align-row">
-        {btn('AlignStartVertical', 'Align left', () => align(-1, null))}
-        {btn('AlignCenterVertical', 'Center horizontally', () => align(0, null))}
-        {btn('AlignEndVertical', 'Align right', () => align(1, null))}
-        {btn('AlignStartHorizontal', 'Align top', () => align(null, -1))}
-        {btn('AlignCenterHorizontal', 'Center vertically', () => align(null, 0))}
-        {btn('AlignEndHorizontal', 'Align bottom', () => align(null, 1))}
-        {btn(
-          'Minimize',
-          'Fit',
-          () => void setProp(props.clip, vis, { scale: { base: { x: 1, y: 1 } }, position: { base: { x: 0, y: 0 } } }),
-        )}
-        {btn('Maximize', 'Fill', fill)}
+        {btn('AlignStartVertical', t('Align left'), () => align(-1, null))}
+        {btn('AlignCenterVertical', t('Center horizontally'), () => align(0, null))}
+        {btn('AlignEndVertical', t('Align right'), () => align(1, null))}
+        {btn('AlignStartHorizontal', t('Align top'), () => align(null, -1))}
+        {btn('AlignCenterHorizontal', t('Center vertically'), () => align(null, 0))}
+        {btn('AlignEndHorizontal', t('Align bottom'), () => align(null, 1))}
+        {btn('Minimize', t('Fit'), () => void R.fitCanvas('fit'))}
+        {btn('Maximize', t('Fill'), () => void R.fitCanvas('fill'))}
       </div>
       <div class="align-row">
-        {btn('FlipHorizontal2', 'Mirror', () => void A.mirror())}
-        {btn(
-          'FlipVertical2',
-          'Flip vertically',
-          () => void setProp(props.clip, `${vis}.flipV`, !getPath(props.clip, `${vis}.flipV`)),
-        )}
-        {btn('RotateCw', 'Rotate 90°', () => void A.rotate90())}
-        {btn('Crop', 'Crop', () => setUi('dialog', 'crop'))}
+        {btn('FlipHorizontal2', t('Mirror'), () => void A.mirror())}
+        {btn('FlipVertical2', t('Flip vertically'), () => void R.flipVertical())}
+        {btn('RotateCw', t('Rotate 90°'), () => void A.rotate90())}
+        {btn('Crop', t('Crop'), () => startCrop())}
+        {btn('RotateCcw', t('Reset position, size and rotation'), () => void R.resetTransform())}
       </div>
+      <Show when={many()}>
+        <div class="align-row">
+          {btn('AlignHorizontalSpaceBetween', t('Distribute horizontally'), () => void R.distribute('x'))}
+          {btn('AlignVerticalSpaceBetween', t('Distribute vertically'), () => void R.distribute('y'))}
+          {btn('MoveHorizontal', t('Same width as the first'), () => void R.matchSize('w'))}
+          {btn('MoveVertical', t('Same height as the first'), () => void R.matchSize('h'))}
+        </div>
+      </Show>
+    </Section>
+  );
+}
+
+/** Slow movement over a picture, as in documentaries. */
+export function PanZoomPanel(props: { clip: Clip }): JSX.Element {
+  const amount = (): number => Number(ui.inspectorSub.panZoom ?? 20);
+  const setAmount = (v: number): void => setUi('inspectorSub', { ...ui.inspectorSub, panZoom: String(v) });
+  const apply = (move: PanZoom): void =>
+    void panZoom(targets(props.clip, `${vis}.position`), move, amount() / 100, fitFraction);
+  return (
+    <Section title={t('Pan and zoom')} open={false}>
+      <PropertyRow label={t('Amount')}>
+        <Slider value={amount()} min={2} max={100} step={1} onInput={setAmount} aria-label={t('Pan and zoom amount')} />
+        <NumberField
+          value={amount()}
+          min={2}
+          max={100}
+          unit="%"
+          onInput={setAmount}
+          aria-label={t('Pan and zoom amount')}
+        />
+      </PropertyRow>
+      <div class="speed-presets">
+        <For each={PAN_ZOOMS}>
+          {(m) => (
+            <button class="chip" onClick={() => apply(m.id)}>
+              {m.label}
+            </button>
+          )}
+        </For>
+      </div>
+      <div class="hint">{t('Sets position and scale keyframes from the start to the end of the clip.')}</div>
     </Section>
   );
 }
 
 export function BlendPanel(props: { clip: Clip }): JSX.Element {
-  const modes = catalog.blendModes.map((m) => ({ value: m, label: capitalize(m.replace(/([A-Z])/g, ' $1')) }));
+  const modes = catalog.blendModes.map((m) => ({ value: m, label: t(capitalize(m.replace(/([A-Z])/g, ' $1'))) }));
   const active = (): boolean => {
     const mode = getPath(props.clip, `${vis}.blendMode`) as BlendMode | undefined;
     const op = getPath(props.clip, `${vis}.opacity`) as { base: number; keyframes?: unknown[] } | undefined;
@@ -131,14 +170,23 @@ export function BlendPanel(props: { clip: Clip }): JSX.Element {
   };
   return (
     <Section
-      title="Blend"
+      title={t('Blend')}
       enabled={active()}
       onToggle={(on) =>
-        !on && void setProp(props.clip, vis, { blendMode: 'normal', opacity: { base: 1, keyframes: [] } })
+        !on && void setPropAll(props.clip, vis, { blendMode: 'normal', opacity: { base: 1, keyframes: [] } })
       }
     >
-      <SelectRow clip={props.clip} path={`${vis}.blendMode`} label="Mode" options={modes} />
-      <AnimRow clip={props.clip} path={`${vis}.opacity`} label="Opacity" min={0} max={100} unit="%" k={100} def={100} />
+      <SelectRow clip={props.clip} path={`${vis}.blendMode`} label={t('Mode')} options={modes} />
+      <AnimRow
+        clip={props.clip}
+        path={`${vis}.opacity`}
+        label={t('Opacity')}
+        min={0}
+        max={100}
+        unit="%"
+        k={100}
+        def={100}
+      />
     </Section>
   );
 }
@@ -151,23 +199,27 @@ export function MotionBlurPanel(props: { clip: Clip }): JSX.Element {
   const path = `${vis}.motionBlur`;
   const value = (): number => (getPath(props.clip, path) as number | undefined) ?? 0;
   return (
-    <Section title="Motion blur" enabled={value() > 0} onToggle={(on) => void setProp(props.clip, path, on ? 0.5 : 0)}>
-      <NumRow clip={props.clip} path={path} label="Shutter angle" min={0} max={720} unit="°" k={360} def={0.5} />
-      <PropertyRow label="Presets" inline>
+    <Section
+      title={t('Motion blur')}
+      enabled={value() > 0}
+      onToggle={(on) => void setPropAll(props.clip, path, on ? 0.5 : 0)}
+    >
+      <NumRow clip={props.clip} path={path} label={t('Shutter angle')} min={0} max={720} unit="°" k={360} def={0.5} />
+      <PropertyRow label={t('Presets')} inline>
         <div class="seg-mini">
           <For
             each={[
-              { label: 'Subtle', v: 0.25 },
-              { label: 'Film 180°', v: 0.5 },
-              { label: 'Strong', v: 1 },
-              { label: 'Smear', v: 2 },
+              { label: t('Subtle'), v: 0.25 },
+              { label: t('Film 180°'), v: 0.5 },
+              { label: t('Strong'), v: 1 },
+              { label: t('Smear'), v: 2 },
             ]}
           >
             {(p) => (
               <button
                 class="btn sm"
                 classList={{ primary: Math.abs(value() - p.v) < 1e-3 }}
-                onClick={() => void setProp(props.clip, path, p.v)}
+                onClick={() => void setPropAll(props.clip, path, p.v)}
               >
                 {p.label}
               </button>
@@ -176,116 +228,9 @@ export function MotionBlurPanel(props: { clip: Clip }): JSX.Element {
         </div>
       </PropertyRow>
       <p class="hint muted">
-        Blurs the clip along its movement — keyframed position, scale, rotation and in/out animations.
+        {t('Blurs the clip along its movement — keyframed position, scale, rotation and in/out animations.')}
       </p>
     </Section>
-  );
-}
-
-export function CanvasPanel(): JSX.Element {
-  const s = (): typeof project.settings => project.settings;
-  const set = (bg: NonNullable<typeof project.settings>['background']): void => {
-    const cur = s();
-    if (cur) void A.run({ type: 'setProjectSettings', settings: { ...cur, background: bg } }, true);
-  };
-  const blur = gesture(
-    () => 'Canvas blur',
-    (v: number) => set({ type: 'blur', amount: v }),
-  );
-  const blurAmount = (): number => {
-    const bg = s()?.background;
-    return bg?.type === 'blur' ? bg.amount : 2;
-  };
-  return (
-    <Section title="Canvas" open={false}>
-      <PropertyRow label="Background" inline>
-        <Select
-          value={s()?.background.type ?? 'color'}
-          options={[
-            { value: 'color', label: 'Color' },
-            { value: 'blur', label: 'Blur' },
-          ]}
-          onChange={(v) =>
-            set(v === 'blur' ? { type: 'blur', amount: 2 } : { type: 'color', color: { r: 0, g: 0, b: 0, a: 1 } })
-          }
-        />
-      </PropertyRow>
-      <Show when={s()?.background.type === 'blur'}>
-        <PropertyRow label="Blur level" inline>
-          <Slider
-            value={blurAmount()}
-            min={1}
-            max={4}
-            step={1}
-            onInput={blur.send}
-            onStart={blur.start}
-            onEnd={blur.end}
-            aria-label="Blur level"
-          />
-        </PropertyRow>
-      </Show>
-    </Section>
-  );
-}
-
-const MASKS: { id: MaskShape | null; icon: IconName; label: string }[] = [
-  { id: null, icon: 'Ban', label: 'None' },
-  { id: 'linear', icon: 'Minus', label: 'Split' },
-  { id: 'mirror', icon: 'Columns2', label: 'Mirror' },
-  { id: 'circle', icon: 'Circle', label: 'Circle' },
-  { id: 'rectangle', icon: 'Square', label: 'Rectangle' },
-  { id: 'heart', icon: 'Heart', label: 'Heart' },
-  { id: 'star', icon: 'Star', label: 'Star' },
-];
-
-export function MaskPanel(props: { clip: Clip }): JSX.Element {
-  const mask = (): { shape: MaskShape; invert: boolean } | null =>
-    getPath(props.clip, 'kind.mask') as { shape: MaskShape; invert: boolean } | null;
-  const setShape = (shape: MaskShape | null): void => {
-    if (!shape) return void setProp(props.clip, 'kind.mask', null);
-    const z = (v: number): { base: number } => ({ base: v });
-    void setProp(props.clip, 'kind.mask', {
-      shape,
-      center: { base: { x: 0, y: 0 } },
-      size: { base: { x: 0.5, y: 0.5 } },
-      rotation: z(0),
-      feather: z(0),
-      roundness: z(0),
-      invert: mask()?.invert ?? false,
-    });
-  };
-  return (
-    <div>
-      <div class="shape-grid">
-        <For each={MASKS}>
-          {(m) => (
-            <button class={`shape ${(mask()?.shape ?? null) === m.id ? 'active' : ''}`} onClick={() => setShape(m.id)}>
-              <Icon name={m.icon} size={20} />
-              <span>{m.label}</span>
-            </button>
-          )}
-        </For>
-      </div>
-      <Show when={mask()}>
-        <Vec2Row clip={props.clip} path="kind.mask.center" label="Position" kx={100} ky={100} unit="%" />
-        <Vec2Row
-          clip={props.clip}
-          path="kind.mask.size"
-          label="Size"
-          kx={100}
-          ky={100}
-          labels={['W', 'H']}
-          unit="%"
-          def={{ x: 0.5, y: 0.5 }}
-        />
-        <AnimRow clip={props.clip} path="kind.mask.rotation" label="Rotation" min={-180} max={180} unit="°" />
-        <AnimRow clip={props.clip} path="kind.mask.feather" label="Feather" min={0} max={100} />
-        <Show when={mask()?.shape === 'rectangle'}>
-          <AnimRow clip={props.clip} path="kind.mask.roundness" label="Round corners" min={0} max={100} />
-        </Show>
-        <BoolRow clip={props.clip} path="kind.mask.invert" label="Invert" />
-      </Show>
-    </div>
   );
 }
 
@@ -310,8 +255,8 @@ export function StabilizePanel(props: { clip: Clip }): JSX.Element {
     if (on && !analyzed() && !running()) analyze();
   };
   return (
-    <Section title="Stabilize" enabled={!!st()} onToggle={toggle}>
-      <Show when={st()} fallback={<div class="hint">Remove camera shake from handheld footage.</div>}>
+    <Section title={t('Stabilize')} enabled={!!st()} onToggle={toggle}>
+      <Show when={st()} fallback={<div class="hint">{t('Remove camera shake from handheld footage.')}</div>}>
         <Show when={running()}>
           <div class="job-row">
             <div class="progress">
@@ -319,34 +264,34 @@ export function StabilizePanel(props: { clip: Clip }): JSX.Element {
             </div>
             <span class="muted mono">{pct()}%</span>
             <button class="btn ghost sm" onClick={() => api().cancelJob(jobId())}>
-              Cancel
+              {t('Cancel')}
             </button>
           </div>
-          <div class="hint">Analyzing camera motion. This runs once per video file.</div>
+          <div class="hint">{t('Analyzing camera motion. This runs once per video file.')}</div>
         </Show>
         <Show when={!analyzed() && !running()}>
           <div class="job-row">
             <span class="muted" style={{ flex: 1 }}>
-              Motion not analyzed
+              {t('Motion not analyzed')}
             </span>
             <button class="btn sm" onClick={analyze}>
-              Analyze
+              {t('Analyze')}
             </button>
           </div>
         </Show>
-        <BoolRow clip={props.clip} path="kind.stabilize.tripod" label="Lock camera (tripod)" />
+        <BoolRow clip={props.clip} path="kind.stabilize.tripod" label={t('Lock camera (tripod)')} />
         <Show when={!st()?.tripod}>
           <NumRow
             clip={props.clip}
             path="kind.stabilize.strength"
-            label="Smoothness"
+            label={t('Smoothness')}
             min={0}
             max={1}
             k={100}
             unit="%"
           />
         </Show>
-        <BoolRow clip={props.clip} path="kind.stabilize.autoZoom" label="Auto crop edges" />
+        <BoolRow clip={props.clip} path="kind.stabilize.autoZoom" label={t('Auto crop edges')} />
       </Show>
     </Section>
   );
@@ -356,7 +301,7 @@ export function CutoutPanel(props: { clip: Clip }): JSX.Element {
   const ck = (): unknown => getPath(props.clip, 'kind.chromaKey');
   return (
     <Section
-      title="Chroma key"
+      title={t('Chroma key')}
       enabled={!!ck()}
       onToggle={(v) =>
         void setProp(
@@ -377,37 +322,55 @@ export function CutoutPanel(props: { clip: Clip }): JSX.Element {
     >
       <Show
         when={ck()}
-        fallback={<div class="hint">Remove a solid background color (green screen). Turn on to pick a key color.</div>}
+        fallback={
+          <div class="hint">{t('Remove a solid background color (green screen). Turn on to pick a key color.')}</div>
+        }
       >
         <div style={{ display: 'flex', 'align-items': 'center', gap: '4px' }}>
           <div style={{ flex: 1 }}>
-            <ColorRow clip={props.clip} path="kind.chromaKey.color" label="Key color" />
+            <ColorRow clip={props.clip} path="kind.chromaKey.color" label={t('Key color')} />
           </div>
           <button
             class={`icon-btn ${ui.eyedropperActive ? 'active' : ''}`}
-            style={{ 'margin-right': '10px' }}
-            title="Pick key color from Player"
-            aria-label="Pick key color from Player"
+            style={{ 'margin-inline-end': '10px' }}
+            title={t('Pick key color from Player')}
+            aria-label={t('Pick key color from Player')}
             onClick={() => setUi('eyedropperActive', !ui.eyedropperActive)}
           >
             <Icon name="Pipette" size={15} />
           </button>
         </div>
-        <NumRow clip={props.clip} path="kind.chromaKey.intensity" label="Intensity" min={0} max={100} />
-        <NumRow clip={props.clip} path="kind.chromaKey.shadow" label="Shadow" min={0} max={100} />
-        <NumRow clip={props.clip} path="kind.chromaKey.edgeFeather" label="Edge feather" min={0} max={100} />
-        <NumRow clip={props.clip} path="kind.chromaKey.spill" label="Spill removal" min={0} max={100} />
-        <BoolRow clip={props.clip} path="kind.chromaKey.viewMatte" label="View matte" />
+        <NumRow clip={props.clip} path="kind.chromaKey.intensity" label={t('Intensity')} min={0} max={100} />
+        <NumRow clip={props.clip} path="kind.chromaKey.shadow" label={t('Shadow')} min={0} max={100} />
+        <NumRow clip={props.clip} path="kind.chromaKey.edgeFeather" label={t('Edge feather')} min={0} max={100} />
+        <NumRow clip={props.clip} path="kind.chromaKey.spill" label={t('Spill removal')} min={0} max={100} />
+        <BoolRow clip={props.clip} path="kind.chromaKey.viewMatte" label={t('View matte')} />
       </Show>
     </Section>
   );
 }
+
+const FADES: { value: FadeCurve; label: string }[] = [
+  { value: 'linear', label: t('Straight') },
+  { value: 'equalPower', label: t('Even loudness') },
+  { value: 'exponential', label: t('Slow start') },
+  { value: 'sCurve', label: t('Soft at both ends') },
+];
 
 export function AudioPanel(props: { clip: Clip }): JSX.Element {
   const a = 'kind.audio';
   const norm = (): number | null => getPath(props.clip, `${a}.normalize`) as number | null;
   const measured = (): number | null => getPath(props.clip, `${a}.measuredLufs`) as number | null;
   const beats = (): number[] => (getPath(props.clip, `${a}.beats`) as number[] | undefined) ?? [];
+  const media = (): boolean => props.clip.kind.type === 'media';
+  const streams = (): { value: number; label: string }[] =>
+    (props.clip.kind.type === 'media' ? (project.media[props.clip.kind.media]?.info.audioStreams ?? []) : []).map(
+      (s, i) => ({
+        value: i,
+        label: [`${i + 1}`, s.title, s.language, t('{n} ch', { n: s.channels })].filter(Boolean).join(' · '),
+      }),
+    );
+  const fx = (): AudioFx[] => liveValue<AudioFx[]>(props.clip, `${a}.fx`) ?? [];
   const [busyLoud, setBusyLoud] = createSignal(false);
   const [busyBeats, setBusyBeats] = createSignal(false);
   const [sensitivity, setSensitivity] = createSignal(0.5);
@@ -421,7 +384,7 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
     setBusyLoud(true);
     try {
       const lufs = await api().measureLoudness(props.clip.id);
-      toast(`Measured ${lufs.toFixed(1)} LUFS`);
+      toast(t('Measured {lufs} LUFS', { lufs: lufs.toFixed(1) }));
     } catch (e) {
       toast(String(e), 'error');
     } finally {
@@ -433,7 +396,7 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
     try {
       const r = await api().detectBeats(props.clip.id, sensitivity());
       setBpm(r.bpm);
-      toast(`Detected ${r.onsets.length} beats${r.bpm ? ` (${Math.round(r.bpm)} BPM)` : ''}`);
+      toast(t('Detected {n} beats{tempo}', { n: r.onsets.length, tempo: r.bpm ? ` (${Math.round(r.bpm)} BPM)` : '' }));
     } catch (e) {
       toast(String(e), 'error');
     } finally {
@@ -443,11 +406,11 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
   const pct = (v: number): string => `${Math.min(100, Math.max(0, Math.round(v * 100)))}%`;
   return (
     <>
-      <Section title="Basic">
+      <Section title={t('Basic')}>
         <AnimRow
           clip={props.clip}
           path={`${a}.volumeDb`}
-          label="Volume"
+          label={t('Volume')}
           min={-60}
           max={20}
           unit="dB"
@@ -457,7 +420,7 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
         <NumRow
           clip={props.clip}
           path={`${a}.fadeIn`}
-          label="Fade in"
+          label={t('Fade in')}
           min={0}
           max={10}
           step={0.1}
@@ -468,7 +431,7 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
         <NumRow
           clip={props.clip}
           path={`${a}.fadeOut`}
-          label="Fade out"
+          label={t('Fade out')}
           min={0}
           max={10}
           step={0.1}
@@ -476,8 +439,29 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
           k={1 / FLICKS_PER_SECOND}
           decimals={1}
         />
-        <AnimRow clip={props.clip} path={`${a}.pan`} label="Pan" min={-100} max={100} k={100} />
-        <div class="meter-box" aria-label="Master audio meters">
+        <Show when={((getPath(props.clip, `${a}.fadeIn`) as number | undefined) ?? 0) > 0}>
+          <SelectRow clip={props.clip} path={`${a}.fadeInCurve`} label={t('Fade in shape')} options={FADES} />
+        </Show>
+        <Show when={((getPath(props.clip, `${a}.fadeOut`) as number | undefined) ?? 0) > 0}>
+          <SelectRow clip={props.clip} path={`${a}.fadeOutCurve`} label={t('Fade out shape')} options={FADES} />
+        </Show>
+        <AnimRow clip={props.clip} path={`${a}.pan`} label={t('Pan')} min={-100} max={100} k={100} />
+        <SelectRow
+          clip={props.clip}
+          path={`${a}.channels`}
+          label={t('Channels')}
+          options={[
+            { value: 'stereo', label: t('Stereo') },
+            { value: 'left', label: t('Left on both sides') },
+            { value: 'right', label: t('Right on both sides') },
+            { value: 'mono', label: t('Mix to mono') },
+            { value: 'swap', label: t('Swap left and right') },
+          ]}
+        />
+        <Show when={streams().length > 1}>
+          <SelectRow clip={props.clip} path="kind.audioStream" label={t('Sound track')} options={streams()} />
+        </Show>
+        <div class="meter-box" aria-label={t('Master audio meters')}>
           <div class="meter-row">
             <span class="mono">L</span>
             <div class="meter-bar">
@@ -492,80 +476,109 @@ export function AudioPanel(props: { clip: Clip }): JSX.Element {
           </div>
         </div>
       </Section>
-      <Section
-        title="Normalize loudness"
-        enabled={norm() !== null}
-        onToggle={(v) => {
-          void setProp(props.clip, `${a}.normalize`, v ? -14 : null);
-          if (v && measured() === null) void measureNow();
-        }}
-      >
-        <div class="hint">
-          Normalize the loudness of the selected clip to a target level (EBU R128).
-          <Show when={measured() !== null}>
-            {' '}
-            Measured: <strong class="mono">{measured()?.toFixed(1)} LUFS</strong>
+      <Section title={t('Effects')} open={fx().length > 0}>
+        <FxChain
+          fx={fx()}
+          step={(list) => propStepAll(props.clip, `${a}.fx`, list)}
+          save={(list) => void setPropAll(props.clip, `${a}.fx`, list)}
+        />
+      </Section>
+      <Show when={media()}>
+        <Section
+          title={t('Normalize loudness')}
+          enabled={norm() !== null}
+          onToggle={(v) => {
+            void setPropAll(props.clip, `${a}.normalize`, v ? -14 : null);
+            if (v && measured() === null) void measureNow();
+          }}
+        >
+          <div class="hint">
+            {t('Normalize the loudness of the selected clip to a target level (EBU R128).')}
+            <Show when={measured() !== null}>
+              {' '}
+              {t('Measured:')} <strong class="mono">{measured()?.toFixed(1)} LUFS</strong>
+            </Show>
+          </div>
+          <Show when={norm() !== null}>
+            <SelectRow
+              clip={props.clip}
+              path={`${a}.normalize`}
+              label={t('Target')}
+              options={[
+                { value: -23, label: '-23 LUFS (broadcast)' },
+                { value: -16, label: '-16 LUFS' },
+                { value: -14, label: '-14 LUFS (streaming)' },
+                { value: -9, label: '-9 LUFS (loud)' },
+              ]}
+            />
+            <div class="align-row">
+              <button class="btn" disabled={busyLoud()} onClick={() => void measureNow()}>
+                {busyLoud() ? t('Measuring…') : t('Measure LUFS')}
+              </button>
+            </div>
           </Show>
-        </div>
-        <Show when={norm() !== null}>
-          <SelectRow
-            clip={props.clip}
-            path={`${a}.normalize`}
-            label="Target"
-            options={[
-              { value: -23, label: '-23 LUFS (broadcast)' },
-              { value: -16, label: '-16 LUFS' },
-              { value: -14, label: '-14 LUFS (streaming)' },
-              { value: -9, label: '-9 LUFS (loud)' },
-            ]}
-          />
+        </Section>
+        <Section
+          title={t('Noise reduction')}
+          enabled={getPath(props.clip, 'kind.audio.denoise') != null}
+          onToggle={(on) => void setPropAll(props.clip, 'kind.audio.denoise', on ? 0.6 : null)}
+        >
+          <Show
+            when={getPath(props.clip, 'kind.audio.denoise') != null}
+            fallback={<div class="hint">{t('Reduce hiss, hum, fan and room noise in voice recordings.')}</div>}
+          >
+            <NumRow
+              clip={props.clip}
+              path="kind.audio.denoise"
+              label={t('Strength')}
+              min={0}
+              max={1}
+              k={100}
+              unit="%"
+            />
+          </Show>
+        </Section>
+        <Section title={t('Beats')}>
+          <PropertyRow label={t('Sensitivity')}>
+            <Slider
+              value={Math.round(sensitivity() * 100)}
+              min={10}
+              max={100}
+              onInput={(v) => setSensitivity(v / 100)}
+              aria-label={t('Beat sensitivity')}
+            />
+            <span class="mono" style={{ width: '36px', 'text-align': 'right' }}>
+              {Math.round(sensitivity() * 100)}%
+            </span>
+          </PropertyRow>
           <div class="align-row">
-            <button class="btn" disabled={busyLoud()} onClick={() => void measureNow()}>
-              {busyLoud() ? 'Measuring…' : 'Measure LUFS'}
+            <button class="btn" disabled={busyBeats()} onClick={() => void detectNow()}>
+              {busyBeats() ? t('Detecting…') : t('Auto-detect')}
+            </button>
+            <button class="btn" onClick={() => void addBeat(props.clip)}>
+              {t('Add beat')}
+            </button>
+            <button class="btn" onClick={() => void setProp(props.clip, `${a}.beats`, [])}>
+              {t('Clear ({n})', { n: beats().length })}
             </button>
           </div>
-        </Show>
-      </Section>
-      <Section
-        title="Noise reduction"
-        enabled={getPath(props.clip, 'kind.audio.denoise') != null}
-        onToggle={(on) => void setProp(props.clip, 'kind.audio.denoise', on ? 0.6 : null)}
-      >
-        <Show
-          when={getPath(props.clip, 'kind.audio.denoise') != null}
-          fallback={<div class="hint">Reduce hiss, hum, fan and room noise in voice recordings.</div>}
-        >
-          <NumRow clip={props.clip} path="kind.audio.denoise" label="Strength" min={0} max={1} k={100} unit="%" />
-        </Show>
-      </Section>
-      <Section title="Beats">
-        <PropertyRow label="Sensitivity">
-          <Slider
-            value={Math.round(sensitivity() * 100)}
-            min={10}
-            max={100}
-            onInput={(v) => setSensitivity(v / 100)}
-            aria-label="Beat sensitivity"
-          />
-          <span class="mono" style={{ width: '36px', 'text-align': 'right' }}>
-            {Math.round(sensitivity() * 100)}%
-          </span>
-        </PropertyRow>
-        <div class="align-row">
-          <button class="btn" disabled={busyBeats()} onClick={() => void detectNow()}>
-            {busyBeats() ? 'Detecting…' : 'Auto-detect'}
-          </button>
-          <button class="btn" onClick={() => void addBeat(props.clip)}>
-            Add beat
-          </button>
-          <button class="btn" onClick={() => void setProp(props.clip, `${a}.beats`, [])}>
-            Clear ({beats().length})
-          </button>
-        </div>
-        <Show when={bpm() !== null}>
-          <div class="hint mono">Estimated tempo: {Math.round(bpm() ?? 0)} BPM</div>
-        </Show>
-      </Section>
+          <Show when={beats().length}>
+            <div class="align-row">
+              <span class="hint">{t('Cut the picture at')}</span>
+              <For each={[1, 2, 4]}>
+                {(n) => (
+                  <button class="btn" onClick={() => void A.cutToBeats(n)}>
+                    {n === 1 ? t('every beat') : t('every {n}', { n })}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+          <Show when={bpm() !== null}>
+            <div class="hint mono">{t('Estimated tempo: {bpm} BPM', { bpm: Math.round(bpm() ?? 0) })}</div>
+          </Show>
+        </Section>
+      </Show>
     </>
   );
 }
@@ -601,26 +614,26 @@ export function VoicePanel(props: { clip: Clip }): JSX.Element {
       <div class="shape-grid">
         <button
           class={`shape ${!fx() ? 'active' : ''}`}
-          onClick={() => void setProp(props.clip, 'kind.audio.voiceFx', null)}
+          onClick={() => void setPropAll(props.clip, 'kind.audio.voiceFx', null)}
         >
           <Icon name="Ban" size={20} />
-          <span>None</span>
+          <span>{t('None')}</span>
         </button>
         <For each={catalog.voicePresets}>
           {(p) => (
             <button
               class={`shape ${fx()?.preset === p ? 'active' : ''}`}
-              onClick={() => void setProp(props.clip, 'kind.audio.voiceFx', { preset: p, amount: 0.5, tone: 0.5 })}
+              onClick={() => void setPropAll(props.clip, 'kind.audio.voiceFx', { preset: p, amount: 0.5, tone: 0.5 })}
             >
               <Icon name={icons[p]} size={20} />
-              <span>{capitalize(p)}</span>
+              <span>{t(capitalize(p))}</span>
             </button>
           )}
         </For>
       </div>
       <Show when={fx()}>
-        <NumRow clip={props.clip} path="kind.audio.voiceFx.amount" label="Amount" min={0} max={100} k={100} />
-        <NumRow clip={props.clip} path="kind.audio.voiceFx.tone" label="Tone" min={0} max={100} k={100} />
+        <NumRow clip={props.clip} path="kind.audio.voiceFx.amount" label={t('Amount')} min={0} max={100} k={100} />
+        <NumRow clip={props.clip} path="kind.audio.voiceFx.tone" label={t('Tone')} min={0} max={100} k={100} />
       </Show>
     </div>
   );
@@ -696,22 +709,30 @@ function CurveEditor(props: {
 }
 
 export function SpeedPanel(props: { clip: Clip }): JSX.Element {
-  const mode = (): string => ui.inspectorSub.speed ?? 'normal';
+  const mode = (): string => (props.clip.kind.type === 'media' ? (ui.inspectorSub.speed ?? 'normal') : 'normal');
   const speed = (): Speed =>
-    props.clip.kind.type === 'media' ? props.clip.kind.speed : { type: 'constant', rate: 1, preservePitch: true };
+    props.clip.kind.type === 'media'
+      ? props.clip.kind.speed
+      : { type: 'constant', rate: props.clip.kind.type === 'compound' ? props.clip.kind.rate : 1, preservePitch: true };
+  const media = (): boolean => props.clip.kind.type === 'media';
   const rate = (): number => {
+    const shown = liveOnly<number>(props.clip.id, 'speed.rate');
+    if (shown !== undefined) return shown;
     const sp = speed();
     return sp.type === 'constant' ? sp.rate : 1;
   };
   const setSpeed = (s: Speed): void => void A.run({ type: 'setSpeed', id: props.clip.id, speed: s }, true);
-  const constant = (r: number): Speed => ({
+  const constant = (r: number): Extract<Speed, { type: 'constant' }> => ({
     type: 'constant',
     rate: Math.round(r * 100) / 100,
     preservePitch: speed().preservePitch,
   });
   const drag = gesture(
-    () => 'Speed',
-    (r: number) => setSpeed(constant(r)),
+    () => t('Speed'),
+    (_at, r: number) => ({
+      commands: [{ type: 'setSpeed', id: props.clip.id, speed: constant(r) }],
+      overrides: { [props.clip.id]: { 'speed.rate': constant(r).rate } },
+    }),
   );
   /** Source span covered by the clip; a new duration recomputes the rate. */
   const sourceSpan = (): number => props.clip.duration * rate();
@@ -729,24 +750,26 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
     return sp.type === 'curve' ? sp.preset : 'none';
   };
   const presetLabel = (id: string): string =>
-    ({ jumpCut: 'Jump cut', flashIn: 'Flash in', flashOut: 'Flash out' })[id] ?? capitalize(id);
+    ({ jumpCut: t('Jump cut'), flashIn: t('Flash in'), flashOut: t('Flash out') })[id] ?? t(capitalize(id));
   return (
     <div>
-      <Tabs
-        variant="segment"
-        tabs={[
-          { id: 'normal', label: 'Normal' },
-          { id: 'curve', label: 'Curve' },
-        ]}
-        value={mode()}
-        onChange={(id) => setUi('inspectorSub', { ...ui.inspectorSub, speed: id })}
-      />
+      <Show when={media()}>
+        <Tabs
+          variant="segment"
+          tabs={[
+            { id: 'normal', label: t('Normal') },
+            { id: 'curve', label: t('Curve') },
+          ]}
+          value={mode()}
+          onChange={(id) => setUi('inspectorSub', { ...ui.inspectorSub, speed: id })}
+        />
+      </Show>
       <Show
         when={mode() === 'curve'}
         fallback={
           <>
             <PropertyRow
-              label="Speed"
+              label={t('Speed')}
               onReset={() => setSpeed({ type: 'constant', rate: 1, preservePitch: speed().preservePitch })}
             >
               <Slider
@@ -757,7 +780,7 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
                 onInput={drag.send}
                 onStart={drag.start}
                 onEnd={drag.end}
-                aria-label="Speed"
+                aria-label={t('Speed')}
               />
               <NumberField
                 value={rate()}
@@ -769,6 +792,7 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
                 onInput={drag.send}
                 onStart={drag.start}
                 onEnd={drag.end}
+                aria-label={t('Speed')}
               />
             </PropertyRow>
             <div class="speed-presets">
@@ -780,7 +804,7 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
                 )}
               </For>
             </div>
-            <PropertyRow label="Duration" inline>
+            <PropertyRow label={t('Duration')} inline>
               <NumberField
                 value={props.clip.duration / FLICKS_PER_SECOND}
                 min={0.05}
@@ -789,17 +813,20 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
                 unit="s"
                 width={110}
                 onInput={setDuration}
+                aria-label={t('Duration')}
               />
               <span class="mono muted">{formatTimecode(props.clip.duration, fps())}</span>
             </PropertyRow>
-            <PropertyRow label="Change pitch" inline>
-              <span style={{ flex: 1 }} />
-              <Toggle
-                value={!speed().preservePitch}
-                onChange={(v) => setSpeed({ ...speed(), preservePitch: !v })}
-                aria-label="Change pitch"
-              />
-            </PropertyRow>
+            <Show when={media()}>
+              <PropertyRow label={t('Change pitch')} inline>
+                <span style={{ flex: 1 }} />
+                <Toggle
+                  value={!speed().preservePitch}
+                  onChange={(v) => setSpeed({ ...speed(), preservePitch: !v })}
+                  aria-label={t('Change pitch')}
+                />
+              </PropertyRow>
+            </Show>
           </>
         }
       >
@@ -812,7 +839,7 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
                   setSpeed(
                     p.id === 'none'
                       ? { type: 'constant', rate: 1, preservePitch: true }
-                      : { type: 'curve', points: p.points, preset: p.id, preservePitch: true },
+                      : { type: 'curve', points: p.points, preset: p.id, preservePitch: true, window: [0, 1] },
                   )
                 }
               >
@@ -829,28 +856,94 @@ export function SpeedPanel(props: { clip: Clip }): JSX.Element {
               onChange={setDraft}
               onCommit={() => {
                 const d = draft();
-                if (d) setSpeed({ type: 'curve', points: d, preset: 'custom', preservePitch: speed().preservePitch });
+                const s = speed();
+                if (d)
+                  setSpeed({
+                    type: 'curve',
+                    points: d,
+                    preset: 'custom',
+                    preservePitch: s.preservePitch,
+                    window: s.type === 'curve' ? s.window : [0, 1],
+                  });
                 setDraft(null);
               }}
             />
             <div class="hint">
-              Drag points (log scale 0.1×–10×). Double-click adds, right-click removes. Duration:{' '}
-              {formatTimecode(props.clip.duration, fps())}
+              {t('Drag points (log scale 0.1×–10×). Double-click adds, right-click removes. Duration: {time}', {
+                time: formatTimecode(props.clip.duration, fps()),
+              })}
             </div>
           </div>
         </Show>
       </Show>
-      <Section title="Smooth slow-mo" open={false}>
-        <BoolRow clip={props.clip} path="kind.frameBlend" label="Frame blending" />
-      </Section>
-      <PropertyRow label="Reverse" inline>
-        <span style={{ flex: 1 }} />
-        <Toggle
-          value={props.clip.kind.type === 'media' && props.clip.kind.reversed}
-          onChange={() => void A.reverse()}
+      <Show when={media()}>
+        <SmoothSection clip={props.clip} />
+        <PropertyRow label={t('Reverse')} inline>
+          <span style={{ flex: 1 }} />
+          <Toggle
+            value={props.clip.kind.type === 'media' && props.clip.kind.reversed}
+            onChange={() => void A.reverse()}
+          />
+        </PropertyRow>
+      </Show>
+    </div>
+  );
+}
+
+/** How a slowed clip fills the time between its frames. */
+function SmoothSection(props: { clip: Clip }): JSX.Element {
+  const value = (): string =>
+    getPath(props.clip, 'kind.smooth') ? 'smooth' : getPath(props.clip, 'kind.frameBlend') ? 'blend' : 'repeat';
+  const job = (): string => `smooth-${props.clip.id}`;
+  const choose = async (v: string): Promise<void> => {
+    const list = targets(props.clip, 'kind.frameBlend');
+    const commands = list.map((c): Command => ({
+      type: 'setClipProps',
+      id: c.id,
+      patch: { kind: { smooth: v === 'smooth', frameBlend: v === 'blend' } },
+    }));
+    if (!(await A.run({ type: 'batch', label: t('Slow motion'), commands }, true)) || v !== 'smooth') return;
+    try {
+      for (const c of list) await api().makeSmooth(c.id);
+    } catch (e) {
+      toast(String(e), 'error');
+    }
+  };
+  return (
+    <Section title={t('Slow motion')}>
+      <PropertyRow label={t('Between frames')} inline>
+        <Select
+          value={value()}
+          options={[
+            { value: 'repeat', label: t('Repeat frames') },
+            { value: 'blend', label: t('Blend frames') },
+            { value: 'smooth', label: t('Compute new frames') },
+          ]}
+          aria-label={t('Between frames')}
+          onChange={(v) => void choose(v)}
         />
       </PropertyRow>
-    </div>
+      <Show when={value() === 'smooth'}>
+        <Show
+          when={jobRunning(job())}
+          fallback={
+            <div class="hint">
+              {t('New pictures are computed for clips slower than the project. This can take a while.')}
+            </div>
+          }
+        >
+          <div class="job-row">
+            <div class="progress">
+              <div style={{ width: `${Math.round((jobs[job()]?.progress ?? 0) * 100)}%` }} />
+            </div>
+            <button class="btn ghost sm" onClick={() => api().cancelJob(job())}>
+              {t('Cancel')}
+            </button>
+          </div>
+          <div class="hint">{t('Until this is done, frames are blended.')}</div>
+        </Show>
+      </Show>
+    </Section>
   );
 }
 
@@ -889,16 +982,17 @@ export function AnimationPanel(props: { clip: Clip; text?: boolean }): JSX.Eleme
     const patch: Record<string, unknown> = { [s]: id ? { presetId: id, duration: dur } : null };
     if (s === 'combo' && id) Object.assign(patch, { in: null, out: null });
     if ((s === 'in' || s === 'out') && id) patch.combo = null;
-    void setProp(props.clip, 'kind.animation', { ...anim(), ...patch });
+    void setPropAll(props.clip, 'kind.animation', { ...anim(), ...patch });
   };
   const tabs = (): { id: string; label: string }[] => [
-    { id: 'in', label: 'In' },
-    { id: 'out', label: 'Out' },
-    props.text ? { id: 'loop', label: 'Loop' } : { id: 'combo', label: 'Combo' },
+    { id: 'in', label: t('In') },
+    { id: 'out', label: t('Out') },
+    props.text ? { id: 'loop', label: t('Loop') } : { id: 'combo', label: t('Combo') },
   ];
+  const shownDur = (): number => liveValue<number>(props.clip, `kind.animation.${slot()}.duration`) ?? 0;
   const dur = gesture(
-    () => 'Animation duration',
-    (v: number) => void setProp(props.clip, `kind.animation.${slot()}.duration`, secondsToFlicks(v)),
+    () => t('Animation duration'),
+    (_at, v: number) => propStepAll(props.clip, `kind.animation.${slot()}.duration`, secondsToFlicks(v)),
   );
   return (
     <div>
@@ -913,7 +1007,7 @@ export function AnimationPanel(props: { clip: Clip; text?: boolean }): JSX.Eleme
           <span class="tile none">
             <Icon name="Ban" size={18} />
           </span>
-          <span class="anim-name">None</span>
+          <span class="anim-name">{t('None')}</span>
         </button>
         <For each={list()}>
           {(a) => (
@@ -922,93 +1016,111 @@ export function AnimationPanel(props: { clip: Clip; text?: boolean }): JSX.Eleme
         </For>
       </div>
       <Show when={current()}>
-        {(c) => (
-          <PropertyRow label="Duration">
-            <Slider
-              value={c().duration / FLICKS_PER_SECOND}
-              min={0.1}
-              max={Math.max(0.2, Math.min(10, props.clip.duration / FLICKS_PER_SECOND))}
-              step={0.1}
-              onInput={dur.send}
-              onStart={dur.start}
-              onEnd={dur.end}
-              aria-label="Animation duration"
-            />
-            <NumberField
-              value={c().duration / FLICKS_PER_SECOND}
-              min={0.1}
-              max={10}
-              step={0.1}
-              decimals={1}
-              unit="s"
-              onInput={dur.send}
-              onStart={dur.start}
-              onEnd={dur.end}
-            />
-          </PropertyRow>
-        )}
+        <PropertyRow label={t('Duration')}>
+          <Slider
+            value={shownDur() / FLICKS_PER_SECOND}
+            min={0.1}
+            max={Math.max(0.2, Math.min(10, props.clip.duration / FLICKS_PER_SECOND))}
+            step={0.1}
+            onInput={dur.send}
+            onStart={dur.start}
+            onEnd={dur.end}
+            aria-label={t('Animation duration')}
+          />
+          <NumberField
+            aria-label={t('Animation duration')}
+            value={shownDur() / FLICKS_PER_SECOND}
+            min={0.1}
+            max={10}
+            step={0.1}
+            decimals={1}
+            unit="s"
+            onInput={dur.send}
+            onStart={dur.start}
+            onEnd={dur.end}
+          />
+        </PropertyRow>
       </Show>
     </div>
   );
 }
 
-const HSL_NAMES = ['Red', 'Orange', 'Yellow', 'Green', 'Cyan', 'Blue', 'Purple', 'Magenta'];
+const HSL_NAMES = [t('Red'), t('Orange'), t('Yellow'), t('Green'), t('Cyan'), t('Blue'), t('Purple'), t('Magenta')];
 const HSL_COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#32d1e0', '#007aff', '#8e5cff', '#ff2d92'];
 
+type Channel = 'luma' | 'r' | 'g' | 'b' | 'hueHue' | 'hueSat' | 'hueLuma';
+const CHANNELS: { id: Channel; label: string }[] = [
+  { id: 'luma', label: t('Luma') },
+  { id: 'r', label: 'R' },
+  { id: 'g', label: 'G' },
+  { id: 'b', label: 'B' },
+  { id: 'hueHue', label: t('Hue') },
+  { id: 'hueSat', label: t('Sat') },
+  { id: 'hueLuma', label: t('Light') },
+];
+const DIAGONAL = [
+  { x: 0, y: 0 },
+  { x: 1, y: 1 },
+];
+/** One point per main colour, nothing changed. */
+const LEVEL = [0, 1, 2, 3, 4, 5].map((i) => ({ x: i / 6, y: 0.5 }));
+
 function CurvesEditor(props: { clip: Clip; base: string }): JSX.Element {
-  const [ch, setCh] = createSignal<'luma' | 'r' | 'g' | 'b'>('luma');
+  const [ch, setCh] = createSignal<Channel>('luma');
   let svg!: SVGSVGElement;
   const S = 220;
-  // Points being dragged are drawn locally; the backend gets throttled updates.
-  const [live, setLive] = createSignal<{ x: number; y: number }[] | null>(null);
+  const hue = (): boolean => ch().startsWith('hue');
+  const path = (): string => `${props.base}.curves.${ch()}`;
   const pts = (): { x: number; y: number }[] => {
-    const raw =
-      live() ?? (getPath(props.clip, `${props.base}.curves.${ch()}`) as { x: number; y: number }[] | undefined) ?? [];
-    return raw.length
-      ? raw
-      : [
-          { x: 0, y: 0 },
-          { x: 1, y: 1 },
-        ];
+    const raw = liveValue<{ x: number; y: number }[]>(props.clip, path()) ?? [];
+    return raw.length ? raw : hue() ? LEVEL : DIAGONAL;
   };
-  const save = (p: { x: number; y: number }[]): void => void setProp(props.clip, `${props.base}.curves.${ch()}`, p);
-  const sendCurve = rafThrottle(save);
+  const save = (p: { x: number; y: number }[]): void => void setPropAll(props.clip, path(), p);
   const drag = (i: number, e: PointerEvent): void => {
+    if (e.button !== 0) return;
     e.preventDefault();
-    svg.setPointerCapture(e.pointerId);
-    void A.beginTxn('Curves');
-    const move = (ev: PointerEvent): void => {
-      const r = svg.getBoundingClientRect();
-      const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-      const y = Math.min(1, Math.max(0, 1 - (ev.clientY - r.top) / r.height));
-      const next = pts().map((p, j) => (j === i ? { x: i === 0 ? 0 : i === pts().length - 1 ? 1 : x, y } : p));
-      setLive(next);
-      sendCurve(next);
-    };
-    const up = (): void => {
-      svg.removeEventListener('pointermove', move);
-      svg.removeEventListener('pointerup', up);
-      sendCurve.flush();
-      setLive(null);
-      void A.commitTxn();
-    };
-    svg.addEventListener('pointermove', move);
-    svg.addEventListener('pointerup', up);
+    const from = pts().map((p) => ({ x: p.x, y: p.y }));
+    const edit = beginLive(t('Curves'));
+    dragPointer(svg, e, {
+      move: (ev) => {
+        const r = svg.getBoundingClientRect();
+        const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+        const y = Math.min(1, Math.max(0, 1 - (ev.clientY - r.top) / r.height));
+        const next = from.map((p, j) =>
+          j === i ? { x: hue() ? x : i === 0 ? 0 : i === from.length - 1 ? 1 : x, y } : p,
+        );
+        const s = propStepAll(props.clip, path(), next);
+        edit.update(s.commands, { overrides: s.overrides ?? {} });
+      },
+      up: () => void edit.commit(),
+      cancel: () => edit.cancel(),
+    });
   };
-  const color = (): string => ({ luma: '#e8e8e8', r: '#ff5a5a', g: '#4cd964', b: '#4aa3ff' })[ch()];
+  /** Adds a point where the clicked colour lies on this curve. */
+  const pick = async (): Promise<void> => {
+    const p = await pickPlace();
+    if (!p) return;
+    const own =
+      props.clip.kind.type === 'media'
+        ? await api()
+            .sampleSourceColor(props.clip.id, playhead(), p.at.x, p.at.y)
+            .catch(() => null)
+        : null;
+    const c = own ? { r: own[0], g: own[1], b: own[2], a: 1 } : p.color;
+    const id = ch();
+    const x = hue() ? toHsv(c).h / 360 : id === 'luma' ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : c[id as 'r'];
+    const y = sampleCurve(pts(), 200, hue())[Math.round(x * 200)] ?? x;
+    if (!pts().some((o) => Math.abs(o.x - x) < 0.02)) save([...pts(), { x, y }].sort((a, b) => a.x - b.x));
+  };
+  const color = (): string =>
+    (({ r: '#ff5a5a', g: '#4cd964', b: '#4aa3ff' }) as Partial<Record<Channel, string>>)[ch()] ?? 'var(--text)';
+  const line = (): string =>
+    sampleCurve(pts(), 110, hue())
+      .map((y, i) => `${((i / 110) * S).toFixed(1)},${((1 - y) * S).toFixed(1)}`)
+      .join(' ');
   return (
     <div style={{ padding: '6px 14px' }}>
-      <Tabs
-        variant="segment"
-        tabs={[
-          { id: 'luma', label: 'Luma' },
-          { id: 'r', label: 'R' },
-          { id: 'g', label: 'G' },
-          { id: 'b', label: 'B' },
-        ]}
-        value={ch()}
-        onChange={(v) => setCh(v as 'luma')}
-      />
+      <Tabs variant="segment" tabs={CHANNELS} value={ch()} onChange={(v) => setCh(v as Channel)} />
       <svg
         ref={svg}
         class="curves"
@@ -1022,6 +1134,16 @@ function CurvesEditor(props: { clip: Clip; base: string }): JSX.Element {
           );
         }}
       >
+        <Show when={hue()}>
+          <defs>
+            <linearGradient id="hue-back">
+              <For each={['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#f00']}>
+                {(c, i) => <stop offset={i() / 6} stop-color={c} />}
+              </For>
+            </linearGradient>
+          </defs>
+          <rect width={S} height={S} fill="url(#hue-back)" opacity={0.28} />
+        </Show>
         <For each={[0.25, 0.5, 0.75]}>
           {(g) => (
             <>
@@ -1030,15 +1152,7 @@ function CurvesEditor(props: { clip: Clip; base: string }): JSX.Element {
             </>
           )}
         </For>
-        <polyline
-          points={[...pts()]
-            .sort((a, b) => a.x - b.x)
-            .map((p) => `${p.x * S},${(1 - p.y) * S}`)
-            .join(' ')}
-          fill="none"
-          stroke={color()}
-          stroke-width="1.6"
-        />
+        <polyline points={line()} fill="none" stroke={color()} stroke-width="1.6" />
         <For each={pts()}>
           {(p, i) => (
             <circle
@@ -1049,37 +1163,50 @@ function CurvesEditor(props: { clip: Clip; base: string }): JSX.Element {
               onPointerDown={(e) => drag(i(), e)}
               onContextMenu={(e) => (
                 e.preventDefault(),
-                i() > 0 && i() < pts().length - 1 && save(pts().filter((_, j) => j !== i()))
+                (hue() ? pts().length > 1 : i() > 0 && i() < pts().length - 1) &&
+                  save(pts().filter((_, j) => j !== i()))
               )}
             />
           )}
         </For>
       </svg>
-      <button class="btn" onClick={() => save([])}>
-        Reset curve
-      </button>
+      <Show when={hue()}>
+        <div class="hint">
+          {
+            {
+              hueHue: t('Shift single colors toward their neighbors.'),
+              hueSat: t('Make single colors stronger or weaker.'),
+              hueLuma: t('Make single colors lighter or darker.'),
+            }[ch() as 'hueHue']
+          }
+        </div>
+      </Show>
+      <div class="align-row">
+        <button class="btn" onClick={() => void pick()}>
+          <Icon name="Pipette" size={13} /> {t('Pick point')}
+        </button>
+        <button class="btn" onClick={() => save([])}>
+          {t('Reset curve')}
+        </button>
+      </div>
     </div>
   );
 }
 
 function Wheel(props: { clip: Clip; base: string; name: 'lift' | 'gamma' | 'gain' | 'offset' }): JSX.Element {
   let el!: HTMLDivElement;
+  const path = (): string => `${props.base}.wheels.${props.name}`;
   const v = (): { x: number; y: number; luma: number } =>
-    (getPath(props.clip, `${props.base}.wheels.${props.name}`) as
-      { x: number; y: number; luma: number } | undefined) ?? { x: 0, y: 0, luma: 0 };
-  const set = (nv: { x: number; y: number; luma: number }): void =>
-    void setProp(props.clip, `${props.base}.wheels.${props.name}`, nv);
-  // The puck follows the pointer locally; the backend gets throttled updates.
-  const [live, setLive] = createSignal<{ x: number; y: number } | null>(null);
-  const puck = (): { x: number; y: number } => live() ?? v();
-  const sendWheel = rafThrottle(set);
+    liveValue<{ x: number; y: number; luma: number }>(props.clip, path()) ?? { x: 0, y: 0, luma: 0 };
+  const set = (nv: { x: number; y: number; luma: number }): void => void setPropAll(props.clip, path(), nv);
   const luma = gesture(
-    () => 'Color wheel',
-    (l: number) => set({ ...v(), luma: l }),
+    () => t('Color wheel'),
+    (_at, l: number) => propStepAll(props.clip, path(), { ...v(), luma: l }),
   );
   const drag = (e: PointerEvent): void => {
-    el.setPointerCapture(e.pointerId);
-    void A.beginTxn('Color wheel');
+    if (e.button !== 0) return;
+    const edit = beginLive(t('Color wheel'));
+    const base = { ...v() };
     const move = (ev: PointerEvent): void => {
       const r = el.getBoundingClientRect();
       let x = ((ev.clientX - r.left) / r.width) * 2 - 1;
@@ -1089,26 +1216,18 @@ function Wheel(props: { clip: Clip; base: string; name: 'lift' | 'gamma' | 'gain
         x /= len;
         y /= len;
       }
-      setLive({ x, y });
-      sendWheel({ ...v(), x, y });
+      const s = propStepAll(props.clip, path(), { ...base, x, y });
+      edit.update(s.commands, { overrides: s.overrides ?? {} });
     };
-    const up = (): void => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      sendWheel.flush();
-      setLive(null);
-      void A.commitTxn();
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
+    dragPointer(el, e, { move, up: () => void edit.commit(), cancel: () => edit.cancel() });
     move(e);
   };
   return (
     <div class="wheel-cell">
       <div class="wheel" ref={el} onPointerDown={drag} onDblClick={() => set({ x: 0, y: 0, luma: v().luma })}>
-        <span class="puck" style={{ left: `${50 + puck().x * 50}%`, top: `${50 - puck().y * 50}%` }} />
+        <span class="puck" style={{ left: `${50 + v().x * 50}%`, top: `${50 - v().y * 50}%` }} />
       </div>
-      <span>{capitalize(props.name)}</span>
+      <span>{t(capitalize(props.name))}</span>
       <Slider
         value={v().luma}
         min={-1}
@@ -1117,7 +1236,7 @@ function Wheel(props: { clip: Clip; base: string; name: 'lift' | 'gamma' | 'gain
         onInput={luma.send}
         onStart={luma.start}
         onEnd={luma.end}
-        aria-label={`${props.name} luminance`}
+        aria-label={t('{name} luminance', { name: t(capitalize(props.name)) })}
       />
     </div>
   );
@@ -1132,7 +1251,7 @@ export function AdjustPanel(props: { clip: Clip; base: string }): JSX.Element {
   const lut = (): { filterId: string } | null =>
     getPath(props.clip, `${props.base}.lut`) as { filterId: string } | null;
   const lutOptions = () => [
-    ...customLuts().map((f) => ({ value: f.id, label: `Imported · ${f.name}` })),
+    ...customLuts().map((f) => ({ value: f.id, label: t('Imported · {name}', { name: f.name }) })),
     ...catalog.filters.map((f) => ({ value: f.id, label: `${f.category} · ${f.name}` })),
   ];
   const importCube = async (): Promise<void> => {
@@ -1140,21 +1259,114 @@ export function AdjustPanel(props: { clip: Clip; base: string }): JSX.Element {
       const added = await api().importLut();
       if (!added) return;
       setCustomLuts(await api().listCustomLuts());
-      void setProp(props.clip, `${props.base}.lut`, { filterId: added.id, intensity: { base: 1 } });
-      toast(`Imported LUT: ${added.name}`);
+      void setPropAll(props.clip, `${props.base}.lut`, { filterId: added.id, intensity: { base: 1 } });
+      toast(t('Imported LUT: {name}', { name: added.name }));
     } catch (e) {
       toast(String(e), 'error');
     }
   };
+  /** Puts some of the settings back. */
+  const reset = (...keys: (keyof ColorAdjust)[]): void => {
+    const zero = emptyAdjust();
+    const commands = targets(props.clip, props.base).map((c): Command => {
+      const now = getPath(c, props.base) as ColorAdjust;
+      const patch = patchAll(
+        Object.fromEntries(keys.map((k) => [`${props.base}.${k}`, replacing(now[k], zero[k] ?? null)])),
+      );
+      return { type: 'setClipProps', id: c.id, patch };
+    });
+    void A.run({ type: 'batch', label: t('Reset color'), commands }, true);
+  };
+  const Reset = (p: { name: string; keys: (keyof ColorAdjust)[] }): JSX.Element => (
+    <button
+      class="icon-btn"
+      title={t('Reset {name}', { name: p.name })}
+      aria-label={t('Reset {name}', { name: p.name })}
+      onClick={() => reset(...p.keys)}
+    >
+      <Icon name="RotateCcw" size={13} />
+    </button>
+  );
+  const tool = (icon: IconName, label: string, f: () => void, on = false): JSX.Element => (
+    <button class={`icon-btn ${on ? 'active' : ''}`} title={label} aria-label={label} aria-pressed={on} onClick={f}>
+      <Icon name={icon} size={15} />
+    </button>
+  );
+  const COLOR: (keyof ColorAdjust)[] = ['temperature', 'tint', 'saturation'];
+  const LIGHT: (keyof ColorAdjust)[] = [
+    'exposure',
+    'contrast',
+    'highlights',
+    'shadows',
+    'whites',
+    'blacks',
+    'brilliance',
+  ];
+  const DETAIL: (keyof ColorAdjust)[] = ['sharpen', 'clarity', 'vignette', 'fade', 'grain'];
   return (
     <div>
+      <div class="grade-bar">
+        <div class="seg-mini" role="group" aria-label={t('Color version')}>
+          <For each={G.VERSIONS}>
+            {(name, i) => (
+              <button
+                class="btn sm"
+                classList={{ primary: G.activeVersion(props.clip) === i(), faint: !G.hasVersion(props.clip, i()) }}
+                title={
+                  G.hasVersion(props.clip, i())
+                    ? t('Color version {name}', { name })
+                    : t('Start version {name} from this color', { name })
+                }
+                aria-pressed={G.activeVersion(props.clip) === i()}
+                onClick={() => void G.useVersion(props.clip, i())}
+              >
+                {name}
+              </button>
+            )}
+          </For>
+        </div>
+        <span style={{ flex: 1 }} />
+        {tool(
+          'Columns2',
+          t('Compare before and after'),
+          () => setUi('compare', ui.compare === null ? 0.5 : null),
+          ui.compare !== null,
+        )}
+        <Show when={props.clip.kind.type === 'media'}>
+          {tool(
+            'Pipette',
+            t('White balance: pick something grey or white'),
+            () => void G.pickWhite(props.clip, props.base),
+          )}
+        </Show>
+        {tool('Copy', t('Copy color'), G.copyGrade)}
+        {tool('ClipboardPaste', t('Paste color'), () => void G.pasteGrade())}
+        {tool('RotateCcw', t('Reset all color settings'), () =>
+          reset(...(Object.keys(emptyAdjust()) as (keyof ColorAdjust)[])),
+        )}
+      </div>
+      <Show when={props.clip.kind.type === 'media'}>
+        <div class="align-row">
+          <button class="btn sm" onClick={() => G.setReference(playhead())}>
+            {t('Use frame as reference')}
+          </button>
+          <button
+            class="btn sm"
+            disabled={G.reference() === null}
+            title={t('Changes light and color so that this clip looks like the reference frame')}
+            onClick={() => void G.matchToReference(props.clip, props.base)}
+          >
+            {t('Match to')} {G.reference() === null ? 'reference' : formatTimecode(G.reference() ?? 0, fps())}
+          </button>
+        </div>
+      </Show>
       <Tabs
         variant="segment"
         tabs={[
-          { id: 'basic', label: 'Basic' },
+          { id: 'basic', label: t('Basic') },
           { id: 'hsl', label: 'HSL' },
-          { id: 'curves', label: 'Curves' },
-          { id: 'wheels', label: 'Color wheel' },
+          { id: 'curves', label: t('Curves') },
+          { id: 'wheels', label: t('Color wheel') },
         ]}
         value={sub()}
         onChange={(id) => setUi('inspectorSub', { ...ui.inspectorSub, adjust: id })}
@@ -1172,11 +1384,11 @@ export function AdjustPanel(props: { clip: Clip; base: string }): JSX.Element {
           }
         >
           <Show when={lut()}>
-            <SelectRow clip={props.clip} path={`${props.base}.lut.filterId`} label="Name" options={lutOptions()} />
+            <SelectRow clip={props.clip} path={`${props.base}.lut.filterId`} label={t('Name')} options={lutOptions()} />
             <AnimRow
               clip={props.clip}
               path={`${props.base}.lut.intensity`}
-              label="Intensity"
+              label={t('Intensity')}
               min={0}
               max={100}
               k={100}
@@ -1185,34 +1397,39 @@ export function AdjustPanel(props: { clip: Clip; base: string }): JSX.Element {
           </Show>
           <div class="align-row">
             <button class="btn" onClick={() => void importCube()}>
-              Import .cube LUT
+              {t('Import .cube LUT')}
             </button>
           </div>
         </Section>
-        <Section title="Color">
-          <AnimRow clip={props.clip} path={`${props.base}.temperature`} label="Temperature" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.tint`} label="Tint" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.saturation`} label="Saturation" min={-100} max={100} />
+        <Section title={t('Color')} tools={<Reset name="color" keys={COLOR} />}>
+          <AnimRow clip={props.clip} path={`${props.base}.temperature`} label={t('Temperature')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.tint`} label={t('Tint')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.saturation`} label={t('Saturation')} min={-100} max={100} />
         </Section>
-        <Section title="Lightness">
-          <AnimRow clip={props.clip} path={`${props.base}.exposure`} label="Exposure" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.contrast`} label="Contrast" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.highlights`} label="Highlights" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.shadows`} label="Shadows" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.whites`} label="Whites" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.blacks`} label="Blacks" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.brilliance`} label="Brilliance" min={-100} max={100} />
+        <Section title={t('Lightness')} tools={<Reset name="lightness" keys={LIGHT} />}>
+          <AnimRow clip={props.clip} path={`${props.base}.exposure`} label={t('Exposure')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.contrast`} label={t('Contrast')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.highlights`} label={t('Highlights')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.shadows`} label={t('Shadows')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.whites`} label={t('Whites')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.blacks`} label={t('Blacks')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.brilliance`} label={t('Brilliance')} min={-100} max={100} />
         </Section>
-        <Section title="Effects">
-          <AnimRow clip={props.clip} path={`${props.base}.sharpen`} label="Sharpen" min={0} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.clarity`} label="Clarity" min={0} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.vignette`} label="Vignette" min={-100} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.fade`} label="Fade" min={0} max={100} />
-          <AnimRow clip={props.clip} path={`${props.base}.grain`} label="Grain" min={0} max={100} />
+        <Section title={t('Effects')} tools={<Reset name="effects" keys={DETAIL} />}>
+          <AnimRow clip={props.clip} path={`${props.base}.sharpen`} label={t('Sharpen')} min={0} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.clarity`} label={t('Clarity')} min={0} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.vignette`} label={t('Vignette')} min={-100} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.fade`} label={t('Fade')} min={0} max={100} />
+          <AnimRow clip={props.clip} path={`${props.base}.grain`} label={t('Grain')} min={0} max={100} />
         </Section>
       </Show>
       <Show when={sub() === 'hsl'}>
         <HslPanel clip={props.clip} base={props.base} />
+        <div class="align-row">
+          <button class="btn" onClick={() => reset('hsl')}>
+            {t('Reset all colors')}
+          </button>
+        </div>
       </Show>
       <Show when={sub() === 'curves'}>
         <CurvesEditor clip={props.clip} base={props.base} />
@@ -1222,6 +1439,11 @@ export function AdjustPanel(props: { clip: Clip; base: string }): JSX.Element {
           <For each={['lift', 'gamma', 'gain', 'offset'] as const}>
             {(n) => <Wheel clip={props.clip} base={props.base} name={n} />}
           </For>
+        </div>
+        <div class="align-row">
+          <button class="btn" onClick={() => reset('wheels')}>
+            {t('Reset wheels')}
+          </button>
         </div>
       </Show>
     </div>
@@ -1245,15 +1467,21 @@ function HslPanel(props: { clip: Clip; base: string }): JSX.Element {
           )}
         </For>
       </div>
-      <NumRow clip={props.clip} path={`${props.base}.hsl.${idx()}.hue`} label="Hue" min={-100} max={100} />
+      <NumRow clip={props.clip} path={`${props.base}.hsl.${idx()}.hue`} label={t('Hue')} min={-100} max={100} />
       <NumRow
         clip={props.clip}
         path={`${props.base}.hsl.${idx()}.saturation`}
-        label="Saturation"
+        label={t('Saturation')}
         min={-100}
         max={100}
       />
-      <NumRow clip={props.clip} path={`${props.base}.hsl.${idx()}.lightness`} label="Lightness" min={-100} max={100} />
+      <NumRow
+        clip={props.clip}
+        path={`${props.base}.hsl.${idx()}.lightness`}
+        label={t('Lightness')}
+        min={-100}
+        max={100}
+      />
     </div>
   );
 }
@@ -1266,7 +1494,7 @@ export function EffectParams(props: { clip: Clip; path: string }): JSX.Element {
     <Show when={def()}>
       {(d) => (
         <>
-          <PropertyRow label="Name" inline>
+          <PropertyRow label={t('Name')} inline>
             <span>{d().name}</span>
           </PropertyRow>
           <For each={d().params}>
@@ -1307,7 +1535,7 @@ export function EffectStack(props: { clip: Clip }): JSX.Element {
   return (
     <Show
       when={effects().length}
-      fallback={<div class="hint">Drag an effect from the Effects panel onto this clip to add it.</div>}
+      fallback={<div class="hint">{t('Drag an effect from the Effects panel onto this clip to add it.')}</div>}
     >
       <Index each={effects()}>
         {(e, i) => (
@@ -1317,12 +1545,12 @@ export function EffectStack(props: { clip: Clip }): JSX.Element {
                 value={e().enabled}
                 onChange={(v) => save(effects().map((x, j) => (j === i ? { ...x, enabled: v } : x)))}
               />
-              <button style={{ flex: 1, 'text-align': 'left' }} onClick={() => setOpen(i)}>
+              <button style={{ flex: 1, 'text-align': 'start' }} onClick={() => setOpen(i)}>
                 {catalog.effects.find((d) => d.id === e().effectId)?.name ?? e().effectId}
               </button>
               <button
                 class="icon-btn"
-                aria-label="Move up"
+                aria-label={t('Move up')}
                 disabled={i === 0}
                 onClick={() => save(moveItem(effects(), i, i - 1))}
               >
@@ -1330,7 +1558,25 @@ export function EffectStack(props: { clip: Clip }): JSX.Element {
               </button>
               <button
                 class="icon-btn"
-                aria-label="Remove effect"
+                title={t('Move down')}
+                aria-label={t('Move down')}
+                disabled={i === effects().length - 1}
+                onClick={() => save(moveItem(effects(), i, i + 1))}
+              >
+                <Icon name="ArrowDown" size={13} />
+              </button>
+              <button
+                class="icon-btn"
+                title={t('Duplicate')}
+                aria-label={t('Duplicate effect')}
+                onClick={() => save(effects().flatMap((x, j) => (j === i ? [x, x] : [x])))}
+              >
+                <Icon name="Copy" size={13} />
+              </button>
+              <button
+                class="icon-btn"
+                title={t('Remove')}
+                aria-label={t('Remove effect')}
                 onClick={() => save(effects().filter((_, j) => j !== i))}
               >
                 <Icon name="Trash2" size={13} />
@@ -1349,231 +1595,7 @@ export function EffectStack(props: { clip: Clip }): JSX.Element {
 /**
  * Text content editor. While focused it owns its value (store updates that
  * round-trip during typing never overwrite what the user is typing or move the
- * caret), and the edit transaction is always committed: on blur, when the
+ * caret), and typing is always committed: when it pauses, on blur, when the
  * selected clip changes, and when the editor is unmounted (WebKit fires no
  * blur for a focused element that is removed).
  */
-function TextContentEditor(props: { clip: Clip; path: string }): JSX.Element {
-  let el!: HTMLTextAreaElement;
-  let editing: { id: string; path: string } | null = null;
-  const stored = (): string => (getPath(props.clip, props.path) as string | undefined) ?? '';
-  const send = rafThrottle((id: string, path: string, val: string) => {
-    const c = project.clips[id];
-    if (c) void setProp(c, path, val);
-  });
-  const finish = (): void => {
-    if (!editing) return;
-    send.flush();
-    editing = null;
-    void A.commitTxn();
-  };
-  createEffect(() => {
-    const v = stored();
-    if (!editing && el && el.value !== v) el.value = v;
-  });
-  createEffect(
-    on(
-      () => props.clip.id,
-      () => {
-        finish();
-        if (el && document.activeElement !== el) el.value = stored();
-      },
-      { defer: true },
-    ),
-  );
-  onCleanup(finish);
-  return (
-    <textarea
-      ref={el}
-      class="textedit"
-      dir="auto"
-      placeholder="Enter text"
-      spellcheck={false}
-      rows={3}
-      onFocus={() => {
-        editing = { id: props.clip.id, path: props.path };
-        void A.beginTxn('Edit text');
-      }}
-      onBlur={finish}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Escape') e.currentTarget.blur();
-      }}
-      onInput={(e) => {
-        if (!editing) {
-          editing = { id: props.clip.id, path: props.path };
-          void A.beginTxn('Edit text');
-        }
-        send(editing.id, editing.path, e.currentTarget.value);
-      }}
-    />
-  );
-}
-
-export function TextPanel(props: { clip: Clip }): JSX.Element {
-  const sub = (): string => ui.inspectorSub.text ?? 'basic';
-  const st = 'kind.style';
-  const isCaption = (): boolean => props.clip.kind.type === 'caption';
-  const contentPath = (): string => (isCaption() ? 'kind.text' : 'kind.content');
-  return (
-    <div>
-      <Tabs
-        variant="segment"
-        tabs={[
-          { id: 'basic', label: 'Basic' },
-          { id: 'bubble', label: 'Bubble' },
-          { id: 'effects', label: 'Effects' },
-        ]}
-        value={sub()}
-        onChange={(id) => setUi('inspectorSub', { ...ui.inspectorSub, text: id })}
-      />
-      <Show when={sub() === 'basic'}>
-        <div style={{ padding: '6px 14px' }}>
-          <TextContentEditor clip={props.clip} path={contentPath()} />
-        </div>
-        <FontPicker clip={props.clip} path={`${st}.fontFamily`} />
-        <NumRow clip={props.clip} path={`${st}.fontSize`} label="Font size" min={8} max={400} />
-        <PropertyRow label="Pattern" inline>
-          <div class="align-row" style={{ padding: 0 }}>
-            <For
-              each={
-                [
-                  ['bold', 'Bold'],
-                  ['italic', 'Italic'],
-                  ['underline', 'Underline'],
-                ] as const
-              }
-            >
-              {([k, icon]) => (
-                <button
-                  class={`icon-btn ${getPath(props.clip, `${st}.${k}`) ? 'active' : ''}`}
-                  aria-label={k}
-                  onClick={() => void setProp(props.clip, `${st}.${k}`, !getPath(props.clip, `${st}.${k}`))}
-                >
-                  <Icon name={icon} size={14} />
-                </button>
-              )}
-            </For>
-          </div>
-        </PropertyRow>
-        <SelectRow
-          clip={props.clip}
-          path={`${st}.case`}
-          label="Case"
-          options={[
-            { value: 'default', label: 'Default' },
-            { value: 'upper', label: 'UPPER' },
-            { value: 'lower', label: 'lower' },
-            { value: 'title', label: 'Title' },
-          ]}
-        />
-        <ColorRow clip={props.clip} path={`${st}.color`} label="Color" />
-        <NumRow clip={props.clip} path={`${st}.letterSpacing`} label="Character spacing" min={-20} max={100} />
-        <NumRow
-          clip={props.clip}
-          path={`${st}.lineSpacing`}
-          label="Line spacing"
-          min={0.5}
-          max={3}
-          step={0.05}
-          decimals={2}
-        />
-        <SelectRow
-          clip={props.clip}
-          path={`${st}.align`}
-          label="Alignment"
-          options={[
-            { value: 'left', label: 'Left' },
-            { value: 'center', label: 'Center' },
-            { value: 'right', label: 'Right' },
-          ]}
-        />
-        <Section
-          title="Stroke"
-          enabled={!!getPath(props.clip, `${st}.stroke.enabled`)}
-          onToggle={(v) => void setProp(props.clip, `${st}.stroke.enabled`, v)}
-        >
-          <ColorRow clip={props.clip} path={`${st}.stroke.color`} label="Color" />
-          <NumRow clip={props.clip} path={`${st}.stroke.width`} label="Width" min={0} max={40} />
-        </Section>
-        <Section
-          title="Background"
-          enabled={!!getPath(props.clip, `${st}.background.enabled`)}
-          onToggle={(v) => void setProp(props.clip, `${st}.background.enabled`, v)}
-        >
-          <ColorRow clip={props.clip} path={`${st}.background.color`} label="Color" />
-          <NumRow clip={props.clip} path={`${st}.background.opacity`} label="Opacity" min={0} max={100} k={100} />
-          <NumRow clip={props.clip} path={`${st}.background.roundness`} label="Roundness" min={0} max={100} k={100} />
-          <NumRow clip={props.clip} path={`${st}.background.paddingX`} label="Width" min={0} max={120} />
-          <NumRow clip={props.clip} path={`${st}.background.paddingY`} label="Height" min={0} max={120} />
-        </Section>
-        <Section
-          title="Shadow"
-          enabled={!!getPath(props.clip, `${st}.shadow.enabled`)}
-          onToggle={(v) => void setProp(props.clip, `${st}.shadow.enabled`, v)}
-        >
-          <ColorRow clip={props.clip} path={`${st}.shadow.color`} label="Color" />
-          <NumRow clip={props.clip} path={`${st}.shadow.opacity`} label="Opacity" min={0} max={100} k={100} />
-          <NumRow clip={props.clip} path={`${st}.shadow.blur`} label="Blur" min={0} max={60} />
-          <NumRow clip={props.clip} path={`${st}.shadow.distance`} label="Distance" min={0} max={60} />
-          <NumRow clip={props.clip} path={`${st}.shadow.angle`} label="Angle" min={-180} max={180} unit="°" />
-        </Section>
-        <Section
-          title="Glow"
-          enabled={!!getPath(props.clip, `${st}.glow.enabled`)}
-          onToggle={(v) => void setProp(props.clip, `${st}.glow.enabled`, v)}
-        >
-          <ColorRow clip={props.clip} path={`${st}.glow.color`} label="Color" />
-          <NumRow clip={props.clip} path={`${st}.glow.intensity`} label="Intensity" min={0} max={200} k={100} />
-          <NumRow clip={props.clip} path={`${st}.glow.radius`} label="Radius" min={1} max={80} />
-        </Section>
-        <TransformPanel clip={props.clip} />
-        <MotionBlurPanel clip={props.clip} />
-      </Show>
-      <Show when={sub() === 'bubble'}>
-        <div class="shape-grid">
-          <button
-            class={`shape ${!getPath(props.clip, 'kind.bubble') ? 'active' : ''}`}
-            onClick={() => void setProp(props.clip, 'kind.bubble', null)}
-          >
-            <Icon name="Ban" size={18} />
-            <span>None</span>
-          </button>
-          <For each={catalog.bubbles}>
-            {(b) => (
-              <button
-                class={`shape ${getPath(props.clip, 'kind.bubble') === b.id ? 'active' : ''}`}
-                onClick={() => void setProp(props.clip, 'kind.bubble', b.id)}
-              >
-                <Icon name="MessageSquare" size={18} />
-                <span>{b.name}</span>
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={sub() === 'effects'}>
-        <div class="grid-cards" style={{ padding: '10px 14px' }}>
-          <For each={catalog.textPresets}>
-            {(p) => (
-              <div class="acard" onClick={() => void setProp(props.clip, st, p.style)}>
-                <div class="thumb text-thumb" style={{ 'aspect-ratio': '1.6' }}>
-                  <span
-                    style={{
-                      color: `rgb(${p.style.color.r * 255},${p.style.color.g * 255},${p.style.color.b * 255})`,
-                      'font-weight': 800,
-                      '-webkit-text-stroke': p.style.stroke.enabled ? '1px black' : undefined,
-                    }}
-                  >
-                    Abc
-                  </span>
-                </div>
-                <div class="name">{p.name}</div>
-              </div>
-            )}
-          </For>
-        </div>
-      </Show>
-    </div>
-  );
-}

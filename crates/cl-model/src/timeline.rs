@@ -3,9 +3,11 @@
 use crate::anim::Animatable;
 use crate::project::{MediaAsset, MediaKind};
 use crate::props::{
-    AudioProps, ClipAnimations, ColorAdjust, EffectInstance, FilterInstance, Mask, TextStyle, Transition, VisualProps,
+    AudioFx, AudioProps, BubbleStyle, ClipAnimations, ColorAdjust, Duck, EffectInstance, Fill, FilterInstance, Mask,
+    ShadowStyle, ShapeKind, StrokeStyle, TextStyle, Tint, Transition, VisualProps, is_default,
 };
 use crate::props::{ChromaKey, Stabilize};
+use crate::spans::{TextSpan, WordHighlight};
 use crate::speed::Speed;
 use cl_core::{ClipId, ClipLinkId, GroupId, MarkerId, MediaId, MulticamId, Time, TimeRange, TrackId};
 use indexmap::IndexMap;
@@ -76,6 +78,24 @@ pub struct Track {
     pub hidden: bool,
     #[serde(default)]
     pub muted: bool,
+    /// While any track is solo, only solo tracks are heard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub solo: bool,
+    /// Height on screen (`None`: by kind).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Fader, dB.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub volume_db: f32,
+    /// -1 (left) .. 1 (right).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub pan: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_fx: Vec<AudioFx>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck: Option<Duck>,
     /// Sorted by start, non-overlapping (invariant 1).
     pub clips: Vec<Clip>,
 }
@@ -90,6 +110,13 @@ impl Track {
             locked: false,
             hidden: false,
             muted: false,
+            solo: false,
+            height: None,
+            color: None,
+            volume_db: 0.0,
+            pan: 0.0,
+            audio_fx: Vec::new(),
+            duck: None,
             clips: Vec::new(),
         }
     }
@@ -122,10 +149,10 @@ impl Track {
     pub fn accepts(&self, k: &ClipKind) -> bool {
         matches!(
             (self.kind, k),
-            (TrackKind::Video, ClipKind::Media(_) | ClipKind::Compound(_))
+            (TrackKind::Video, ClipKind::Media(_) | ClipKind::Compound(_) | ClipKind::Shape(_))
                 | (TrackKind::Audio, ClipKind::Media(_))
                 | (TrackKind::Text, ClipKind::Text(_))
-                | (TrackKind::Sticker, ClipKind::Sticker(_))
+                | (TrackKind::Sticker, ClipKind::Sticker(_) | ClipKind::Shape(_))
                 | (TrackKind::Effect, ClipKind::Effect(_))
                 | (TrackKind::Filter, ClipKind::Filter(_))
                 | (TrackKind::Adjustment, ClipKind::Adjustment(_))
@@ -143,6 +170,11 @@ pub struct Marker {
     pub color: String,
     #[serde(default)]
     pub label: String,
+    /// Longer than zero: the marker covers a stretch.
+    #[serde(default, skip_serializing_if = "no_time")]
+    pub duration: Time,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 /// Synced camera angles sharing one timebase ("group time"). Angle `i`'s
@@ -217,10 +249,42 @@ pub struct Clip {
     pub link: Option<ClipLinkId>,
     #[serde(default)]
     pub attached_to: Option<ClipId>,
+    /// Colour label, for sorting clips by eye.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Markers that move with the clip (times from its start).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+    /// Other colour versions of this clip, for comparing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grades: Option<GradeVersions>,
+}
+
+/// Colour versions A, B and C. The one in use lives in the clip itself; its
+/// place here is out of date until another one is chosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct GradeVersions {
+    pub active: u8,
+    pub stored: [Option<Box<Grade>>; 3],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct Grade {
+    pub adjustment: ColorAdjust,
+    pub filter: Option<FilterInstance>,
 }
 
 fn yes() -> bool {
     true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // the signature serde wants
+fn no_time(t: &Time) -> bool {
+    *t == Time::ZERO
 }
 
 impl Clip {
@@ -243,12 +307,24 @@ impl Clip {
             transition_out: None,
             link: None,
             attached_to: None,
+            label: None,
+            markers: Vec::new(),
+            grades: None,
         }
     }
 
     /// Builds a clip for a media asset with default properties.
     pub fn from_media(asset: &MediaAsset, start: Time) -> Self {
         Self::new(asset.name.clone(), start, asset.default_duration(), ClipKind::Media(MediaClip::new(asset.id)))
+    }
+
+    /// What a text or caption clip says.
+    pub fn text_content(&self) -> Option<&str> {
+        match &self.kind {
+            ClipKind::Text(t) => Some(&t.content),
+            ClipKind::Caption(c) => Some(&c.text),
+            _ => None,
+        }
     }
 
     pub fn media(&self) -> Option<&MediaClip> {
@@ -272,6 +348,7 @@ impl Clip {
             ClipKind::Text(t) => Some(&t.visual),
             ClipKind::Sticker(s) => Some(&s.visual),
             ClipKind::Compound(c) => Some(&c.visual),
+            ClipKind::Shape(s) => Some(&s.visual),
             ClipKind::Caption(c) => Some(&c.visual),
             _ => None,
         }
@@ -283,6 +360,7 @@ impl Clip {
             ClipKind::Text(t) => Some(&mut t.visual),
             ClipKind::Sticker(s) => Some(&mut s.visual),
             ClipKind::Compound(c) => Some(&mut c.visual),
+            ClipKind::Shape(s) => Some(&mut s.visual),
             ClipKind::Caption(c) => Some(&mut c.visual),
             _ => None,
         }
@@ -296,11 +374,22 @@ impl Clip {
         }
     }
 
+    pub fn audio_mut(&mut self) -> Option<&mut AudioProps> {
+        match &mut self.kind {
+            ClipKind::Media(m) => Some(&mut m.audio),
+            ClipKind::Compound(c) => Some(&mut c.audio),
+            _ => None,
+        }
+    }
+
     pub fn animations_mut(&mut self) -> Option<&mut ClipAnimations> {
         match &mut self.kind {
             ClipKind::Media(m) => Some(&mut m.animation),
             ClipKind::Text(t) => Some(&mut t.animation),
             ClipKind::Sticker(s) => Some(&mut s.animation),
+            ClipKind::Caption(c) => Some(&mut c.animation),
+            ClipKind::Compound(c) => Some(&mut c.animation),
+            ClipKind::Shape(s) => Some(&mut s.animation),
             _ => None,
         }
     }
@@ -316,6 +405,8 @@ impl Clip {
                 }
             }
             ClipKind::Compound(_) => TrackKind::Video,
+            ClipKind::Shape(s) if s.shape == ShapeKind::Background => TrackKind::Video,
+            ClipKind::Shape(_) => TrackKind::Sticker,
             ClipKind::Text(_) => TrackKind::Text,
             ClipKind::Sticker(_) => TrackKind::Sticker,
             ClipKind::Effect(_) => TrackKind::Effect,
@@ -338,6 +429,7 @@ pub enum ClipKind {
     Adjustment(AdjustmentClip),
     Compound(CompoundClip),
     Caption(CaptionClip),
+    Shape(ShapeClip),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -366,6 +458,9 @@ pub struct MediaClip {
     pub adjustment: ColorAdjust,
     #[serde(default)]
     pub mask: Option<Mask>,
+    /// Masks after the first one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_masks: Vec<Mask>,
     #[serde(default)]
     pub chroma_key: Option<ChromaKey>,
     #[serde(default)]
@@ -373,6 +468,10 @@ pub struct MediaClip {
     /// Frame blending for slow motion.
     #[serde(default)]
     pub frame_blend: bool,
+    /// Uses pictures computed between the frames where they have been made
+    /// (see [`crate::project::SmoothPart`]); blends frames until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub smooth: bool,
     /// Audio-only use of a video file (separated / extracted audio).
     #[serde(default)]
     pub audio_only: bool,
@@ -382,6 +481,9 @@ pub struct MediaClip {
     /// Multicam segment: the group and the angle shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multicam: Option<MulticamRef>,
+    /// Which of the file's audio streams is heard.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub audio_stream: u32,
 }
 
 impl MediaClip {
@@ -398,12 +500,15 @@ impl MediaClip {
             filter: None,
             adjustment: ColorAdjust::default(),
             mask: None,
+            more_masks: Vec::new(),
             chroma_key: None,
             animation: ClipAnimations::default(),
             frame_blend: false,
+            smooth: false,
             audio_only: false,
             stabilize: None,
             multicam: None,
+            audio_stream: 0,
         }
     }
 
@@ -445,6 +550,11 @@ pub struct TextClip {
     #[serde(default)]
     pub bubble: Option<String>,
     #[serde(default)]
+    pub bubble_style: BubbleStyle,
+    /// Styles of parts of the text.
+    #[serde(default)]
+    pub spans: Vec<TextSpan>,
+    #[serde(default)]
     pub effects: Vec<EffectInstance>,
 }
 
@@ -456,6 +566,8 @@ impl TextClip {
             visual: VisualProps::default(),
             animation: ClipAnimations::default(),
             bubble: None,
+            bubble_style: BubbleStyle::default(),
+            spans: Vec::new(),
             effects: Vec::new(),
         }
     }
@@ -473,6 +585,81 @@ pub struct StickerClip {
     pub visual: VisualProps,
     #[serde(default)]
     pub animation: ClipAnimations,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectInstance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<Tint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<StrokeStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<ShadowStyle>,
+}
+
+/// A drawn shape or a full-canvas background.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ShapeClip {
+    pub shape: ShapeKind,
+    /// Width and height on a canvas with a 1080 px short side.
+    pub size: cl_core::Vec2,
+    #[serde(default)]
+    pub fill: Option<Fill>,
+    #[serde(default = "no_stroke")]
+    pub stroke: StrokeStyle,
+    /// Corner rounding, 0..1 of the half short side.
+    #[serde(default)]
+    pub corner: f32,
+    /// Corners of polygons, tips of stars.
+    #[serde(default = "five")]
+    pub points: u32,
+    /// Inner radius of stars, 0..1; head size of arrows.
+    #[serde(default = "half")]
+    pub inner: f32,
+    #[serde(default)]
+    pub visual: VisualProps,
+    #[serde(default)]
+    pub animation: ClipAnimations,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectInstance>,
+    #[serde(default)]
+    pub mask: Option<Mask>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<ShadowStyle>,
+}
+
+fn no_stroke() -> StrokeStyle {
+    StrokeStyle { enabled: false, ..Default::default() }
+}
+
+fn five() -> u32 {
+    5
+}
+
+fn half() -> f32 {
+    0.5
+}
+
+impl ShapeClip {
+    pub fn new(shape: ShapeKind) -> Self {
+        Self {
+            shape,
+            size: match shape {
+                ShapeKind::Line | ShapeKind::Arrow => cl_core::Vec2::new(480.0, 90.0),
+                _ => cl_core::Vec2::splat(320.0),
+            },
+            fill: Some(Fill::Solid { color: cl_core::Color::WHITE }),
+            stroke: no_stroke(),
+            corner: 0.0,
+            points: 5,
+            inner: 0.5,
+            visual: VisualProps::default(),
+            animation: ClipAnimations::default(),
+            effects: Vec::new(),
+            mask: None,
+            shadow: None,
+        }
+    }
 }
 
 fn sticker_visual() -> VisualProps {
@@ -486,6 +673,10 @@ impl StickerClip {
             media: None,
             visual: sticker_visual(),
             animation: ClipAnimations::default(),
+            effects: Vec::new(),
+            tint: None,
+            outline: None,
+            shadow: None,
         }
     }
 }
@@ -510,6 +701,11 @@ pub struct FilterClip {
 pub struct AdjustmentClip {
     #[serde(default)]
     pub adjustment: ColorAdjust,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectInstance>,
+    /// Limits the layer to a part of the canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<Mask>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -523,6 +719,45 @@ pub struct CompoundClip {
     pub visual: VisualProps,
     #[serde(default)]
     pub audio: AudioProps,
+    #[serde(default)]
+    pub animation: ClipAnimations,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectInstance>,
+    #[serde(default)]
+    pub filter: Option<FilterInstance>,
+    #[serde(default)]
+    pub adjustment: ColorAdjust,
+    #[serde(default)]
+    pub mask: Option<Mask>,
+    /// Playback rate.
+    #[serde(default = "one")]
+    pub rate: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+impl CompoundClip {
+    pub fn new(timeline: Timeline) -> Self {
+        Self {
+            timeline: Box::new(timeline),
+            source_in: Time::ZERO,
+            visual: VisualProps::default(),
+            audio: AudioProps::default(),
+            animation: ClipAnimations::default(),
+            effects: Vec::new(),
+            filter: None,
+            adjustment: ColorAdjust::default(),
+            mask: None,
+            rate: 1.0,
+        }
+    }
+
+    /// Time inside for clip-relative time `t`.
+    pub fn inner_time(&self, t: Time) -> Time {
+        self.source_in + t.scale_f64(self.rate)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -534,6 +769,16 @@ pub struct CaptionClip {
     pub style: TextStyle,
     #[serde(default = "caption_visual")]
     pub visual: VisualProps,
+    #[serde(default)]
+    pub spans: Vec<TextSpan>,
+    #[serde(default)]
+    pub animation: ClipAnimations,
+    /// Highlights the word being spoken.
+    #[serde(default)]
+    pub highlight: Option<WordHighlight>,
+    /// Start of each word relative to the clip; empty = by word length.
+    #[serde(default)]
+    pub word_times: Vec<Time>,
 }
 
 pub fn caption_style() -> TextStyle {
@@ -548,9 +793,20 @@ pub fn caption_visual() -> VisualProps {
     VisualProps { position: Animatable::constant(cl_core::Vec2::new(0.0, 0.75)), ..VisualProps::default() }
 }
 
+/// Captions without a width of their own wrap here.
+pub const CAPTION_WRAP: f32 = 0.9;
+
 impl CaptionClip {
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), style: caption_style(), visual: caption_visual() }
+        Self {
+            text: text.into(),
+            style: caption_style(),
+            visual: caption_visual(),
+            spans: Vec::new(),
+            animation: ClipAnimations::default(),
+            highlight: None,
+            word_times: Vec::new(),
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 [package]
 name = "flickline"
 description = "Flickline — a fast, offline video editor for Linux (Tauri 2 shell)"
-version = "0.1.5"
+version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -35,6 +35,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
+# Already in the tree through Tauri; used for the signals of a logout or shutdown.
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio = { version = "1", default-features = false, features = ["signal"] }
+
 [features]
 # `custom-protocol` serves the bundled UI (ui/dist); `cargo tauri dev` disables
 # default features to use the Vite dev server instead.
@@ -42,6 +46,8 @@ default = ["custom-protocol", "output"]
 custom-protocol = ["tauri/custom-protocol"]
 # Real audio output via cpal (alsa-lib-devel, or the dev shim).
 output = ["cl-app/output"]
+# Commands of the in-app latency bench (scripts/bench-app.sh). Never in releases.
+bench = []
 # In-process FFmpeg (ffmpeg-devel + clang-devel).
 native = ["cl-app/native"]
 
@@ -56,6 +62,13 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
+
+# Same optimisation as release without LTO, for quick bench rebuilds.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

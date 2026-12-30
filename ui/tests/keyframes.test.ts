@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { interpFromKey, interpKey, valueRange } from '../src/features/keyframes/KeyframePanel';
+import { interpFromKey } from '../src/core/easing';
+import { interpKey, valueRange } from '../src/features/keyframes/KeyframePanel';
 import { animatedProps } from '../src/core/props';
 import type { Clip } from '../src/core/ipc/model';
 

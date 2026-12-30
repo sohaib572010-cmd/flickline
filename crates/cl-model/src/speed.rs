@@ -7,6 +7,8 @@
 
 use cl_core::Time;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// A speed curve control point: `x` = output progress (0..1), `y` = rate.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -23,7 +25,20 @@ pub enum Speed {
     #[serde(rename_all = "camelCase")]
     Constant { rate: f64, preserve_pitch: bool },
     #[serde(rename_all = "camelCase")]
-    Curve { points: Vec<SpeedPoint>, preset: Option<String>, preserve_pitch: bool },
+    Curve {
+        points: Vec<SpeedPoint>,
+        preset: Option<String>,
+        preserve_pitch: bool,
+        /// The part of the curve this clip plays. Cutting a clip divides it, so
+        /// every frame keeps its source time; outside `0..1` the rate at that
+        /// end holds.
+        #[serde(default = "full_window")]
+        window: [f64; 2],
+    },
+}
+
+fn full_window() -> [f64; 2] {
+    [0.0, 1.0]
 }
 
 impl Default for Speed {
@@ -51,11 +66,29 @@ impl Speed {
         }
     }
 
+    /// A curve over a whole clip.
+    pub fn curve(points: Vec<SpeedPoint>, preset: Option<String>) -> Self {
+        Self::Curve { points, preset, preserve_pitch: true, window: full_window() }
+    }
+
+    /// The same course, `k` times as fast.
+    pub fn scaled(&self, k: f64) -> Self {
+        let mut s = self.clone();
+        match &mut s {
+            Self::Constant { rate, .. } => *rate *= k,
+            Self::Curve { points, .. } => points.iter_mut().for_each(|p| p.y *= k as f32),
+        }
+        s
+    }
+
     /// Mean rate over the clip: `source_duration = timeline_duration * mean_rate`.
     pub fn mean_rate(&self) -> f64 {
         match self {
             Self::Constant { rate, .. } => *rate,
-            Self::Curve { points, .. } => SpeedCurve::new(points).mean(),
+            Self::Curve { points, window: [a, b], .. } => {
+                let c = curve_of(points);
+                if b - a < 1e-9 { c.rate(*a) } else { (c.integral(*b) - c.integral(*a)) / (b - a) }
+            }
         }
     }
 
@@ -63,7 +96,7 @@ impl Speed {
     pub fn rate_at(&self, p: f64) -> f64 {
         match self {
             Self::Constant { rate, .. } => *rate,
-            Self::Curve { points, .. } => SpeedCurve::new(points).rate(p),
+            Self::Curve { points, window: [a, b], .. } => curve_of(points).rate(a + p * (b - a)),
         }
     }
 
@@ -72,16 +105,82 @@ impl Speed {
     pub fn source_offset(&self, t: Time, dur: Time) -> Time {
         match self {
             Self::Constant { rate, .. } => t.scale_f64(*rate),
-            Self::Curve { points, .. } => {
+            Self::Curve { points, window, .. } => {
                 if dur <= Time::ZERO {
                     return Time::ZERO;
                 }
                 let p = (t.0 as f64 / dur.0 as f64).clamp(0.0, 1.0);
-                let integral = SpeedCurve::new(points).integral(p);
-                Time((integral * dur.0 as f64).round() as i64)
+                Time(curve_source(&curve_of(points), *window, dur, p).round() as i64)
             }
         }
     }
+
+    /// The speed of the part `from..to` (output time) of a clip lasting `dur`.
+    /// The part may reach beyond the clip.
+    #[must_use]
+    pub fn part(&self, from: Time, to: Time, dur: Time) -> Self {
+        let mut s = self.clone();
+        if let Self::Curve { window, .. } = &mut s
+            && dur > Time::ZERO
+        {
+            let [a, b] = *window;
+            let at = |t: Time| a + (b - a) * (t.0 as f64 / dur.0 as f64);
+            *window = [at(from), at(to)];
+        }
+        s
+    }
+
+    /// How much longer a clip of output duration `dur` can get when `source`
+    /// more is available before its start (or after its end).
+    pub fn reach(&self, source: Time, dur: Time, before: bool) -> Time {
+        let source = source.max(Time::ZERO);
+        match self {
+            Self::Constant { rate, .. } => source.scale_f64(1.0 / rate.max(1e-6)),
+            Self::Curve { points, window: [a, b], .. } => {
+                if dur <= Time::ZERO || b - a < 1e-9 {
+                    return source.scale_f64(1.0 / self.mean_rate().max(1e-6));
+                }
+                let c = curve_of(points);
+                let unit = dur.0 as f64 / (b - a);
+                let used = |e: f64| {
+                    let w = e / unit;
+                    unit * if before { c.integral(*a) - c.integral(a - w) } else { c.integral(b + w) - c.integral(*b) }
+                };
+                let (mut lo, mut hi) = (0.0, source.0 as f64 / MIN_RATE + 1.0);
+                for _ in 0..64 {
+                    let mid = f64::midpoint(lo, hi);
+                    if used(mid) <= source.0 as f64 { lo = mid } else { hi = mid }
+                }
+                Time(lo.floor() as i64)
+            }
+        }
+    }
+}
+
+fn curve_source(c: &SpeedCurve, [a, b]: [f64; 2], dur: Time, p: f64) -> f64 {
+    let w = b - a;
+    if w < 1e-9 {
+        return c.rate(a) * p * dur.0 as f64;
+    }
+    (c.integral(a + p * w) - c.integral(a)) * dur.0 as f64 / w
+}
+
+/// The evaluated curve of `points`; the last few used are kept, as every
+/// frame and audio block asks for the same ones many times.
+fn curve_of(points: &[SpeedPoint]) -> Rc<SpeedCurve> {
+    thread_local! {
+        static RECENT: RefCell<Vec<(Vec<SpeedPoint>, Rc<SpeedCurve>)>> = const { RefCell::new(Vec::new()) };
+    }
+    RECENT.with_borrow_mut(|r| {
+        if let Some(i) = r.iter().position(|(p, _)| p == points) {
+            r[..=i].rotate_right(1);
+            return r[0].1.clone();
+        }
+        let c = Rc::new(SpeedCurve::new(points));
+        r.insert(0, (points.to_vec(), c.clone()));
+        r.truncate(16);
+        c
+    })
 }
 
 /// Evaluated curve with a cumulative-integral lookup table.
@@ -148,9 +247,14 @@ impl SpeedCurve {
         v.exp().clamp(MIN_RATE, 10.0)
     }
 
-    /// ∫₀ᵖ r(u) du.
+    /// ∫₀ᵖ r(u) du; beyond the ends the rate there holds.
     pub fn integral(&self, p: f64) -> f64 {
-        let p = p.clamp(0.0, 1.0);
+        if p < 0.0 {
+            return p * self.rate(0.0);
+        }
+        if p > 1.0 {
+            return self.mean() + (p - 1.0) * self.rate(1.0);
+        }
         let f = p * LUT_SIZE as f64;
         let i = (f.floor() as usize).min(LUT_SIZE - 1);
         let frac = f - i as f64;
@@ -255,10 +359,37 @@ mod tests {
     #[test]
     fn curve_source_offset_end_matches_mean() {
         let pts = curve_preset("montage").unwrap_or_default();
-        let s = Speed::Curve { points: pts, preset: Some("montage".into()), preserve_pitch: true };
+        let s = Speed::curve(pts, Some("montage".into()));
         let dur = Time::from_secs(10);
         let end = s.source_offset(dur, dur);
         let expect = (s.mean_rate() * dur.0 as f64).round() as i64;
         assert!((end.0 - expect).abs() <= 1);
+    }
+
+    #[test]
+    fn parts_of_a_curve_play_the_same_source() {
+        let s = Speed::curve(curve_preset("hero").unwrap_or_default(), None);
+        let dur = Time::from_secs(10);
+        let cut = Time::from_secs(4);
+        let (l, r) = (s.part(Time::ZERO, cut, dur), s.part(cut, dur, dur));
+        let at_cut = s.source_offset(cut, dur);
+        for i in 0..=100 {
+            let t = Time(dur.0 * i / 100);
+            let want = s.source_offset(t, dur);
+            let got = if t < cut { l.source_offset(t, cut) } else { at_cut + r.source_offset(t - cut, dur - cut) };
+            assert!((got - want).0.abs() <= 4, "{i}: {got:?} {want:?}");
+        }
+        // Growing back over the cut undoes it.
+        assert_eq!(
+            format!("{:?}", l.part(Time::ZERO, dur, cut).mean_rate()).get(..8),
+            format!("{:?}", s.mean_rate()).get(..8)
+        );
+        // Reaching out: exactly the source that is there.
+        let more = r.reach(at_cut, dur - cut, true);
+        assert!((more - cut).0.abs() < 100, "{more:?}");
+        // Older projects have no window.
+        let old: Speed = serde_json::from_str(r#"{"type":"curve","points":[],"preset":null,"preservePitch":true}"#)
+            .unwrap_or_default();
+        assert!(matches!(old, Speed::Curve { window: [0.0, 1.0], .. }));
     }
 }

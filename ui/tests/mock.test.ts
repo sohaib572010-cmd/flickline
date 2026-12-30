@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { MockBackend } from '../src/core/ipc/mock';
 import { setBackend } from '../src/core/ipc';
 import { applyResult, clipsOf, loadSnapshot, mainTrack, project } from '../src/core/store/project';
-import { newMediaClip } from '../src/core/actions';
+import { newMediaClip } from '../src/core/clips';
 import type { MediaAsset } from '../src/core/ipc/model';
 import { FLICKS_PER_SECOND } from '../src/core/time';
 
@@ -78,7 +78,7 @@ describe('mock backend + WASM model', () => {
     const f = await api.evaluate(2 * S);
     expect(f.layers).toHaveLength(1);
     // Mirror equals the model snapshot.
-    const snap = await api.snapshot();
+    const snap = (await api.snapshot()).project;
     expect(snap.timeline.tracks.flatMap((t) => t.clips.map((c) => c.id))).toEqual(Object.keys(project.clips));
   });
 });

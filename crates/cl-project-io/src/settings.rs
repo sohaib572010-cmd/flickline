@@ -29,7 +29,7 @@ pub struct GeneralSettings {
 
 impl Default for GeneralSettings {
     fn default() -> Self {
-        Self { projects_root: None, autosave_seconds: 2, language: "en".into(), check_updates: true }
+        Self { projects_root: None, autosave_seconds: 2, language: "system".into(), check_updates: true }
     }
 }
 
@@ -76,11 +76,13 @@ pub struct AudioSettings {
     pub output_device: Option<String>,
     pub input_device: Option<String>,
     pub scrub_audio: bool,
+    /// Moves voice recordings earlier by this much, on top of the measured delay.
+    pub record_offset_ms: i32,
 }
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self { output_device: None, input_device: None, scrub_audio: true }
+        Self { output_device: None, input_device: None, scrub_audio: true, record_offset_ms: 0 }
     }
 }
 

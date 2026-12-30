@@ -70,7 +70,7 @@ function makeSettings(checkUpdates: boolean): AppSettings {
       cpuCacheMb: 1536,
       compatibilityRendering: false,
     },
-    audio: { outputDevice: null, inputDevice: null, scrubAudio: true },
+    audio: { outputDevice: null, inputDevice: null, scrubAudio: true, recordOffsetMs: 0 },
     editing: { imageDurationMs: 5000, transitionDurationMs: 500, snapThresholdPx: 8 },
   };
 }

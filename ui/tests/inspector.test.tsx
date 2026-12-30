@@ -2,9 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { dragRect, fitRatio } from '../src/features/player/CropDialog';
+import { dragRect, fitRatio } from '../src/core/crop';
 import { moveItem } from '../src/features/inspector/panels';
-import { colorOf, hexOf } from '../src/features/inspector/rows';
+import { colorOf, hexOf } from '../src/core/color';
 import { allKeyframeTimes } from '../src/core/props';
 import { PropertyRow } from '../src/components/PropertyRow';
 import { Slider } from '../src/components/Slider';
@@ -12,7 +12,8 @@ import { NumberField } from '../src/components/NumberField';
 import { setBackend } from '../src/core/ipc';
 import type { Backend } from '../src/core/ipc/backend';
 import type { ApplyResult, Clip } from '../src/core/ipc/model';
-import { beginTxn, commitTxn, run, settled } from '../src/core/actions';
+import { run, settled } from '../src/core/actions';
+import { beginLive } from '../src/core/live';
 import { AdjustPanel } from '../src/features/inspector/panels';
 import { AssetPanel } from '../src/features/assets/AssetPanel';
 import { applyResult, loadSnapshot, project } from '../src/core/store/project';
@@ -80,31 +81,36 @@ describe('inspector helpers', () => {
 describe('command queue', () => {
   it('applies a gesture before its commit, even when the backend is slow', async () => {
     const log: string[] = [];
-    const ok: ApplyResult = { rev: 1, changes: [], dirty: [] } as unknown as ApplyResult;
+    const ok: ApplyResult = { rev: 0, changes: [], dirty: [] } as unknown as ApplyResult;
     const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
     const fake = {
-      beginTransaction: async (label: string) => {
+      liveUpdate: async (_id: number, seq: number) => {
         await delay(5);
-        log.push(`begin:${label}`);
+        log.push('update');
+        return { seq, superseded: false, layout: null, error: null };
       },
       apply: async () => {
         await delay(10);
         log.push('apply');
         return ok;
       },
-      commitTransaction: () => {
-        log.push('commit');
-        return Promise.resolve(ok);
+      liveCommit: async (_id: number, label: string) => {
+        await delay(2);
+        log.push(`commit:${label}`);
+        return ok;
       },
       snapshot: () => Promise.reject(new Error('no snapshot')),
     } as unknown as Backend;
     setBackend(fake);
-    void beginTxn('Drag');
-    void run({ type: 'setEditFlags', flags: { magnet: true, linkage: true } }, true);
-    void run({ type: 'setEditFlags', flags: { magnet: false, linkage: true } }, true);
-    void commitTxn();
+    const flags = (magnet: boolean) => ({ type: 'setEditFlags' as const, flags: { magnet, linkage: true } });
+    void run(flags(true), true);
+    const drag = beginLive('Drag');
+    drag.update([flags(false)]);
+    // Any other edit first ends the running gesture.
+    void run(flags(false), true);
+    expect(drag.closed).toBe(true);
     await settled();
-    expect(log).toEqual(['begin:Drag', 'apply', 'apply', 'commit']);
+    expect(log.filter((l) => l !== 'update')).toEqual(['apply', 'commit:Drag', 'apply']);
   });
 });
 
@@ -308,7 +314,7 @@ describe('slider DOM stability & media preview toggle', () => {
       listCustomLuts: () => Promise.resolve([]),
     } as unknown as Backend);
     const { proj, clip } = makeProject();
-    loadSnapshot(proj, 1);
+    loadSnapshot({ project: proj, rev: 1, undoLabel: null, redoLabel: null, scope: [] });
     const c1 = project.clips['c1'];
     if (!c1) throw new Error('missing clip c1');
     const r = render(() => <AdjustPanel clip={c1} base="kind.adjustment" />);
@@ -330,7 +336,7 @@ describe('slider DOM stability & media preview toggle', () => {
 
   it('toggles media source preview on/off on consecutive taps', () => {
     const { proj } = makeProject();
-    loadSnapshot(proj, 1);
+    loadSnapshot({ project: proj, rev: 1, undoLabel: null, redoLabel: null, scope: [] });
     setBackend({
       kind: 'mock',
       posterUrl: () => null,

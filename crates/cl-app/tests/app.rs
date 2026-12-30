@@ -1,7 +1,7 @@
 //! End-to-end tests of the application core (the layer `src-tauri` wraps).
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use cl_app::{App, AppEvent, AppPaths, RecordingSink};
+use cl_app::{App, AppEvent, AppPaths, ExportAction, ExportJob, ExportJobState, RecordingSink};
 use cl_core::Time;
 use cl_model::{Clip, Command, TrackTarget};
 use std::path::{Path, PathBuf};
@@ -61,7 +61,12 @@ fn lifecycle_editing_autosave_and_reopen() {
     assert!(a.info.has_video && a.info.has_audio);
 
     let clip = Clip::from_media(a, Time::ZERO);
-    let r = app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![clip] });
+    let r = app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Main,
+        clips: vec![clip],
+        mode: Default::default(),
+    });
     assert_ne!(r.unwrap().changes.len(), 0);
     assert_eq!(main_clips(&app), 1);
     app.undo().unwrap();
@@ -132,9 +137,9 @@ fn derived_media_resources() {
     let sheet = app.read_media(&fs.sheets[0]).unwrap();
     assert!(sheet.bytes.starts_with(&[0xFF, 0xD8]));
 
-    let wave = app.read_media(&format!("wave/{}/0", a.id)).unwrap();
-    // 3 s at 48 kHz / 256 samples per pair, two bytes per pair.
-    assert!((1100..=1150).contains(&wave.bytes.len()), "{}", wave.bytes.len());
+    let wave = app.read_media(&format!("wave/{}", a.id)).unwrap();
+    // 3 s at 48 kHz, six bytes for 256 samples.
+    assert!((3370..=3450).contains(&wave.bytes.len()), "{}", wave.bytes.len());
     // ffmpeg's sine source peaks at 1/8 full scale (~16 as i8).
     assert!(wave.bytes.iter().any(|b| *b as i8 > 10), "the tone is audible in the peaks");
 
@@ -159,6 +164,7 @@ fn playback_follows_the_audio_clock_and_exports() {
         at: Time::ZERO,
         track: TrackTarget::Main,
         clips: vec![Clip::from_media(&a, Time::ZERO)],
+        mode: Default::default(),
     })
     .unwrap();
     app.preview_configure(320, 180, cl_render::Quality::Full).unwrap();
@@ -217,14 +223,19 @@ fn playback_follows_the_audio_clock_and_exports() {
     assert!(png.exists());
     let mut s = cl_export::ExportSettings::preset("1080p-h264").unwrap();
     s.video = None;
-    s.audio =
-        Some(cl_export::AudioSettings { format: cl_export::AudioFormat::Wav, bitrate_kbps: 192, sample_rate: 48_000 });
+    s.audio = Some(cl_export::AudioSettings {
+        format: cl_export::AudioFormat::Wav,
+        bitrate_kbps: 192,
+        sample_rate: 48_000,
+        mono: false,
+    });
     s.folder = tmp.path().join("out").display().to_string();
     s.name = "audio".into();
     assert!(app.estimate_export(&s).unwrap() > 0);
-    let r = app.start_export(&s).unwrap();
+    let r = app.wait_export(&app.enqueue_export(&s).unwrap().id).unwrap();
+    assert_eq!(r.state, ExportJobState::Done, "{:?}", r.error);
     assert!(Path::new(&r.path).exists());
-    assert!(sink.names().contains(&"export_progress"));
+    assert!(sink.names().contains(&"export_jobs"));
     app.shutdown();
 }
 
@@ -394,7 +405,13 @@ fn stabilization_removes_camera_shake_in_rendered_output() {
     let a = app.import_media(&[media]).unwrap().remove(0);
     let clip = Clip::from_media(&a, Time::ZERO);
     let cid = clip.id;
-    app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![clip] }).unwrap();
+    app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Main,
+        clips: vec![clip],
+        mode: Default::default(),
+    })
+    .unwrap();
 
     let (raw_shift, raw_rot) = rendered_motion(&app, 0.5, 2.5);
 
@@ -528,7 +545,13 @@ fn split_at_scenes_and_remove_silences() {
     let insert = |app: &App| {
         let c = Clip::from_media(&a, Time::ZERO);
         let id = c.id;
-        app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c] }).unwrap();
+        app.apply_command(&Command::InsertClips {
+            at: Time::ZERO,
+            track: TrackTarget::Main,
+            clips: vec![c],
+            mode: Default::default(),
+        })
+        .unwrap();
         id
     };
     // Scene split: one cut close to 3 s, one undo step.
@@ -558,7 +581,7 @@ fn main_starts(app: &App) -> Vec<f64> {
 }
 
 #[test]
-fn cancel_export_terminates_and_allows_immediate_restart() {
+fn exports_queue_cancel_retry_and_resume() {
     let tmp = tempfile::tempdir().unwrap();
     let media = fixture(tmp.path());
     let (app, _sink) = app(tmp.path(), true);
@@ -569,7 +592,14 @@ fn cancel_export_terminates_and_allows_immediate_restart() {
     app.open_project(p.id).unwrap();
     let assets = app.import_media(&[media]).unwrap();
     let clip = Clip::from_media(&assets[0], Time::ZERO);
-    app.apply_command(&Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![clip] }).unwrap();
+    let clip_id = clip.id;
+    app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Main,
+        clips: vec![clip],
+        mode: Default::default(),
+    })
+    .unwrap();
 
     let out_dir = tmp.path().join("exports");
     let mut s = cl_export::ExportSettings::preset("480p-h264").unwrap();
@@ -577,24 +607,38 @@ fn cancel_export_terminates_and_allows_immediate_restart() {
     s.hw_encode = false;
     s.name = "first".into();
 
-    let app_t = app.clone();
-    let s1 = s.clone();
-    let handle = std::thread::spawn(move || app_t.start_export(&s1));
+    let first = app.enqueue_export(&s).unwrap();
+    // The same file cannot wait twice.
+    assert!(app.enqueue_export(&s).is_err());
     std::thread::sleep(Duration::from_millis(80));
-    // Blocks until the active export has completely terminated.
-    app.cancel_export();
-    let first_res = handle.join().unwrap();
-    if let Err(e) = first_res {
-        assert!(e.to_string().contains("cancelled"), "unexpected error: {e}");
-        assert!(!out_dir.join("first.mp4").exists());
-    }
+    app.export_action(&first.id, ExportAction::Cancel).unwrap();
+    assert_eq!(app.wait_export(&first.id).unwrap().state, ExportJobState::Cancelled);
+    assert!(!out_dir.join("first.mp4").exists());
 
-    // Immediate restart on the same App/Renderer must succeed without Busy or
-    // "buffer map failed".
+    // The next ones run at once, in order, while the project goes on changing.
+    let retried = first.id;
+    app.export_action(&retried, ExportAction::Retry).unwrap();
     s.name = "second".into();
-    let second = app.start_export(&s).expect("restart after cancel must succeed");
-    assert!(Path::new(&second.path).exists());
+    let second = app.enqueue_export(&s).unwrap();
+    app.apply_command(&Command::DeleteClips { ids: vec![clip_id], ripple: true, unlinked: false }).unwrap();
+    for id in [&retried, &second.id] {
+        let job = app.wait_export(id).unwrap();
+        assert_eq!(job.state, ExportJobState::Done, "{:?}", job.error);
+        assert!(Path::new(&job.path).exists());
+        assert!(job.result.unwrap().frames > 0);
+    }
+    assert_eq!(std::fs::read_dir(tmp.path().join("data/exports")).unwrap().count(), 0, "project copies are gone");
+
+    // An interrupted export comes back paused.
+    app.undo().unwrap();
+    s.name = "third".into();
+    let third = app.enqueue_export(&s).unwrap();
+    assert!(app.exporting());
     app.shutdown();
+    let list: Vec<ExportJob> =
+        serde_json::from_slice(&std::fs::read(tmp.path().join("data/exports.json")).unwrap()).unwrap();
+    let state = list.iter().find(|j| j.id == third.id).unwrap().state;
+    assert!(matches!(state, ExportJobState::Paused | ExportJobState::Done | ExportJobState::Queued), "{state:?}");
 }
 
 /// Dumps a few engine-rendered images (docs screenshots): `COVERS=<dir>` (optional `COVERS_MEDIA=a:b`).
@@ -624,4 +668,387 @@ fn dump_engine_covers() {
         let r = app.read_media(&format!("fx/{p}")).unwrap();
         std::fs::write(Path::new(&dir).join(format!("{}.jpg", p.replace('/', "_"))), r.bytes).unwrap();
     }
+}
+
+#[test]
+fn renaming_the_open_project_keeps_undo_history() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, sink) = app(tmp.path(), false);
+    let p = app.create_project("Old").unwrap();
+    app.open_project(p.id).unwrap();
+    let clip = Clip::new("T", Time::ZERO, Time::from_secs(1), cl_model::ClipKind::Text(cl_model::TextClip::new("x")));
+    app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Auto,
+        clips: vec![clip],
+        mode: Default::default(),
+    })
+    .unwrap();
+    sink.take();
+    app.rename_project(p.id, "New").unwrap();
+    assert!(sink.names().contains(&"project_patch"), "the UI is told, so revisions stay in step");
+    let r = app.undo().expect("history survives a rename");
+    assert_eq!(app.snapshot().unwrap().timeline.clips().count(), 0);
+    assert!(r.redo_label.is_some());
+    assert_eq!(app.snapshot().unwrap().name, "New");
+    app.close_project().unwrap();
+    assert_eq!(app.list_projects().unwrap()[0].name, "New");
+}
+
+#[test]
+fn export_target_resolves_folders_and_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _) = app(tmp.path(), false);
+    let mut s = cl_export::ExportSettings::preset("480p-h264").unwrap();
+    s.name = "A/B".into();
+    s.folder = String::new();
+    let t = app.export_target(&s).unwrap();
+    assert_eq!(Path::new(&t.path), tmp.path().join("exports").join("A_B.mp4"));
+    assert!(!t.exists && t.free_name == "A_B");
+    assert!(!tmp.path().join("exports").exists(), "checking creates nothing");
+    std::fs::create_dir_all(tmp.path().join("exports")).unwrap();
+    std::fs::write(&t.path, "x").unwrap();
+    let t = app.export_target(&s).unwrap();
+    assert!(t.exists && t.free_name == "A_B (2)");
+    s.folder = "~/clips".into();
+    let home = app.export_target(&s).unwrap().folder;
+    assert!(Path::new(&home).is_absolute() && !home.contains('~'));
+    s.folder = "relative/dir".into();
+    assert!(app.export_target(&s).is_err());
+}
+
+#[test]
+fn preview_frame_writes_no_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _sink) = app(tmp.path(), true);
+    if app.wait_engine().is_err() {
+        return;
+    }
+    let p = app.create_project("Preview").unwrap();
+    app.open_project(p.id).unwrap();
+    let r = app.read_media(&format!("frame/{}/320", Time::from_secs(1).0)).unwrap();
+    assert_eq!(r.mime, "image/png");
+    assert_eq!(image::load_from_memory(&r.bytes).unwrap().width(), 320);
+    assert!(!tmp.path().join("exports").exists());
+    app.shutdown();
+}
+
+fn opacity_cmd(id: cl_core::ClipId, v: f64) -> Command {
+    Command::SetClipProps { id, patch: serde_json::json!({"kind": {"visual": {"opacity": {"base": v}}}}) }
+}
+
+/// An app with an open project and one text clip on the timeline.
+fn with_text(root: &Path, gpu: bool) -> (Arc<App>, Arc<RecordingSink>, cl_core::ClipId) {
+    let (app, sink) = app(root, gpu);
+    let p = app.create_project("Live").unwrap();
+    app.open_project(p.id).unwrap();
+    let clip =
+        Clip::new("t", Time::ZERO, Time::from_secs(5), cl_model::ClipKind::Text(cl_model::TextClip::new("Hello")));
+    let id = clip.id;
+    app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Auto,
+        clips: vec![clip],
+        mode: Default::default(),
+    })
+    .unwrap();
+    (app, sink, id)
+}
+
+#[test]
+fn a_gesture_changes_the_project_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, sink, id) = with_text(tmp.path(), false);
+    let opacity = || app.snapshot().unwrap().timeline.clip(id).unwrap().visual().unwrap().opacity.base;
+    let rev = app.full_snapshot().unwrap().rev;
+    for i in 1..=200u32 {
+        let r = app.live_update(1, i, vec![opacity_cmd(id, 1.0 - f64::from(i) / 400.0)], false, None).unwrap();
+        assert!(!r.superseded && r.error.is_none());
+    }
+    assert_eq!(opacity(), 1.0, "nothing is committed while the gesture runs");
+    // A file imported and saved meanwhile is not part of the gesture.
+    let media = fixture(tmp.path());
+    app.import_media(&[media]).unwrap();
+    app.save_project().unwrap();
+    let r = app.live_commit(1, "Opacity", vec![opacity_cmd(id, 0.5)]).unwrap();
+    assert_eq!((r.rev, r.undo_label.as_deref()), (rev + 2, Some("Opacity")));
+    assert_eq!(opacity(), 0.5);
+    // A step that was still on its way is ignored.
+    assert!(app.live_update(1, 500, vec![opacity_cmd(id, 0.1)], false, None).unwrap().superseded);
+    assert_eq!(app.full_snapshot().unwrap().rev, rev + 2);
+    app.undo().unwrap();
+    assert_eq!(opacity(), 1.0);
+    assert_eq!(app.snapshot().unwrap().media.len(), 1, "the import survives the undo");
+
+    // Cancel, and a gesture that ends where it began, leave no trace.
+    let before = app.full_snapshot().unwrap();
+    app.live_update(2, 501, vec![opacity_cmd(id, 0.3)], false, None).unwrap();
+    app.live_cancel(2).unwrap();
+    app.live_update(3, 502, vec![opacity_cmd(id, 0.3)], false, None).unwrap();
+    app.live_commit(3, "Opacity", vec![opacity_cmd(id, 1.0)]).unwrap();
+    assert_eq!(app.full_snapshot().unwrap(), before);
+    assert!(sink.names().contains(&"project_patch"));
+    app.shutdown();
+}
+
+#[test]
+fn queued_gesture_steps_are_skipped_when_overtaken() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _, id) = with_text(tmp.path(), false);
+    let q = cl_app::EditQueue::new(&app);
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    q.run(
+        move |_| {
+            let _ = wait.recv();
+            Ok(())
+        },
+        |_| {},
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    for i in 1..=50u32 {
+        let tx = tx.clone();
+        q.live_update(1, i, vec![opacity_cmd(id, f64::from(i) / 100.0)], false, None, move |r| {
+            let _ = tx.send(r.unwrap().superseded);
+        });
+    }
+    go.send(()).unwrap();
+    let skipped: Vec<bool> = rx.iter().take(50).collect();
+    assert_eq!(skipped.iter().filter(|s| !**s).count(), 1);
+    assert!(!skipped[49]);
+    q.live_commit(1, "Opacity".into(), vec![opacity_cmd(id, 0.25)], |r| assert!(r.is_ok()));
+    let v = q.wait(move |a| Ok(a.snapshot()?.timeline.clip(id).unwrap().visual().unwrap().opacity.base)).unwrap();
+    assert_eq!(v, 0.25);
+    app.shutdown();
+}
+
+#[test]
+fn frames_say_which_gesture_step_they_show() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _, id) = with_text(tmp.path(), true);
+    app.wait_engine().unwrap();
+    app.preview_configure(320, 180, cl_render::Quality::Full).unwrap();
+    app.seek(Time::from_secs(1), false).unwrap();
+    let mut after = 0;
+    let mut frame = |want: u32| {
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(20) {
+            if let Some(p) = app.next_frame(after, Duration::from_millis(500)) {
+                after = p.seq();
+                if p.live_seq() == want {
+                    return Some(p.pts());
+                }
+            }
+        }
+        None
+    };
+    // The engine's first frame may still show the start of the project.
+    while frame(0).expect("a frame at the playhead") != Time::from_secs(1).0 {}
+    let at = Some(Time::from_secs(3));
+    app.live_update(1, 7, vec![opacity_cmd(id, 0.5)], false, at).unwrap();
+    assert_eq!(frame(7), Some(Time::from_secs(3).0), "a gesture can show another moment");
+    app.live_commit(1, "Opacity", vec![opacity_cmd(id, 0.5)]).unwrap();
+    assert_eq!(frame(0), Some(Time::from_secs(1).0), "then the playhead's frame is back");
+    app.shutdown();
+}
+
+/// Ducking written out as keyframes: the music is down while the voice speaks.
+#[test]
+fn ducking_becomes_volume_keyframes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let voice = tmp.path().join("voice.wav");
+    let ok = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=6:r=48000"])
+        .args(["-af", "volume='if(between(t,2,4),0.8,0)':eval=frame"])
+        .arg(&voice)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    let (app, _sink) = app(tmp.path(), false);
+    let p = app.create_project("Duck").unwrap();
+    app.open_project(p.id).unwrap();
+    let a = app.import_media(&[voice]).unwrap().remove(0);
+    let mut tracks = Vec::new();
+    for _ in 0..2 {
+        app.apply_command(&Command::InsertClips {
+            at: Time::ZERO,
+            track: TrackTarget::NewBelow { id: app.snapshot().unwrap().timeline.tracks.last().unwrap().id },
+            clips: vec![Clip::from_media(&a, Time::ZERO)],
+            mode: Default::default(),
+        })
+        .unwrap();
+        tracks.push(app.snapshot().unwrap().timeline.tracks.last().unwrap().id);
+    }
+    let duck = cl_model::Duck { source: tracks[0], amount: 12.0, threshold: -30.0, attack: 20.0, release: 200.0 };
+    let audio = cl_model::command::TrackAudio { duck: Some(duck), ..Default::default() };
+    app.apply_command(&Command::SetTrackAudio { id: tracks[1], audio }).unwrap();
+    let (n, _) = app.duck_to_keyframes(tracks[1]).unwrap();
+    assert_eq!(n, 1);
+    let p = app.snapshot().unwrap();
+    let t = p.timeline.track(tracks[1]).unwrap();
+    assert!(t.duck.is_none());
+    let v = &t.clips[0].audio().unwrap().volume_db;
+    let at = |s: f64| v.eval(Time::from_secs_f64(s));
+    assert!(at(1.0).abs() < 0.5 && (at(3.0) + 12.0).abs() < 0.5 && at(5.5).abs() < 0.5, "{v:?}");
+    assert!(v.keyframes.len() < 40, "{} keyframes", v.keyframes.len());
+    app.undo().unwrap();
+    assert!(app.snapshot().unwrap().timeline.track(tracks[1]).unwrap().duck.is_some());
+}
+
+#[test]
+fn the_library_is_kept_and_files_stay_apart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _) = app(tmp.path(), false);
+    assert!(app.library().is_null());
+    let lib = serde_json::json!({ "favourites": ["effect:x"] });
+    app.set_library(&lib).unwrap();
+    assert_eq!(app.library(), lib);
+    let path = app.paths().data_dir.join("library.json");
+    std::fs::write(&path, "{ damaged").unwrap();
+    assert!(app.library().is_null());
+    assert!(path.with_file_name("library.damaged.json").exists());
+
+    // Presets travel in a file of their own kind.
+    let presets = serde_json::json!([{ "name": "Warm" }]);
+    let file = App::export_presets(&tmp.path().join("mine.json"), &presets).unwrap();
+    assert_eq!(file.extension().unwrap(), "flpreset");
+    assert_eq!(App::read_presets(&file).unwrap(), presets);
+    std::fs::write(&file, "[]").unwrap();
+    assert!(App::read_presets(&file).is_err());
+
+    // Two pictures with the same name both stay; the same one is kept once.
+    let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+    for (dir, c) in [(&a, [255u8, 0, 0]), (&b, [0, 255, 0])] {
+        std::fs::create_dir_all(dir).unwrap();
+        image::RgbImage::from_pixel(8, 8, image::Rgb(c)).save(dir.join("logo.png")).unwrap();
+    }
+    let ids: Vec<String> =
+        [&a, &b, &a].iter().map(|d| app.import_sticker(&[d.join("logo.png")]).unwrap().remove(0).id).collect();
+    assert_eq!(ids, ["sticker:logo.png", "sticker:logo_2.png", "sticker:logo.png"]);
+    app.delete_custom_asset(&ids[0]).unwrap();
+    assert_eq!(app.list_custom_stickers().len(), 1);
+    assert!(app.delete_custom_asset("sticker:../library.json").is_err());
+}
+
+#[test]
+fn the_eyedropper_sees_the_clip_before_its_effects() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("half.png");
+    let img = image::RgbImage::from_fn(192, 108, |x, _| image::Rgb(if x < 96 { [20, 200, 40] } else { [200, 40, 20] }));
+    img.save(&file).unwrap();
+    let (app, _) = app(tmp.path(), true);
+    let p = app.create_project("Pick").unwrap();
+    app.open_project(p.id).unwrap();
+    app.wait_engine().unwrap();
+    let a = app.import_media(&[file]).unwrap().remove(0);
+    let mut clip = Clip::from_media(&a, Time::from_secs(2));
+    clip.duration = Time::from_secs(2);
+    let id = clip.id;
+    if let cl_model::ClipKind::Media(m) = &mut clip.kind {
+        m.chroma_key = Some(Default::default());
+        m.adjustment.exposure = cl_model::Animatable::constant(1.0);
+        m.visual.flip_h = true;
+        m.visual.opacity = cl_model::Animatable::constant(0.3);
+    }
+    app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Main,
+        clips: vec![clip],
+        mode: Default::default(),
+    })
+    .unwrap();
+    let at = |x: f32| app.sample_source_color(id, Time::from_secs(1), cl_core::Vec2::new(x, 0.5)).unwrap();
+    // Mirrored: the green half is on the right.
+    for (x, want) in [(0.75, [20.0, 200.0, 40.0]), (0.25, [200.0, 40.0, 20.0])] {
+        let c = at(x).expect("a colour");
+        for i in 0..3 {
+            assert!((c[i] * 255.0 - want[i]).abs() < 3.0, "{x}: {c:?}");
+        }
+    }
+    app.shutdown();
+}
+
+#[test]
+fn a_compound_clip_is_edited_in_place_and_saved_in_the_whole_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _) = app(tmp.path(), true);
+    let p = app.create_project("Inside").unwrap();
+    app.open_project(p.id).unwrap();
+    app.wait_engine().unwrap();
+    let text =
+        |s: &str| Clip::new(s, Time::ZERO, Time::from_secs(2), cl_model::ClipKind::Text(cl_model::TextClip::new(s)));
+    let clips = vec![text("one"), text("two")];
+    let ids: Vec<_> = clips.iter().map(|c| c.id).collect();
+    app.apply_command(&Command::InsertClips {
+        at: Time::from_secs(1),
+        track: TrackTarget::Auto,
+        clips,
+        mode: Default::default(),
+    })
+    .unwrap();
+    app.apply_command(&Command::CreateCompound { ids }).unwrap();
+    let compound = app.snapshot().unwrap().timeline.clips().next().unwrap().id;
+
+    let inside = app.open_scope(&[compound]).unwrap();
+    assert_eq!(inside.scope.iter().map(|s| s.id).collect::<Vec<_>>(), [compound]);
+    let count = |p: &cl_model::Project| p.timeline.clips().count();
+    assert_eq!(count(&inside.project), 2);
+    let r = app
+        .apply_command(&Command::InsertClips {
+            at: Time::from_secs(4),
+            track: TrackTarget::Auto,
+            clips: vec![text("three")],
+            mode: Default::default(),
+        })
+        .unwrap();
+    assert!(!r.reload);
+    assert_eq!(count(&app.snapshot().unwrap()), 3);
+
+    // Back outside there is still one clip, and the file holds all of it.
+    let outside = app.open_scope(&[]).unwrap();
+    assert_eq!((count(&outside.project), outside.scope.len()), (1, 0));
+    app.save_project().unwrap();
+    app.close_project().unwrap();
+    app.open_project(p.id).unwrap();
+    assert_eq!(count(&app.open_scope(&[compound]).unwrap().project), 3);
+    app.shutdown();
+}
+
+#[test]
+fn a_timeline_goes_to_another_program_and_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("my shot.png");
+    image::RgbImage::from_pixel(64, 36, image::Rgb([200, 40, 20])).save(&file).unwrap();
+    let (app, _) = app(tmp.path(), true);
+    let p = app.create_project("Exchange").unwrap();
+    app.open_project(p.id).unwrap();
+    app.wait_engine().unwrap();
+    let a = app.import_media(std::slice::from_ref(&file)).unwrap().remove(0);
+    let clips = vec![Clip::from_media(&a, Time::ZERO), Clip::from_media(&a, Time::ZERO)];
+    app.apply_command(&Command::InsertClips {
+        at: Time::ZERO,
+        track: TrackTarget::Main,
+        clips,
+        mode: Default::default(),
+    })
+    .unwrap();
+    let before = app.snapshot().unwrap();
+    for format in ["fcpxml", "edl"] {
+        assert!(app.export_timeline(format).unwrap().text.contains("my"), "{format}");
+    }
+    assert!(app.export_timeline("doc").is_err());
+    let out = tmp.path().join("cut.otio");
+    std::fs::write(&out, app.export_timeline("otio").unwrap().text).unwrap();
+    app.close_project().unwrap();
+
+    let got = app.import_timeline(&out).unwrap();
+    assert_eq!(got.notes, Vec::<String>::new());
+    assert_ne!(got.id, p.id);
+    assert_eq!(app.open_project(got.id).unwrap().timeline, before.timeline);
+    // Files that are gone are reported, and the cuts are still there.
+    std::fs::remove_file(&file).unwrap();
+    let got = app.import_timeline(&out).unwrap();
+    assert_eq!(got.notes, ["1 of 1 files were not found"]);
+    assert_eq!(app.open_project(got.id).unwrap().timeline.clips().count(), 2);
+    app.shutdown();
 }

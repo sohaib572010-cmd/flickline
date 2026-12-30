@@ -1,0 +1,29 @@
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  height: 100%;
+  overflow-y: auto;
+}
+.history button {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  text-align: start;
+}
+.history button:hover {
+  background: var(--well);
+}
+.history [aria-current] {
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--accent-text);
+}
+.history .undone {
+  color: var(--text-3);
+}
+.history .mono {
+  width: 28px;
+  text-align: end;
+}

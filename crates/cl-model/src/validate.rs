@@ -17,16 +17,6 @@ pub fn validate(p: &Project) -> Vec<String> {
         if main.kind != TrackKind::Video {
             v.push("main track must be a video track".into());
         }
-        if p.settings.edit.magnet {
-            let mut t = Time::ZERO;
-            for c in &main.clips {
-                if c.start != t {
-                    v.push(format!("main track not gapless at clip {}", c.id));
-                    break;
-                }
-                t = c.end();
-            }
-        }
     }
     validate_timeline(p, &p.timeline, true, &mut v);
     let mut marker_ids = HashSet::new();
@@ -85,21 +75,25 @@ fn validate_timeline(p: &Project, tl: &Timeline, root: bool, v: &mut Vec<String>
                         v.push(format!("clip {} has negative source_in", c.id));
                     }
                 }
-                ClipKind::Compound(cc) => validate_timeline(p, &cc.timeline, false, v),
+                ClipKind::Compound(cc) => {
+                    if !(cc.rate.is_finite() && cc.rate > 0.0) {
+                        v.push(format!("clip {} has no valid speed", c.id));
+                    }
+                    validate_timeline(p, &cc.timeline, false, v);
+                }
                 _ => {}
             }
-            let mut c2 = c.clone();
             struct K(bool);
-            impl crate::visit::AnimVisitor for K {
-                fn f32(&mut self, a: &mut crate::anim::Animatable<f32>) {
+            impl crate::visit::AnimReader for K {
+                fn f32(&mut self, a: &crate::anim::Animatable<f32>) {
                     self.0 &= a.is_sorted_unique();
                 }
-                fn vec2(&mut self, a: &mut crate::anim::Animatable<cl_core::Vec2>) {
+                fn vec2(&mut self, a: &crate::anim::Animatable<cl_core::Vec2>) {
                     self.0 &= a.is_sorted_unique();
                 }
             }
             let mut k = K(true);
-            c2.visit_animatables(&mut k);
+            c.read_animatables(&mut k);
             if !k.0 {
                 v.push(format!("clip {} keyframes not sorted/unique", c.id));
             }

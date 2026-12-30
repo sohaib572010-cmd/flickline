@@ -19,7 +19,7 @@
   margin: 0 5px;
 }
 .tl-toolbar .right {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -37,12 +37,12 @@
 }
 .tl-body canvas {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
 }
 .tl-headers {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   width: 148px; /* = HEADER_W (geometry.ts) */
   height: 100%;
@@ -50,13 +50,13 @@
 }
 .tl-head {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   width: 148px; /* = HEADER_W (geometry.ts) */
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-left: 10px;
-  border-right: 1px solid var(--border);
+  padding-inline-start: 10px;
+  border-inline-end: 1px solid var(--border);
   pointer-events: all;
 }
 .tl-head .kind {
@@ -74,7 +74,7 @@
 }
 .tl-head .cover {
   position: absolute;
-  right: 4px;
+  inset-inline-end: 4px;
   top: 50%;
   transform: translateY(-50%);
   width: 38px;
@@ -95,7 +95,7 @@
 }
 .tl-debug {
   position: absolute;
-  right: 8px;
+  inset-inline-end: 8px;
   bottom: 6px;
   background: rgba(0, 0, 0, 0.6);
   padding: 2px 6px;
@@ -128,10 +128,235 @@
   bottom: 2px;
 }
 .tl-scroll.v .thumb {
-  left: 2px;
-  right: 2px;
+  inset-inline-start: 2px;
+  inset-inline-end: 2px;
 }
 .tl-scroll:hover .thumb,
 .tl-scroll .thumb:active {
   background: var(--text-3);
+}
+
+/* Track headers */
+.tl-headers {
+  top: 28px; /* = RULER_H (geometry.ts) */
+  height: calc(100% - 28px);
+  overflow: hidden;
+}
+.tl-head {
+  gap: 0;
+  padding: 0 4px 0 9px;
+  cursor: default;
+  user-select: none;
+}
+.tl-head .colour {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+.tl-head .who {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 14px;
+  flex: 1;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.tl-head .who svg {
+  flex: none;
+}
+.tl-head .flags {
+  display: flex;
+  flex: none;
+}
+.tl-head.tall {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+}
+.tl-head.tall .who {
+  flex: none;
+}
+.tl-head.main.tall {
+  padding-inline-end: 46px;
+}
+.tl-head.main:not(.tall) .cover {
+  display: none;
+}
+.tl-head .name {
+  height: 20px;
+  min-width: 0;
+  width: 100%;
+  font-size: 11px;
+  padding: 0 5px;
+}
+.tl-head .grip {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  bottom: -4px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.tl-head .grip:hover {
+  background: linear-gradient(var(--accent), var(--accent)) center / 100% 1px no-repeat;
+}
+.tl-toolbar .icon-btn.pick {
+  width: 36px;
+  gap: 1px;
+}
+.tl-toolbar .mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.tl-toolbar .mode:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tl-toolbar .mode.active {
+  color: var(--accent-text);
+}
+.tl-empty {
+  position: absolute;
+  inset-inline-end: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline-start: 18px;
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--text-2);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+/* Markers */
+.marker-form {
+  display: grid;
+  gap: 12px;
+}
+.marker-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.marker-form textarea {
+  height: auto;
+  resize: vertical;
+  padding: 6px 8px;
+}
+.marker-form .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.swatches {
+  display: flex;
+  gap: 6px;
+}
+.swatches button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.swatches button.on {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.marker-search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.marker-list {
+  max-height: 50vh;
+  overflow: auto;
+}
+.marker-row {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+}
+.marker-row:hover {
+  background: var(--hover);
+}
+.marker-row .go {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  text-align: start;
+}
+.marker-row i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+
+/* Something carried from a panel (core/dnd.ts) */
+.drag-ghost {
+  position: fixed;
+  inset-inline-start: 0;
+  top: 0;
+  z-index: 500;
+  pointer-events: none;
+  border-radius: 6px;
+  overflow: visible;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+}
+.drag-ghost b {
+  position: absolute;
+  inset-inline-end: -7px;
+  top: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+}
+
+/* The way back from a compound clip that is open in place. */
+.tl-scope {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: rgb(var(--accent-rgb) / 0.1);
+  font-size: 12px;
+}
+.tl-scope button:not(.icon-btn) {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+.tl-scope button:not(.icon-btn):hover,
+.tl-scope button[aria-current] {
+  color: var(--text);
+}
+.tl-scope button[aria-current] {
+  font-weight: 600;
 }

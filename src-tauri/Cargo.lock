@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "cl-app"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-assets",
  "cl-audio",
@@ -604,11 +604,12 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "zip",
 ]
 
 [[package]]
 name = "cl-assets"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-core",
  "cl-model",
@@ -621,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "cl-audio"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-core",
  "cl-model",
@@ -630,13 +631,15 @@ dependencies = [
  "lru",
  "realfft",
  "rtrb",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tracing",
 ]
 
 [[package]]
 name = "cl-core"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "glam",
  "serde",
@@ -646,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "cl-engine"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-assets",
  "cl-audio",
@@ -663,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "cl-export"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-audio",
  "cl-core",
@@ -680,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "cl-media"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "cl-audio",
@@ -695,11 +698,13 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
 name = "cl-model"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-core",
  "indexmap 2.14.2",
@@ -710,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "cl-project-io"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "chardetng",
  "cl-core",
@@ -726,7 +731,7 @@ dependencies = [
 
 [[package]]
 name = "cl-render"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "cl-core",
@@ -739,6 +744,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "unicode-segmentation",
  "wgpu",
 ]
 
@@ -1465,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "flickline"
-version = "0.1.5"
+version = "1.0.0"
 dependencies = [
  "cl-app",
  "cl-core",
@@ -1482,6 +1488,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "tokio",
  "tracing",
  "tracing-subscriber",
 ]
@@ -5300,6 +5307,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "windows-sys 0.61.2",
 ]

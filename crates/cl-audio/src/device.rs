@@ -66,13 +66,10 @@ pub fn input_device_names() -> Vec<String> {
         .map_or_default(|it| it.filter_map(|d| d.description().ok().map(|desc| desc.name().to_owned())).collect())
 }
 
-/// Opens an input stream on a dedicated thread, appending stereo f32 samples
-/// into `out` and updating `peak_bits` until `stop` is raised.
+/// Opens an input stream on a dedicated thread that feeds `out` until it is stopped.
 pub fn start_input(
     name: Option<&str>,
-    out: Arc<std::sync::Mutex<Vec<f32>>>,
-    peak_bits: Arc<std::sync::atomic::AtomicU32>,
-    stop: Arc<AtomicBool>,
+    out: Arc<crate::record::Capture>,
 ) -> Result<(u32, std::thread::JoinHandle<()>), DeviceError> {
     let (tx, rx) = mpsc::channel::<Result<u32, DeviceError>>();
     let name = name.map(str::to_owned);
@@ -103,20 +100,13 @@ pub fn start_input(
                 sample_rate: rate,
                 buffer_size: cpal::BufferSize::Default,
             };
-            let out2 = out.clone();
-            let peak2 = peak_bits.clone();
-            let data = move |input: &[f32], _: &cpal::InputCallbackInfo| {
-                let mut peak = 0.0f32;
-                if let Ok(mut buf) = out2.lock() {
-                    for frame in input.chunks(ch) {
-                        let l = frame[0];
-                        let r = if ch >= 2 { frame[1] } else { l };
-                        peak = peak.max(l.abs()).max(r.abs());
-                        buf.push(l);
-                        buf.push(r);
-                    }
-                }
-                peak2.store(peak.to_bits(), Ordering::Relaxed);
+            let to = out.clone();
+            let data = move |input: &[f32], info: &cpal::InputCallbackInfo| {
+                let ts = info.timestamp();
+                let ago = ts.callback.duration_since(ts.capture);
+                let now = std::time::Instant::now();
+                let frames = input.chunks_exact(ch).map(|f| [f[0], if ch >= 2 { f[1] } else { f[0] }]);
+                to.take(frames, now.checked_sub(ago).unwrap_or(now));
             };
             let err = |e: cpal::Error| tracing::warn!(%e, "audio input error");
             let stream = match device.build_input_stream::<f32, _, _>(config, data, err, Some(Duration::from_secs(2))) {
@@ -131,7 +121,7 @@ pub fn start_input(
                 return;
             }
             let _ = tx.send(Ok(rate));
-            while !stop.load(Ordering::Relaxed) {
+            while !out.stopped() {
                 std::thread::park_timeout(Duration::from_millis(100));
             }
             drop(stream);

@@ -43,6 +43,69 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  # Everything that differs on Windows: paths, processes, FFmpeg, the shell.
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target/tauri
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # See release.yml for the import method and the FFmpeg build.
+      - name: Build and test the interface
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          Add-Content -Path .npmrc -Value "package-import-method=copy"
+          pnpm install --frozen-lockfile
+          pnpm build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm test
+      - name: Fetch ffmpeg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = gh api repos/BtbN/FFmpeg-Builds/releases/tags/latest --jq '.assets[] | select(.name | test("^ffmpeg-n[0-9.]+-latest-win64-gpl-shared-[0-9.]+\\.zip$")) | .name' | Sort-Object { [version](($_ -split '-')[1].TrimStart('n')) } | Select-Object -Last 1
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-x
+          New-Item -ItemType Directory -Force -Path target/ffmpeg-win | Out-Null
+          Copy-Item ffmpeg-x/*/bin/* target/ffmpeg-win/
+          "FLICKLINE_FFMPEG=$PWD\target\ffmpeg-win\ffmpeg.exe" >> $env:GITHUB_ENV
+          "FLICKLINE_FFPROBE=$PWD\target\ffmpeg-win\ffprobe.exe" >> $env:GITHUB_ENV
+      - name: Unit tests
+        run: cargo test --no-fail-fast -p cl-core -p cl-model -p cl-project-io -p cl-media -p cl-audio
+      - name: Encoder argument tests
+        run: cargo test -p cl-export --lib
+      - name: Desktop shell
+        run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      # From a source file to a finished export, on the software adapter of the runner,
+      # with a path that has spaces and Arabic letters.
+      - name: Smoke test
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\smoke test فيديو"
+          & $env:FLICKLINE_FFMPEG -loglevel error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=440 -t 2 -pix_fmt yuv420p "$dir\a.mp4"
+          cargo build -p cl-cli
+          target\debug\flickline-cli.exe new-project --media "$dir\a.mp4" --title "Hello" --out "$dir\p.json"
+          if (Select-String -Path "$dir\p.json" -SimpleMatch '\\\\?\\' -Quiet) { throw "verbatim path in the project" }
+          target\debug\flickline-cli.exe export "$dir\p.json" --preset 720p-h264 --no-hw --out "$dir\out.mp4"
+          $n = & $env:FLICKLINE_FFPROBE -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$dir\out.mp4"
+          if ("$n".Trim() -ne "60") { throw "expected 60 frames, got $n" }
+
   tauri:
     runs-on: ubuntu-24.04
     needs: [rust, ui]

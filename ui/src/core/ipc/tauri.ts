@@ -2,23 +2,34 @@
 // via the `cl-frame://` custom URI scheme (ADR-0007), thumbnails and
 // waveforms via `cl-media://`.
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import type {
+  AppFolders,
   AutosaveStatus,
   Backend,
   BeatResult,
   ClockSync,
   CustomAsset,
+  ExportAction,
+  ExportJob,
+  ExportTarget,
   Filmstrip,
   FontInfo,
   FrameSource,
+  FittedGrade,
+  GradeGoal,
   JobProgress,
+  RenderedRange,
   MulticamRequest,
   SmartEdit,
+  StillOptions,
   MeterLevels,
+  PackageOptions,
+  PackageReport,
+  TimelineFormat,
   PlaybackStatsSnapshot,
   PreviewFrame,
   Quality,
@@ -26,22 +37,30 @@ import type {
   UpdateInfo,
   UpdateInstallKind,
   UpdateProgress,
+  PlayerWindowControls,
   WindowControls,
 } from './backend';
 import type {
+  Captions,
   AppSettings,
   ApplyResult,
+  History,
   Command,
-  ExportResult,
+  BackupInfo,
+  ExportCaps,
   ExportSettings,
   FrameEval,
+  LiveReply,
   MediaAsset,
-  Progress,
   Project,
   ProjectMeta,
-  TextStyle,
+  ProjectSnapshot,
+  Rational,
+  TextSource,
   TimeRange,
+  TrashedProject,
 } from './model';
+import type { TextLayout } from '../textLayout';
 
 const HEADER = 48;
 
@@ -60,6 +79,8 @@ export function decodePacket(buf: ArrayBuffer): PreviewFrame | null {
     cStride: v.getUint32(36, true),
     renderUs: v.getUint32(40, true),
     flush: (v.getUint32(4, true) & 4) !== 0,
+    still: (v.getUint32(4, true) & 3) !== 0,
+    live: v.getUint32(44, true),
     data: new Uint8Array(buf, HEADER),
   };
 }
@@ -72,11 +93,33 @@ const scheme = (name: string, path: string): string =>
 
 export class TauriBackend implements Backend {
   readonly kind = 'tauri' as const;
+  private frameUrls = 0;
+
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- names the payload at the call
+  private on<T>(event: string, cb: (payload: T) => void): () => void {
+    let un: (() => void) | null = null;
+    let stopped = false;
+    void listen<T>(event, (e) => cb(e.payload)).then((u) => (stopped ? u() : (un = u)));
+    return () => {
+      stopped = true;
+      un?.();
+    };
+  }
 
   readonly window: WindowControls = {
     minimize: () => void getCurrentWindow().minimize(),
     toggleMaximize: () => void getCurrentWindow().toggleMaximize(),
     close: () => void getCurrentWindow().close(),
+  };
+
+  readonly playerWindow: PlayerWindowControls = {
+    open: () => invoke('open_player_window'),
+    resized: (width, height) => void emit('player_window', [width, height]),
+    onSize: (cb) => this.on<[number, number] | null>('player_window', cb),
+    fullscreen: async (on) => {
+      const w = getCurrentWindow();
+      await w.setFullscreen(on ?? !(await w.isFullscreen()));
+    },
   };
 
   onFileDrop(
@@ -132,6 +175,60 @@ export class TauriBackend implements Backend {
   deleteProject(id: string): Promise<void> {
     return invoke('delete_project', { id });
   }
+  listTrash(): Promise<TrashedProject[]> {
+    return invoke('list_trash');
+  }
+  restoreProject(key: string): Promise<string> {
+    return invoke('restore_project', { key });
+  }
+  emptyTrash(key?: string): Promise<void> {
+    return invoke('empty_trash', { key: key ?? null });
+  }
+  appPaths(): Promise<AppFolders> {
+    return invoke('get_app_paths');
+  }
+  listBackups(id: string): Promise<BackupInfo[]> {
+    return invoke('list_backups', { id });
+  }
+  restoreBackup(id: string, at: number): Promise<string> {
+    return invoke('restore_backup', { id, at });
+  }
+  listTemplates(): Promise<ProjectMeta[]> {
+    return invoke('list_templates');
+  }
+  saveTemplate(id: string, name: string): Promise<string> {
+    return invoke('save_template', { id, name });
+  }
+  deleteTemplate(id: string): Promise<void> {
+    return invoke('delete_template', { id });
+  }
+  projectFromTemplate(id: string, name: string): Promise<string> {
+    return invoke('project_from_template', { id, name });
+  }
+  packageProject(o: PackageOptions): Promise<PackageReport> {
+    return invoke('package_project', { options: o });
+  }
+  setZoom(factor: number): Promise<void> {
+    return getCurrentWebview().setZoom(factor);
+  }
+  diagnostics(paths: boolean): Promise<string> {
+    return invoke('diagnostics', { paths });
+  }
+  logText(paths: boolean): Promise<string> {
+    return invoke('log_text', { paths });
+  }
+  safeMode(): Promise<boolean> {
+    return invoke('safe_mode');
+  }
+  exportTimeline(format: TimelineFormat): Promise<{ text: string; notes: string[] }> {
+    return invoke('export_timeline', { format });
+  }
+  importTimeline(path: string): Promise<{ id: string; notes: string[] }> {
+    return invoke('import_timeline', { path });
+  }
+  openPackage(path: string): Promise<string> {
+    return invoke('open_package', { path });
+  }
   apply(cmd: Command): Promise<ApplyResult> {
     return invoke('apply_command', { cmd });
   }
@@ -144,14 +241,41 @@ export class TauriBackend implements Backend {
   rollbackTransaction(): Promise<ApplyResult> {
     return invoke('rollback_transaction');
   }
+  history(): Promise<History> {
+    return invoke('history');
+  }
+  openScope(path: string[]): Promise<ProjectSnapshot> {
+    return invoke('open_scope', { path });
+  }
+  historyJump(applied: number): Promise<ApplyResult> {
+    return invoke('history_jump', { applied });
+  }
   undo(): Promise<ApplyResult> {
     return invoke('undo');
   }
   redo(): Promise<ApplyResult> {
     return invoke('redo');
   }
-  snapshot(): Promise<Project> {
+  snapshot(): Promise<ProjectSnapshot> {
     return invoke('get_project_snapshot');
+  }
+  liveUpdate(
+    id: number,
+    seq: number,
+    commands: Command[],
+    wantLayout: boolean,
+    previewTime: number | null,
+  ): Promise<LiveReply> {
+    return invoke('live_update', { id, seq, commands, wantLayout, previewTime });
+  }
+  liveCommit(id: number, label: string, commands: Command[]): Promise<ApplyResult> {
+    return invoke('live_commit', { id, label, commands });
+  }
+  liveCancel(id: number): Promise<void> {
+    return invoke('live_cancel', { id });
+  }
+  previewAt(t: number | null): void {
+    void invoke('preview_at', { time: t === null ? null : Math.round(t) });
   }
 
   async pickAndImport(): Promise<MediaAsset[]> {
@@ -210,6 +334,20 @@ export class TauriBackend implements Backend {
     if (!picked) return [];
     return this.importFiles(Array.isArray(picked) ? picked : [picked]);
   }
+  async importFolder(): Promise<MediaAsset[]> {
+    const folder = await this.pickFolder('Import a folder');
+    return folder ? this.importFiles([folder]) : [];
+  }
+  async importSequence(fps: Rational): Promise<MediaAsset | null> {
+    const first = await this.pickFile('Choose the first picture', ['png', 'jpg', 'jpeg', 'tif', 'tiff', 'webp', 'bmp']);
+    return first ? invoke<MediaAsset>('import_sequence', { first, fps }) : null;
+  }
+  checkMedia(): Promise<number> {
+    return invoke('check_media');
+  }
+  ensureProxies(): Promise<void> {
+    return invoke('ensure_proxies');
+  }
   importFiles(files: File[] | string[]): Promise<MediaAsset[]> {
     const paths = files.filter((f): f is string => typeof f === 'string');
     if (!paths.length) return Promise.resolve([]);
@@ -226,18 +364,19 @@ export class TauriBackend implements Backend {
     if (!meta.cover && meta.clipCount === 0) return null;
     return scheme('cl-media', `cover/${meta.id}?v=${meta.modifiedMs}`);
   }
-  filmstrip(media: MediaAsset): Promise<Filmstrip | null> {
+  async filmstrip(media: MediaAsset): Promise<Filmstrip | null> {
     if (media.kind === 'image' || media.kind === 'animatedImage') {
       const poster = this.posterUrl(media);
-      if (!poster) return Promise.resolve(null);
+      if (!poster) return null;
       const h = 64;
       const w = Math.max(16, Math.round((h * (media.info.width || 16)) / (media.info.height || 9)));
-      return Promise.resolve({ level: 3600, thumbWidth: w, thumbHeight: h, perSheet: 1, sheets: [poster] });
+      return { level: 3600, thumbWidth: w, thumbHeight: h, perSheet: 1, sheets: [poster] };
     }
-    return invoke('filmstrip', { mediaId: media.id });
+    const f = await invoke<Filmstrip | null>('filmstrip', { mediaId: media.id });
+    return f && { ...f, sheets: f.sheets.map((s) => scheme('cl-media', s)) };
   }
   async waveform(media: MediaAsset): Promise<Int8Array | null> {
-    const r = await fetch(scheme('cl-media', `wave/${media.id}/0`));
+    const r = await fetch(scheme('cl-media', `wave/${media.id}`));
     return r.ok ? new Int8Array(await r.arrayBuffer()) : null;
   }
 
@@ -258,6 +397,27 @@ export class TauriBackend implements Backend {
   }
   setLoop(range: TimeRange | null): void {
     void invoke('set_loop', { range });
+  }
+  setCompare(x: number | null): void {
+    void invoke('set_compare', { x });
+  }
+  renderRange(range: TimeRange): Promise<void> {
+    return invoke('render_range', { range });
+  }
+  clearRendered(): Promise<void> {
+    return invoke('clear_rendered');
+  }
+  renderedRanges(): Promise<RenderedRange[]> {
+    return invoke('rendered_ranges');
+  }
+  onRenderedRanges(cb: (r: RenderedRange[]) => void): () => void {
+    return this.on<RenderedRange[]>('rendered_ranges', cb);
+  }
+  makeSmooth(clip: string): Promise<boolean> {
+    return invoke('make_smooth', { clip });
+  }
+  fitGrade(clip: string, t: number, goal: GradeGoal): Promise<FittedGrade> {
+    return invoke('fit_grade', { clip, t, goal });
   }
 
   readonly frames: FrameSource = {
@@ -301,24 +461,22 @@ export class TauriBackend implements Backend {
     return () => un?.();
   }
   onAutosave(cb: (s: AutosaveStatus) => void): () => void {
-    let un: (() => void) | null = null;
-    void listen<AutosaveStatus>('autosave_status', (e) => cb(e.payload)).then((u) => (un = u));
-    return () => un?.();
+    return this.on<AutosaveStatus>('autosave_status', cb);
   }
   onProjectPatch(cb: (r: ApplyResult) => void): () => void {
-    let un: (() => void) | null = null;
-    void listen<ApplyResult>('project_patch', (e) => cb(e.payload)).then((u) => (un = u));
-    return () => un?.();
+    return this.on<ApplyResult>('project_patch', cb);
   }
   onErrorToast(cb: (msg: string) => void): () => void {
-    let un: (() => void) | null = null;
-    void listen<string>('error_toast', (e) => cb(e.payload)).then((u) => (un = u));
-    return () => un?.();
+    return this.on<string>('error_toast', cb);
   }
   onReturnHome(cb: () => void): () => void {
-    let un: (() => void) | null = null;
-    void listen('return_home', () => cb()).then((u) => (un = u));
-    return () => un?.();
+    return this.on('return_home', cb);
+  }
+  onConfirmQuit(cb: () => void): () => void {
+    return this.on('confirm_quit', cb);
+  }
+  quit(): void {
+    void invoke('quit_app');
   }
   listFonts(): Promise<string[]> {
     return invoke('list_fonts');
@@ -344,8 +502,11 @@ export class TauriBackend implements Backend {
   sfxUrl(file: string): string | null {
     return scheme('cl-media', file.split('/').map(encodeURIComponent).join('/'));
   }
-  measureText(content: string, style: TextStyle, canvasW: number, canvasH: number): Promise<[number, number] | null> {
-    return invoke<[number, number]>('measure_text', { content, style, canvasW, canvasH });
+  textLayout(source: TextSource, canvasW: number, canvasH: number): Promise<TextLayout> {
+    return invoke('text_layout', { source, canvasW, canvasH });
+  }
+  stickerSize(stickerId: string): Promise<[number, number] | null> {
+    return invoke('sticker_size', { stickerId });
   }
 
   getSettings(): Promise<AppSettings> {
@@ -363,20 +524,38 @@ export class TauriBackend implements Backend {
   estimateExport(s: ExportSettings): Promise<number> {
     return invoke('estimate_export', { settings: s });
   }
-  async startExport(s: ExportSettings, onProgress: (p: Progress) => void): Promise<ExportResult> {
-    const un = await listen<Progress>('export_progress', (e) => onProgress(e.payload));
-    try {
-      return await invoke<ExportResult>('start_export', { settings: s });
-    } finally {
-      un();
-    }
+  exportTarget(s: ExportSettings): Promise<ExportTarget> {
+    return invoke('export_target', { settings: s });
   }
-  cancelExport(): Promise<void> {
-    return invoke('cancel_export');
+  exportCaps(): Promise<ExportCaps> {
+    return invoke('export_caps');
   }
-  exportFrame(t: number): Promise<string> {
-    return invoke('export_frame', { time: t });
+  enqueueExport(s: ExportSettings): Promise<ExportJob> {
+    return invoke('enqueue_export', { settings: s });
   }
+  exportJobs(): Promise<ExportJob[]> {
+    return invoke('export_jobs');
+  }
+  exportAction(id: string, action: ExportAction): Promise<void> {
+    return invoke('export_action', { id, action });
+  }
+  onExportJobs(cb: (jobs: ExportJob[]) => void): () => void {
+    return this.on<ExportJob[]>('export_jobs', cb);
+  }
+  exportStill(t: number, o: StillOptions): Promise<string> {
+    return invoke('export_still', { time: Math.round(t), options: o });
+  }
+  frameUrl(t: number, maxWidth: number): string | null {
+    // The counter keeps an old picture of the same time from being reused after an edit.
+    return scheme('cl-media', `frame/${Math.round(t)}/${maxWidth}?n=${++this.frameUrls}`);
+  }
+  parseCaptions(bytes: Uint8Array, ext: string): Promise<Captions> {
+    return invoke('parse_captions', { bytes: [...bytes], ext });
+  }
+  readCaptions(path: string): Promise<Captions> {
+    return invoke('read_captions', { path });
+  }
+
   async exportCaptions(trackId: string | null, format: 'srt' | 'vtt' | 'lrc', path?: string): Promise<string> {
     let target = path ?? null;
     if (!target) {
@@ -393,9 +572,7 @@ export class TauriBackend implements Backend {
     return invoke('playback_stats');
   }
   onMeters(cb: (m: MeterLevels) => void): () => void {
-    let un: (() => void) | null = null;
-    void listen<MeterLevels>('audio_meters', (e) => cb(e.payload)).then((u) => (un = u));
-    return () => un?.();
+    return this.on<MeterLevels>('audio_meters', cb);
   }
   sourcePreview(mediaId: string | null): Promise<void> {
     return invoke('source_preview', { mediaId });
@@ -412,6 +589,9 @@ export class TauriBackend implements Backend {
   removeSilences(clipId: string, noiseDb: number, minSecs: number, padding: number): Promise<SmartEdit> {
     return invoke('remove_silences', { clipId, noiseDb, minSecs, padding });
   }
+  duckToKeyframes(trackId: string): Promise<SmartEdit> {
+    return invoke('duck_to_keyframes', { trackId });
+  }
   setMulticamView(on: boolean): void {
     void invoke('set_multicam_view', { on });
   }
@@ -419,12 +599,13 @@ export class TauriBackend implements Backend {
     void invoke('analyze_motion', { mediaId });
   }
   onJobProgress(cb: (p: JobProgress) => void): () => void {
-    let un: (() => void) | null = null;
-    void listen<JobProgress>('job_progress', (e) => cb(e.payload)).then((u) => (un = u));
-    return () => un?.();
+    return this.on<JobProgress>('job_progress', cb);
   }
   cancelJob(jobId: string): void {
     void invoke('cancel_job', { jobId });
+  }
+  listAdapters(): Promise<string[]> {
+    return invoke('list_adapters');
   }
   listAudioDevices(): Promise<string[]> {
     return invoke('list_audio_devices');
@@ -441,11 +622,14 @@ export class TauriBackend implements Backend {
   detectBeats(clipId: string, sensitivity: number): Promise<BeatResult> {
     return invoke('detect_beats', { clipId, sensitivity });
   }
-  startRecording(): Promise<void> {
-    return invoke('start_recording');
+  armRecording(on: boolean): Promise<void> {
+    return invoke('arm_recording', { on });
   }
-  stopRecording(at: number): Promise<string | null> {
-    return invoke('stop_recording', { at });
+  startRecording(play: boolean): Promise<void> {
+    return invoke('start_recording', { play });
+  }
+  stopRecording(replace: boolean): Promise<string | null> {
+    return invoke('stop_recording', { replace });
   }
   relinkMedia(id: string, path: string): Promise<MediaAsset> {
     return invoke('relink_media', { id, path });
@@ -476,12 +660,39 @@ export class TauriBackend implements Backend {
     });
     if (!picked) return [];
     const paths = Array.isArray(picked) ? picked : [picked];
-    const list = await invoke<CustomAsset[]>('import_sticker', { paths });
-    return list.map((a) => ({ ...a, path: scheme('cl-media', a.path) }));
+    return this.addStickers(paths);
   }
   async listCustomStickers(): Promise<CustomAsset[]> {
     const list = await invoke<CustomAsset[]>('list_custom_stickers');
     return list.map((a) => ({ ...a, path: scheme('cl-media', a.path) }));
+  }
+  async addStickers(paths: string[]): Promise<CustomAsset[]> {
+    const list = await invoke<CustomAsset[]>('import_sticker', { paths });
+    return list.map((a) => ({ ...a, path: scheme('cl-media', a.path) }));
+  }
+  deleteCustomAsset(id: string): Promise<void> {
+    return invoke('delete_custom_asset', { id });
+  }
+  library(): Promise<unknown> {
+    return invoke('library');
+  }
+  setLibrary(value: unknown): Promise<void> {
+    return invoke('set_library', { value });
+  }
+  async exportPresets(name: string, presets: unknown): Promise<string | null> {
+    const path = await save({
+      title: 'Export presets',
+      defaultPath: `${name}.flpreset`,
+      filters: [{ name: 'Flickline presets', extensions: ['flpreset'] }],
+    });
+    return path ? invoke<string>('export_presets', { path, presets }) : null;
+  }
+  async importPresets(): Promise<unknown> {
+    const path = await this.pickFile('Flickline presets', ['flpreset']);
+    return path ? invoke<unknown>('read_presets', { path }) : null;
+  }
+  sampleSourceColor(clip: string, t: number, x: number, y: number): Promise<[number, number, number] | null> {
+    return invoke('sample_source_color', { clip, t, x, y });
   }
   cacheSizeBytes(): Promise<number> {
     return invoke('cache_size_bytes');
@@ -499,6 +710,17 @@ export class TauriBackend implements Backend {
   async pickFile(title: string, extensions: string[]): Promise<string | null> {
     const picked = await open({ multiple: false, title, filters: [{ name: title, extensions }] });
     return typeof picked === 'string' ? picked : null;
+  }
+  async saveText(title: string, name: string, text: string): Promise<string | null> {
+    const ext = name.split('.').pop() ?? 'txt';
+    const path = await save({ title, defaultPath: name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    if (!path) return null;
+    await invoke('write_text', { path, text });
+    return path;
+  }
+  async openText(title: string, extensions: string[]): Promise<string | null> {
+    const path = await this.pickFile(title, extensions);
+    return path ? invoke<string>('read_text', { path }) : null;
   }
   openPath(path: string): Promise<void> {
     return invoke('open_path', { path });

@@ -11,6 +11,7 @@
 node_modules/
 ui/dist/
 ui/dist-mock/
+ui/dist-bench/
 .pnpm-store/
 
 # Design reference & raw scratch assets (not redistributed)

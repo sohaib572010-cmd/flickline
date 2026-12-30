@@ -19,11 +19,12 @@ rtrb.workspace = true
 ebur128.workspace = true
 realfft.workspace = true
 lru.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 cpal = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
-serde_json.workspace = true
 proptest.workspace = true
 
 [lints]

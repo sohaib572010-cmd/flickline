@@ -1,29 +1,28 @@
 //! The application core. See the crate docs.
 
 use crate::engine::EngineCell;
-use crate::media::{
-    Derived, MediaResource, SHEET_THUMBS, asset_for, expand_import_paths, filmstrip_level, thumb_width,
-};
+use crate::exports::{ExportAction, ExportJob, Exports};
+use crate::jobs::Jobs;
+use crate::media::{Derived, MediaResource, SHEET_THUMBS, asset_for, filmstrip_level, thumb_width};
 use crate::{AppError, AppEvent, EventSink, Result};
 use cl_audio::record::VoiceRecorder;
-use cl_core::{ClipId, FrameRate, MediaId, ProjectId, Time, TimeRange, TrackId};
+use cl_core::{ClipId, MediaId, ProjectId, Time, TimeRange, TrackId};
 use cl_engine::{FramePacket, MeterLevels, PlaybackStats};
-use cl_export::pipeline::{ExportResult, Progress};
-use cl_export::{ExportContext, ExportSettings};
+use cl_export::ExportSettings;
 use cl_model::eval::FrameEval;
 use cl_model::{
-    ApplyResult, Clip, ClipKind, Command, Editor, MediaAsset, MediaKind, MediaStatus, Project, TrackTarget,
+    ApplyResult, Clip, ClipKind, Command, Editor, LiveReply, LiveSession, MediaAsset, MediaKind, MediaStatus, Project,
+    ProjectSnapshot, TrackTarget,
 };
 use cl_project_io::autosave::AutosaveScheduler;
-use cl_project_io::captions::{CaptionFormat, Cue};
+use cl_project_io::captions::{CaptionFormat, Captions};
 use cl_project_io::settings::{AppSettings, Keymap};
 use cl_project_io::{ProjectMeta, ProjectStore, paths};
 use cl_render::Quality;
 use serde::Serialize;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 /// Ticker period: loop/end detection, autosave, meters and clock sync.
@@ -32,6 +31,22 @@ const TICK: Duration = Duration::from_millis(15);
 const SYNC_EVERY: Duration = Duration::from_millis(250);
 /// `audio_meters` period during playback/recording (PLAN §11: ~30 Hz).
 const METERS_EVERY: Duration = Duration::from_millis(33);
+
+/// Deleted projects can be restored for 30 days.
+const TRASH_KEEP_MS: u64 = 30 * 24 * 3600 * 1000;
+
+/// Folder of voice recordings inside a project.
+const RECORDINGS: &str = "recordings";
+
+/// The microphone and where the running take belongs.
+#[derive(Debug)]
+struct Voice {
+    mic: VoiceRecorder,
+    /// Playhead when the take was started.
+    at: Time,
+    /// Part of the take from before that, once it is known.
+    lead: Option<Time>,
+}
 
 /// Where the app keeps its files.
 #[derive(Debug, Clone)]
@@ -72,6 +87,40 @@ impl AppPaths {
             exports_dir: root.join("exports"),
         }
     }
+}
+
+/// Folders shown in the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppFolders {
+    pub exports: String,
+    pub projects: String,
+    pub cache: String,
+    pub data: String,
+    pub logs: String,
+}
+
+/// Where an export would be written, checked before it starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportTarget {
+    pub path: String,
+    pub folder: String,
+    /// A file with this name already exists.
+    pub exists: bool,
+    /// The same name with a number added, free to use.
+    pub free_name: String,
+}
+
+/// How a still frame is saved.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StillOptions {
+    /// Empty = the exports folder.
+    pub folder: String,
+    pub format: cl_export::ImageFormat,
+    /// Pixels; none = as wide as the canvas.
+    pub width: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -141,11 +190,31 @@ pub struct Filmstrip {
     pub sheets: Vec<String>,
 }
 
-struct Session {
+pub(crate) struct Session {
     editor: Editor,
     autosave: AutosaveScheduler,
-    /// Snapshot shared with the engine (playback, audio, export).
-    snapshot: Arc<Project>,
+    /// The running gesture. Only the preview sees it: saving, export and
+    /// evaluation use the committed project.
+    live: Option<LiveSession>,
+    /// Gestures up to this id are over; their late updates are ignored.
+    last_closed_live: u32,
+    /// The running gesture changes what is heard.
+    live_audio: bool,
+}
+
+impl Session {
+    fn new(project: Project, autosave: AutosaveScheduler) -> Self {
+        Self { editor: Editor::new(project), autosave, live: None, last_closed_live: 0, live_audio: false }
+    }
+
+    pub(crate) fn id(&self) -> ProjectId {
+        self.editor.project().id
+    }
+
+    /// What the preview shows, and the gesture step it belongs to (0 = none).
+    fn view(&self) -> (Arc<Project>, u32) {
+        self.live.as_ref().map_or_else(|| (self.editor.view(), 0), |l| (l.view().clone(), l.last_seq()))
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -175,40 +244,33 @@ impl Default for Transport {
     }
 }
 
-#[derive(Debug)]
-struct ExportState {
-    active: bool,
-    generation: u64,
-    cancel: Arc<AtomicBool>,
-}
-
-impl Default for ExportState {
-    fn default() -> Self {
-        Self { active: false, generation: 0, cancel: Arc::new(AtomicBool::new(false)) }
-    }
-}
-
 /// The application core. Create with [`App::new`]; share the `Arc`.
 pub struct App {
+    safe: bool,
     paths: AppPaths,
-    store: Mutex<ProjectStore>,
-    sink: Arc<dyn EventSink>,
+    pub(crate) store: Mutex<ProjectStore>,
+    pub(crate) sink: Arc<dyn EventSink>,
     settings: Mutex<AppSettings>,
     keymap: Mutex<Keymap>,
-    session: Mutex<Option<Session>>,
+    pub(crate) session: Mutex<Option<Session>>,
+    /// Held while the current state is read and handed to the engine, so two
+    /// threads can never deliver an older state after a newer one.
+    publish_order: Mutex<()>,
+    /// What the window was last told about drawn parts.
+    pub(crate) rendered_told: Mutex<Vec<crate::rendered::RenderedRange>>,
     /// Active source-preview project (when previewing a media-bin item).
     source_preview: Mutex<Option<Arc<Project>>>,
     /// Timeline playhead saved when entering source preview, restored on exit.
     saved_timeline_playhead: Mutex<Option<Time>>,
-    engine: Arc<EngineCell>,
+    pub(crate) engine: Arc<EngineCell>,
     derived: Arc<Derived>,
     transport: Mutex<Transport>,
-    recorder: Mutex<Option<VoiceRecorder>>,
-    jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    export_state: Mutex<ExportState>,
-    export_done: Condvar,
+    recorder: Mutex<Option<Voice>>,
+    pub(crate) jobs: Jobs,
+    exports: Arc<Exports>,
     stop: Arc<AtomicBool>,
     ticker: Mutex<Option<std::thread::JoinHandle<()>>>,
+    engine_init: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Angle viewer: preview shows every multicam angle in a grid.
     multicam_view: AtomicBool,
     /// Serializes background thumbnail renders so they never pile up ahead of live preview.
@@ -221,7 +283,7 @@ impl std::fmt::Debug for App {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>> {
     m.lock().map_err(|_| AppError::Internal("state lock poisoned".into()))
 }
 
@@ -233,10 +295,20 @@ impl App {
     /// Loads settings, starts engine initialisation in the background and the
     /// ticker thread. `gpu` = false skips the engine (headless tests, CLI).
     pub fn new(paths: AppPaths, sink: Arc<dyn EventSink>, gpu: bool) -> Arc<Self> {
-        let settings = cl_project_io::settings::load_settings(&paths.config_dir).unwrap_or_else(|e| {
+        Self::start(paths, sink, gpu, false)
+    }
+
+    /// `safe` ignores the stored settings, apart from where projects are, and
+    /// keeps away from graphics drivers.
+    pub fn start(paths: AppPaths, sink: Arc<dyn EventSink>, gpu: bool, safe: bool) -> Arc<Self> {
+        let mut settings = cl_project_io::settings::load_settings(&paths.config_dir).unwrap_or_else(|e| {
             tracing::warn!(%e, "settings unreadable, using defaults");
             AppSettings::default()
         });
+        if safe {
+            let general = std::mem::take(&mut settings.general);
+            settings = AppSettings { general, ..crate::diag::safe_settings() };
+        }
         let keymap = cl_project_io::settings::load_keymap(&paths.config_dir).unwrap_or_default();
         let root = settings.general.projects_root.as_ref().map_or_else(|| paths.projects_root.clone(), PathBuf::from);
         let cache_root = settings.performance.cache_dir.as_ref().map_or_else(|| paths.cache_dir.clone(), PathBuf::from);
@@ -244,25 +316,29 @@ impl App {
         let init_settings = settings.clone();
         // User-imported fonts live in <data>/fonts and load with the system fonts.
         cl_render::text::add_user_font_dir(&paths.data_dir.join("fonts"));
+        let exports = Exports::new(&paths.data_dir, sink.clone(), engine.clone());
         let app = Arc::new(Self {
             store: Mutex::new(ProjectStore::new(root)),
             sink,
             settings: Mutex::new(settings),
             keymap: Mutex::new(keymap),
             session: Mutex::new(None),
+            publish_order: Mutex::new(()),
+            rendered_told: Mutex::default(),
             source_preview: Mutex::new(None),
             saved_timeline_playhead: Mutex::new(None),
             engine: engine.clone(),
             derived: Arc::new(Derived::new(cache_root)),
             transport: Mutex::new(Transport::default()),
             recorder: Mutex::new(None),
-            jobs: Mutex::new(HashMap::new()),
-            export_state: Mutex::new(ExportState::default()),
-            export_done: Condvar::new(),
+            jobs: Jobs::default(),
+            exports,
             stop: Arc::new(AtomicBool::new(false)),
             ticker: Mutex::new(None),
+            engine_init: Mutex::new(None),
             fx_thumb_lock: Mutex::new(()),
             multicam_view: AtomicBool::new(false),
+            safe,
             paths: paths.clone(),
         });
         if gpu {
@@ -274,18 +350,24 @@ impl App {
                     // push it immediately so the preview renders without waiting for an edit.
                     if let Some(a) = weak_app.upgrade() {
                         let preview = a.source_preview.lock().ok().and_then(|g| g.clone());
-                        let snap = preview
-                            .or_else(|| a.session.lock().ok().and_then(|g| g.as_ref().map(|s| s.snapshot.clone())));
+                        let snap =
+                            preview.or_else(|| a.session.lock().ok().and_then(|g| g.as_ref().map(|s| s.view().0)));
                         if let Some(p) = snap {
                             e.set_project(&p);
+                            a.load_rendered(&p);
                             let pos = a.playhead();
                             e.playback.seek(pos, false);
                         }
                     }
                 });
             });
-            if let Err(err) = spawned {
-                tracing::error!(%err, "could not start the engine thread");
+            match spawned {
+                Ok(h) => {
+                    if let Ok(mut g) = app.engine_init.lock() {
+                        *g = Some(h);
+                    }
+                }
+                Err(err) => tracing::error!(%err, "could not start the engine thread"),
             }
         }
         let weak = Arc::downgrade(&app);
@@ -299,6 +381,10 @@ impl App {
             *t = handle;
         }
         app
+    }
+
+    pub fn safe_mode(&self) -> bool {
+        self.safe
     }
 
     pub fn paths(&self) -> &AppPaths {
@@ -321,21 +407,28 @@ impl App {
         self.close_project()?;
         let opened = lock(&self.store)?.open(id)?;
         if let Some(from) = &opened.recovered_from {
-            self.sink.emit(AppEvent::ErrorToast(format!("Recovered unsaved changes from {}", from.display())));
+            let whole = from.file_name().is_some_and(|n| n == "project.json");
+            self.sink.emit(AppEvent::ErrorToast(
+                if whole {
+                    "Flickline was not closed properly last time. Your project is as it was last saved."
+                } else {
+                    "Your project was restored from its latest automatic backup."
+                }
+                .into(),
+            ));
         }
         let mut project = opened.project;
         for asset in project.media.values_mut() {
-            if !Path::new(&asset.path).exists() {
-                asset.status = MediaStatus::Missing;
-            }
+            let there = Path::new(&asset.path).exists();
+            asset.status = if there { MediaStatus::Ok } else { MediaStatus::Missing };
         }
-        let snapshot = Arc::new(project.clone());
+        let autosave = autosave_for(&self.settings()?);
         *lock(&self.source_preview)? = None;
         *lock(&self.saved_timeline_playhead)? = None;
-        *lock(&self.session)? =
-            Some(Session { editor: Editor::new(project.clone()), autosave: AutosaveScheduler::new(), snapshot });
+        *lock(&self.session)? = Some(Session::new(project.clone(), autosave));
         *lock(&self.transport)? = Transport::default();
         self.publish();
+        self.load_rendered(&project);
         Ok(project)
     }
 
@@ -353,7 +446,11 @@ impl App {
                     .media
                     .get(&m.media)
                     .is_some_and(|a| matches!(a.kind, MediaKind::Video | MediaKind::Image | MediaKind::AnimatedImage)),
-                ClipKind::Text(_) | ClipKind::Sticker(_) | ClipKind::Compound(_) | ClipKind::Caption(_) => true,
+                ClipKind::Text(_)
+                | ClipKind::Sticker(_)
+                | ClipKind::Shape(_)
+                | ClipKind::Compound(_)
+                | ClipKind::Caption(_) => true,
                 ClipKind::Effect(_) | ClipKind::Filter(_) | ClipKind::Adjustment(_) => false,
             };
             if visual && best.is_none_or(|b| c.start < b.start) {
@@ -478,15 +575,14 @@ impl App {
     }
 
     pub fn rename_project(&self, id: ProjectId, name: &str) -> Result<()> {
-        lock(&self.store)?.rename(id, name)?;
-        let mut g = lock(&self.session)?;
-        if let Some(s) = g.as_mut().filter(|s| s.editor.project().id == id) {
-            let mut p = s.editor.project().clone();
-            name.clone_into(&mut p.name);
-            s.editor.replace(p);
-            s.snapshot = Arc::new(s.editor.project().clone());
+        // The open project is renamed through the editor: the history, unsaved
+        // edits and the UI's revision all stay intact.
+        if lock(&self.session)?.as_ref().is_some_and(|s| s.editor.project().id == id) {
+            let r = self.apply_command(&Command::RenameProject { name: name.to_owned() })?;
+            self.sink.emit(AppEvent::ProjectPatch(r));
+            return Ok(());
         }
-        Ok(())
+        Ok(lock(&self.store)?.rename(id, name)?)
     }
 
     pub fn duplicate_project(&self, id: ProjectId) -> Result<Project> {
@@ -500,8 +596,46 @@ impl App {
         Ok(lock(&self.store)?.delete(id)?)
     }
 
-    pub fn snapshot(&self) -> Result<Project> {
-        lock(&self.session)?.as_ref().map(|s| s.editor.project().clone()).ok_or(AppError::NoProject)
+    /// Deleted projects that can still be restored.
+    pub fn list_trash(&self) -> Result<Vec<cl_project_io::store::TrashedProject>> {
+        Ok(lock(&self.store)?.trash())
+    }
+
+    pub fn restore_project(&self, key: &str) -> Result<ProjectId> {
+        Ok(lock(&self.store)?.restore(key)?)
+    }
+
+    /// Permanently deletes one trashed project, or all of them (`None`).
+    pub fn empty_trash(&self, key: Option<&str>) -> Result<()> {
+        let store = lock(&self.store)?;
+        match key {
+            Some(k) => store.purge(k)?,
+            None => {
+                store.purge_older_than(0);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn folders(&self) -> Result<AppFolders> {
+        let show = |p: &Path| p.display().to_string();
+        Ok(AppFolders {
+            exports: show(&self.paths.exports_dir),
+            projects: show(lock(&self.store)?.root()),
+            cache: show(&self.derived_root()),
+            data: show(&self.paths.data_dir),
+            logs: show(&paths::state_dir()),
+        })
+    }
+
+    /// The committed project, shared.
+    pub fn snapshot(&self) -> Result<Arc<Project>> {
+        self.project_arc()
+    }
+
+    /// The committed project with its revision and undo labels.
+    pub fn full_snapshot(&self) -> Result<ProjectSnapshot> {
+        lock(&self.session)?.as_ref().map(|s| s.editor.full_snapshot()).ok_or(AppError::NoProject)
     }
 
     // ------------------------------------------------------------ editing
@@ -522,7 +656,9 @@ impl App {
             let mut g = lock(&self.session)?;
             let s = g.as_mut().ok_or(AppError::NoProject)?;
             let r = f(&mut s.editor)?;
-            s.snapshot = Arc::new(s.editor.project().clone());
+            if let Some(l) = &mut s.live {
+                l.rebase(s.editor.view());
+            }
             if s.editor.is_dirty() {
                 s.autosave.on_commit(now_ms());
             }
@@ -534,6 +670,94 @@ impl App {
 
     pub fn apply_command(&self, cmd: &Command) -> Result<ApplyResult> {
         self.edit_inner(!is_visual_only(cmd), |e| e.apply(cmd))
+    }
+
+    /// One step of a running gesture: `commands` describe the whole gesture
+    /// relative to the committed project, which does not change. The first
+    /// step with a new id opens the gesture. `preview` shows another moment
+    /// than the playhead while the gesture runs (e.g. a trimmed edge).
+    pub fn live_update(
+        &self,
+        id: u32,
+        seq: u32,
+        commands: Vec<Command>,
+        want_layout: bool,
+        preview: Option<Time>,
+    ) -> Result<LiveReply> {
+        let audio = commands.iter().any(|c| !is_visual_only(c));
+        let mut reply = LiveReply { seq, ..LiveReply::default() };
+        {
+            let mut g = lock(&self.session)?;
+            let s = g.as_mut().ok_or(AppError::NoProject)?;
+            let current = s.live.as_ref().map_or(0, |l| l.id);
+            if id <= s.last_closed_live || id < current {
+                reply.superseded = true;
+                return Ok(reply);
+            }
+            if id != current {
+                s.last_closed_live = s.last_closed_live.max(current);
+                s.live = Some(LiveSession::new(id, s.editor.view()));
+                s.live_audio = false;
+            }
+            let Some(live) = s.live.as_mut() else { return Ok(reply) };
+            match live.update(seq, commands, want_layout) {
+                Ok(Some(l)) => reply.layout = want_layout.then_some(l),
+                Ok(None) => {
+                    reply.superseded = true;
+                    return Ok(reply);
+                }
+                Err(e) => {
+                    reply.error = Some(e.to_string());
+                    return Ok(reply);
+                }
+            }
+            s.live_audio |= audio;
+        }
+        self.publish_live(audio, preview);
+        Ok(reply)
+    }
+
+    /// Ends a gesture and applies it as one edit with one undo step. If it
+    /// changed nothing, the revision stays the same.
+    pub fn live_commit(&self, id: u32, label: &str, commands: Vec<Command>) -> Result<ApplyResult> {
+        let visual = commands.iter().all(is_visual_only);
+        let (r, audio) = {
+            let mut g = lock(&self.session)?;
+            let s = g.as_mut().ok_or(AppError::NoProject)?;
+            let audio = s.live_audio || !visual;
+            close_live(s, id);
+            let before = s.editor.rev();
+            let r = s.editor.commit_gesture(label.to_owned(), commands);
+            if s.editor.rev() != before {
+                s.autosave.on_commit(now_ms());
+            }
+            (r, audio)
+        };
+        // Also after an error: the preview must drop the gesture.
+        self.publish_inner(audio);
+        Ok(r?)
+    }
+
+    /// Drops a gesture without a trace.
+    pub fn live_cancel(&self, id: u32) -> Result<()> {
+        let audio = {
+            let mut g = lock(&self.session)?;
+            let Some(s) = g.as_mut() else { return Ok(()) };
+            let audio = s.live_audio;
+            if !close_live(s, id) {
+                return Ok(());
+            }
+            audio
+        };
+        self.publish_inner(audio);
+        Ok(())
+    }
+
+    /// Shows the frame at `t` without moving the playhead; `None` returns to it.
+    pub fn preview_at(&self, t: Option<Time>) {
+        if let Some(e) = self.engine.try_get() {
+            e.playback.preview_at(t);
+        }
     }
 
     pub fn begin_transaction(&self, label: &str) -> Result<()> {
@@ -558,36 +782,54 @@ impl App {
         self.edit(Editor::redo)
     }
 
+    /// The steps that can be undone and redone.
+    pub fn history(&self) -> Result<cl_model::History> {
+        Ok(lock(&self.session)?.as_ref().ok_or(AppError::NoProject)?.editor.history())
+    }
+
+    pub fn history_jump(&self, applied: u32) -> Result<ApplyResult> {
+        self.edit(|e| e.history_jump(applied))
+    }
+
     /// Pushes the current snapshot (or active source preview) to the engine.
     fn publish(&self) {
         self.publish_inner(true);
     }
 
     fn publish_inner(&self, audio: bool) {
+        let Ok(_order) = self.publish_order.lock() else { return };
         let preview = self.source_preview.lock().ok().and_then(|g| g.clone());
-        let snap = preview.or_else(|| self.session.lock().ok().and_then(|g| g.as_ref().map(|s| s.snapshot.clone())));
-        if let (Some(p), Some(e)) = (snap, self.engine.try_get()) {
-            if self.multicam_view.load(Ordering::Acquire) && preview_is_none(&self.source_preview) {
-                // Angle viewer: picture from the multiview grid, sound from the edit.
-                let view = Arc::new(cl_model::multicam::multiview(&p));
-                e.services.sync_project(&p);
-                e.playback.set_project(view);
-                if audio {
-                    e.audio.set_project(p);
-                }
-                return;
-            }
-            if audio {
-                e.set_project(&p);
-                if let Ok(t) = self.transport.lock()
-                    && !t.playing
-                {
-                    e.audio.cue(t.playhead);
-                }
-            } else {
-                e.set_project_video_only(&p);
+        let in_source = preview.is_some();
+        let snap =
+            preview.map(|p| (p, 0)).or_else(|| self.session.lock().ok().and_then(|g| g.as_ref().map(Session::view)));
+        let (Some((p, live_seq)), Some(e)) = (snap, self.engine.try_get()) else { return };
+        // Media paths first: neither thread may see a clip whose file is unknown.
+        e.services.sync_project(&p);
+        if audio {
+            e.audio.set_project(p.clone());
+            if let Ok(t) = self.transport.lock()
+                && !t.playing
+            {
+                e.audio.cue(t.playhead);
             }
         }
+        // Angle viewer: picture from the multiview grid, sound from the edit.
+        let multiview = !in_source && self.multicam_view.load(Ordering::Acquire);
+        if live_seq == 0 && !in_source {
+            self.tell_rendered(&p, false);
+        }
+        let picture = if multiview { Arc::new(cl_model::multicam::multiview(&p)) } else { p };
+        e.playback.set_project(picture, live_seq);
+    }
+
+    /// Like [`Self::publish_inner`] for a gesture step. Sound follows at once
+    /// while playing; when paused it is prepared after the gesture.
+    fn publish_live(&self, audio: bool, preview: Option<Time>) {
+        if let Some(e) = self.engine.try_get() {
+            e.playback.preview_at(preview);
+        }
+        let playing = self.transport.lock().is_ok_and(|t| t.playing);
+        self.publish_inner(audio && playing);
     }
 
     fn active_project_arc(&self) -> Result<Arc<Project>> {
@@ -597,8 +839,51 @@ impl App {
         self.project_arc()
     }
 
-    fn project_arc(&self) -> Result<Arc<Project>> {
-        lock(&self.session)?.as_ref().map(|s| s.snapshot.clone()).ok_or(AppError::NoProject)
+    /// The committed project with the timeline that is open in the editor:
+    /// its own, or the one inside a compound clip.
+    pub(crate) fn project_arc(&self) -> Result<Arc<Project>> {
+        lock(&self.session)?.as_ref().map(|s| s.editor.view()).ok_or(AppError::NoProject)
+    }
+
+    /// The committed project as it is saved and exported.
+    pub(crate) fn whole_project(&self) -> Result<Arc<Project>> {
+        lock(&self.session)?.as_ref().map(|s| s.editor.snapshot()).ok_or(AppError::NoProject)
+    }
+
+    /// Whether the timeline inside a compound clip is open.
+    pub(crate) fn in_compound(&self) -> bool {
+        self.session.lock().is_ok_and(|g| g.as_ref().is_some_and(|s| !s.editor.scope().is_empty()))
+    }
+
+    /// Opens the timeline inside a compound clip (`path` from the outermost
+    /// one), or the project's own again with an empty path. Editing, preview
+    /// and playback work on it from then on; the playhead keeps its place.
+    pub fn open_scope(&self, path: &[ClipId]) -> Result<ProjectSnapshot> {
+        if lock(&self.source_preview)?.is_some() {
+            self.source_preview(None)?;
+        }
+        self.pause();
+        let from = self.playhead();
+        let (snapshot, at) = {
+            let mut g = lock(&self.session)?;
+            let s = g.as_mut().ok_or(AppError::NoProject)?;
+            let at = s.editor.open_scope(path, from)?;
+            if let Some(l) = s.live.take() {
+                s.last_closed_live = s.last_closed_live.max(l.id);
+                s.live_audio = false;
+            }
+            (s.editor.full_snapshot(), at.floor_to_frame(s.editor.project().settings.fps))
+        };
+        {
+            let mut t = lock(&self.transport)?;
+            *t = Transport { playhead: at, ..Transport::default() };
+            self.emit_sync(&mut t);
+        }
+        self.publish();
+        if let Some(e) = self.engine.try_get() {
+            e.playback.seek(at, false);
+        }
+        Ok(snapshot)
     }
 
     /// Evaluated layers at `t` (player gizmo overlays, PLAN §13).
@@ -611,7 +896,7 @@ impl App {
 
     /// Resolves `asset://sfx/<file>` URIs by materializing the bundled CC0 WAV
     /// into `<data_dir>/sfx/<file>` so projects and FFmpeg always see a stable file.
-    fn resolve_asset_import(&self, raw: &Path) -> Result<Option<PathBuf>> {
+    pub(crate) fn resolve_asset_import(&self, raw: &Path) -> Result<Option<PathBuf>> {
         let s = raw.to_string_lossy();
         let Some(rest) = s.trim().strip_prefix("asset://") else {
             return Ok(None);
@@ -631,63 +916,6 @@ impl App {
             std::fs::write(&dst, &bytes).map_err(|e| AppError::Internal(e.to_string()))?;
         }
         Ok(Some(dst))
-    }
-
-    /// Probes and imports files in parallel; unreadable files are reported and skipped.
-    pub fn import_media(self: &Arc<Self>, paths: &[PathBuf]) -> Result<Vec<MediaAsset>> {
-        let mut resolved = Vec::with_capacity(paths.len());
-        for raw in paths {
-            match self.resolve_asset_import(raw) {
-                Ok(Some(p)) => resolved.push(p),
-                Ok(None) => resolved.push(raw.clone()),
-                Err(e) => self.sink.emit(AppEvent::ErrorToast(format!("Cannot import {}: {e}", raw.display()))),
-            }
-        }
-        let expanded = expand_import_paths(&resolved);
-        if expanded.is_empty() {
-            return Ok(Vec::new());
-        }
-        let results: Vec<(PathBuf, Result<MediaAsset>)> = if expanded.len() <= 1 {
-            expanded
-                .into_iter()
-                .map(|p| {
-                    let r = asset_for(&p);
-                    (p, r)
-                })
-                .collect()
-        } else {
-            std::thread::scope(|s| {
-                let handles: Vec<_> = expanded
-                    .into_iter()
-                    .map(|p| {
-                        s.spawn(move || {
-                            let r = asset_for(&p);
-                            (p, r)
-                        })
-                    })
-                    .collect();
-                handles.into_iter().filter_map(|h| h.join().ok()).collect()
-            })
-        };
-        let mut assets = Vec::new();
-        for (p, res) in results {
-            match res {
-                Ok(a) => assets.push(a),
-                Err(e) => self.sink.emit(AppEvent::ErrorToast(format!("Cannot import {}: {e}", p.display()))),
-            }
-        }
-        if assets.is_empty() {
-            return Ok(assets);
-        }
-        let r = self.apply_command(&Command::ImportMedia { assets: assets.clone() })?;
-        self.sink.emit(AppEvent::ProjectPatch(r));
-        let threshold = lock(&self.settings)?.performance.proxy_threshold_height;
-        for a in &assets {
-            if threshold > 0 && a.kind == MediaKind::Video && a.info.display_size().1 >= threshold {
-                self.generate_proxy(a.id);
-            }
-        }
-        Ok(assets)
     }
 
     /// Returns all available system + bundled font families (sorted, deduplicated).
@@ -755,12 +983,28 @@ impl App {
         self.publish();
     }
 
-    /// Exact base (scale = 1) canvas-pixel dimensions of a text layer for gizmo sync.
-    pub fn measure_text(&self, content: &str, style: &cl_model::TextStyle, canvas_w: u32, canvas_h: u32) -> (f32, f32) {
-        cl_render::text::measure_base(content, style, canvas_w, canvas_h)
+    /// Size, lines and caret positions of a text layer in canvas pixels.
+    pub fn text_layout(
+        &self,
+        source: &cl_model::TextSource,
+        canvas_w: u32,
+        canvas_h: u32,
+    ) -> cl_render::text::TextLayout {
+        let canvas = (canvas_w.max(1) as f32, canvas_h.max(1) as f32);
+        cl_render::text::layout(&cl_render::text::TextInput::of(source, canvas))
     }
 
-    fn media(&self, id: MediaId) -> Result<MediaAsset> {
+    /// Pixel size of a sticker's picture (its shape on the canvas).
+    pub fn sticker_size(&self, id: &str) -> Result<Option<(u32, u32)>> {
+        if let Some(glyph) = id.strip_prefix("builtin:") {
+            return Ok(cl_render::text::glyph_sticker_size(glyph));
+        }
+        let e = self.engine()?;
+        let frame = cl_render::FrameProvider::sticker(&*e.services.media, id, Time::ZERO, 1024);
+        Ok(frame.map(|f| (f.width, f.height)))
+    }
+
+    pub(crate) fn media(&self, id: MediaId) -> Result<MediaAsset> {
         let g = lock(&self.session)?;
         let s = g.as_ref().ok_or(AppError::NoProject)?;
         s.editor.project().media.get(&id).cloned().ok_or_else(|| AppError::MediaNotFound(id.to_string()))
@@ -796,6 +1040,11 @@ impl App {
                 let decoded = crate::media::percent_decode(fx_id);
                 self.fx_thumb(kind, &decoded)
             }
+            // Small render of the open project for dialogs (`frame/<flicks>/<width>`).
+            ["frame", time, width] => {
+                let t = Time(time.parse().map_err(|_| AppError::NotFound(path.to_owned()))?);
+                Ok(MediaResource { bytes: self.preview_frame(t, num(width)? as u32)?, mime: "image/png" })
+            }
             ["cover", pid_raw] => {
                 let pid: ProjectId = pid_raw.parse().map_err(|_| AppError::NotFound(path.to_owned()))?;
                 let (dir, existing) = {
@@ -825,7 +1074,7 @@ impl App {
                 Ok(res)
             }
             ["poster", m] => self.derived.poster(&self.media(id(m)?)?),
-            ["wave", m, level] => self.derived.waveform(&self.media(id(m)?)?, num(level)? as usize),
+            ["wave", m] => self.derived.waveform(&self.media(id(m)?)?),
             ["thumb", m, level_ms, index] => {
                 self.derived.sheet(&self.media(id(m)?)?, num(level_ms)? as f64 / 1000.0, num(index)? as usize)
             }
@@ -877,172 +1126,6 @@ impl App {
             }
             _ => Err(AppError::NotFound(path.to_owned())),
         }
-    }
-
-    /// Cancels a running background job (proxy, etc.) by `job_id`.
-    pub fn cancel_job(&self, job_id: &str) {
-        if let Ok(g) = self.jobs.lock()
-            && let Some(flag) = g.get(job_id)
-        {
-            flag.store(true, Ordering::Release);
-        }
-    }
-
-    /// Generates a proxy in the background and records it on the asset.
-    pub fn generate_proxy(self: &Arc<Self>, id: MediaId) {
-        let me = Arc::downgrade(self);
-        let spawned = std::thread::Builder::new().name("proxy".into()).spawn(move || {
-            let Some(app) = me.upgrade() else { return };
-            if let Err(e) = app.run_proxy(id) {
-                app.sink.emit(AppEvent::ErrorToast(format!("Proxy failed: {e}")));
-            }
-        });
-        if let Err(e) = spawned {
-            tracing::warn!(%e, "could not start proxy job");
-        }
-    }
-
-    fn run_proxy(&self, id: MediaId) -> Result<()> {
-        let a = self.media(id)?;
-        let dir = self.derived_root().join("proxies");
-        std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
-        let key = if a.content_hash.is_empty() { id.to_string() } else { a.content_hash.clone() };
-        let dst = dir.join(format!("{key}.cljpg"));
-        let job_id = format!("proxy-{id}");
-        let cancel = Arc::new(AtomicBool::new(false));
-        if let Ok(mut g) = self.jobs.lock() {
-            g.insert(job_id.clone(), cancel.clone());
-        }
-        if !dst.exists() {
-            let mut last = Instant::now();
-            let sink = self.sink.clone();
-            let job = job_id.clone();
-            let res = cl_media::proxy::generate(
-                Path::new(&a.path),
-                &dst,
-                a.info.fps.unwrap_or(FrameRate::FPS_30),
-                a.info.duration,
-                &mut |f| {
-                    if last.elapsed() >= Duration::from_millis(250) {
-                        last = Instant::now();
-                        sink.emit(AppEvent::JobProgress(JobProgress {
-                            job_id: job.clone(),
-                            kind: "proxy",
-                            progress: f,
-                            media_id: Some(id),
-                        }));
-                    }
-                },
-            );
-            if let Ok(mut g) = self.jobs.lock() {
-                g.remove(&job_id);
-            }
-            if cancel.load(Ordering::Acquire) {
-                let _ = std::fs::remove_file(&dst);
-                return Ok(());
-            }
-            res?;
-        } else if let Ok(mut g) = self.jobs.lock() {
-            g.remove(&job_id);
-        }
-        let mut b = self.media(id)?;
-        b.proxy.path = Some(dst.display().to_string());
-        b.proxy.progress = None;
-        let r = self.apply_command(&Command::UpdateMedia { asset: b.clone() })?;
-        self.sink.emit(AppEvent::JobProgress(JobProgress { job_id, kind: "proxy", progress: 1.0, media_id: Some(id) }));
-        self.sink.emit(AppEvent::MediaUpdated(b));
-        self.sink.emit(AppEvent::ProjectPatch(r));
-        Ok(())
-    }
-
-    /// Analyzes a video's camera motion in the background (stabilization)
-    /// and records the result on the asset. Progress: `job_progress` events
-    /// with kind `"stabilize"` and job id `stab-<media id>`.
-    pub fn analyze_motion(self: &Arc<Self>, id: MediaId) {
-        let me = Arc::downgrade(self);
-        let spawned = std::thread::Builder::new().name("stabilize".into()).spawn(move || {
-            let Some(app) = me.upgrade() else { return };
-            if let Err(e) = app.run_motion(id) {
-                app.sink.emit(AppEvent::ErrorToast(format!("Stabilization analysis failed: {e}")));
-                app.sink.emit(AppEvent::JobProgress(JobProgress {
-                    job_id: format!("stab-{id}"),
-                    kind: "stabilize",
-                    progress: -1.0,
-                    media_id: Some(id),
-                }));
-            }
-        });
-        if let Err(e) = spawned {
-            tracing::warn!(%e, "could not start stabilization job");
-        }
-    }
-
-    fn run_motion(&self, id: MediaId) -> Result<()> {
-        let a = self.media(id)?;
-        if a.kind != MediaKind::Video {
-            return Err(AppError::Internal("only video can be stabilized".into()));
-        }
-        let dir = self.derived_root().join("motion");
-        std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
-        let key = if a.content_hash.is_empty() { id.to_string() } else { a.content_hash.clone() };
-        let dst = dir.join(format!("{key}.clmt"));
-        let job_id = format!("stab-{id}");
-        let cancel = Arc::new(AtomicBool::new(false));
-        if let Ok(mut g) = self.jobs.lock() {
-            g.insert(job_id.clone(), cancel.clone());
-        }
-        let result = if cl_media::stab::MotionTrack::load(&dst).is_some() {
-            Ok(())
-        } else {
-            let mut last = Instant::now();
-            let sink = self.sink.clone();
-            let job = job_id.clone();
-            cl_media::stab::analyze(
-                Path::new(&a.path),
-                a.info.fps.unwrap_or(FrameRate::FPS_30),
-                a.info.duration,
-                a.info.display_size(),
-                &cancel,
-                &mut |f| {
-                    if last.elapsed() >= Duration::from_millis(200) {
-                        last = Instant::now();
-                        sink.emit(AppEvent::JobProgress(JobProgress {
-                            job_id: job.clone(),
-                            kind: "stabilize",
-                            progress: f,
-                            media_id: Some(id),
-                        }));
-                    }
-                },
-            )
-            .map_err(AppError::from)
-            .and_then(|track| write_atomic_file(&dst, &track.to_bytes()))
-        };
-        if let Ok(mut g) = self.jobs.lock() {
-            g.remove(&job_id);
-        }
-        if cancel.load(Ordering::Acquire) {
-            self.sink.emit(AppEvent::JobProgress(JobProgress {
-                job_id,
-                kind: "stabilize",
-                progress: -1.0,
-                media_id: Some(id),
-            }));
-            return Ok(());
-        }
-        result?;
-        let mut b = self.media(id)?;
-        b.proxy.motion = Some(dst.display().to_string());
-        let r = self.apply_command(&Command::UpdateMedia { asset: b.clone() })?;
-        self.sink.emit(AppEvent::JobProgress(JobProgress {
-            job_id,
-            kind: "stabilize",
-            progress: 1.0,
-            media_id: Some(id),
-        }));
-        self.sink.emit(AppEvent::MediaUpdated(b));
-        self.sink.emit(AppEvent::ProjectPatch(r));
-        Ok(())
     }
 
     /// Turns the multicam angle viewer on or off.
@@ -1149,7 +1232,11 @@ impl App {
         self.apply_command(&Command::CreateMulticam { group, at: at.max(Time::ZERO), track, audio_angle, replace })
     }
 
-    fn derived_root(&self) -> PathBuf {
+    pub(crate) fn store_dir(&self, id: ProjectId) -> Result<PathBuf> {
+        Ok(lock(&self.store)?.dir(id))
+    }
+
+    pub(crate) fn derived_root(&self) -> PathBuf {
         self.settings
             .lock()
             .ok()
@@ -1159,7 +1246,7 @@ impl App {
 
     // ------------------------------------------------------------ playback
 
-    fn engine(&self) -> Result<Arc<crate::engine::Engine>> {
+    pub(crate) fn engine(&self) -> Result<Arc<crate::engine::Engine>> {
         self.engine.get().map_err(AppError::NoRenderer)
     }
 
@@ -1229,7 +1316,12 @@ impl App {
                 let clip = Clip::from_media(&asset, Time::ZERO);
                 let _ = cl_model::apply(
                     &mut p,
-                    &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![clip] },
+                    &Command::InsertClips {
+                        at: Time::ZERO,
+                        track: TrackTarget::Auto,
+                        clips: vec![clip],
+                        mode: Default::default(),
+                    },
                 );
                 let was_previewing = lock(&self.source_preview)?.is_some();
                 if !was_previewing {
@@ -1321,6 +1413,12 @@ impl App {
         Ok(())
     }
 
+    /// Left of `x` (0 to 1) the player shows the picture without colour changes.
+    pub fn set_compare(&self, x: Option<f32>) -> Result<()> {
+        self.engine()?.playback.compare(x);
+        Ok(())
+    }
+
     /// Long-polls the next preview frame after `after` (`cl-frame://`).
     pub fn next_frame(&self, after: u64, timeout: Duration) -> Option<Arc<FramePacket>> {
         let e = self.engine.try_get()?;
@@ -1385,7 +1483,7 @@ impl App {
             if !(force || due) {
                 return Ok(());
             }
-            (s.snapshot.clone(), s.editor.rev())
+            (s.editor.snapshot(), s.editor.rev())
         };
         self.sink.emit(AppEvent::AutosaveStatus(AutosaveState { state: "saving", at: now_ms(), message: None }));
         let r = lock(&self.store)?.save(&project);
@@ -1414,104 +1512,118 @@ impl App {
 
     // ------------------------------------------------------------ export
 
+    /// Checks the folder and resolves `~`; an empty folder means the default one.
+    fn export_folder(&self, folder: &str) -> Result<PathBuf> {
+        if folder.trim().is_empty() {
+            return Ok(self.paths.exports_dir.clone());
+        }
+        let p = paths::expand_home(folder);
+        if p.is_absolute() { Ok(p) } else { Err(AppError::RelativeFolder(folder.trim().to_owned())) }
+    }
+
+    fn resolved_export(&self, s: &ExportSettings) -> Result<ExportSettings> {
+        Ok(ExportSettings { folder: self.export_folder(&s.folder)?.display().to_string(), ..s.clone() })
+    }
+
+    /// Where these settings would write, and whether that file exists already.
+    pub fn export_target(&self, s: &ExportSettings) -> Result<ExportTarget> {
+        let s = self.resolved_export(s)?;
+        let path = cl_export::output_file(&s).ok_or(cl_export::ExportError::Empty)?;
+        let base = cl_core::sanitize_file_name(&s.name, "export");
+        let mut free = s.clone();
+        let mut n = 1;
+        while cl_export::output_file(&free).is_some_and(|p| p.exists()) {
+            n += 1;
+            free.name = format!("{base} ({n})");
+        }
+        Ok(ExportTarget {
+            exists: path.exists(),
+            path: path.display().to_string(),
+            folder: s.folder,
+            free_name: if n == 1 { base } else { free.name },
+        })
+    }
+
     pub fn estimate_export(&self, s: &ExportSettings) -> Result<u64> {
-        let p = self.project_arc()?;
+        let p = self.whole_project()?;
         let range = s.range.map_or(p.duration(), |r| r.duration);
         Ok(cl_export::estimate_bytes(s, (p.settings.canvas.width, p.settings.canvas.height), range))
     }
 
-    /// Runs an export to completion (call on a blocking thread). Progress is
-    /// emitted as `export_progress`; [`App::cancel_export`] aborts it and waits
-    /// until the active export has completely terminated.
-    pub fn start_export(&self, s: &ExportSettings) -> Result<ExportResult> {
-        let cancel = {
-            let mut st = lock(&self.export_state)?;
-            // If a prior export is currently being cancelled, wait for its
-            // teardown (GPU readback unmap + ffmpeg kill) to finish cleanly
-            // before starting the new render.
-            while st.active && st.cancel.load(Ordering::Acquire) {
-                st = self.export_done.wait(st).map_err(|_| AppError::Internal("export state lock poisoned".into()))?;
-            }
-            if st.active {
-                return Err(AppError::Busy);
-            }
-            let cancel = Arc::new(AtomicBool::new(false));
-            st.active = true;
-            st.generation = st.generation.wrapping_add(1);
-            st.cancel = cancel.clone();
-            cancel
-        };
-        struct ExportGuard<'a>(&'a App);
-        impl Drop for ExportGuard<'_> {
-            fn drop(&mut self) {
-                if let Ok(mut st) = self.0.export_state.lock() {
-                    st.active = false;
-                    self.0.export_done.notify_all();
-                }
-            }
+    /// Puts an export of the project as it is now into the queue.
+    pub fn enqueue_export(&self, s: &ExportSettings) -> Result<ExportJob> {
+        let s = self.resolved_export(s)?;
+        let p = self.whole_project()?;
+        let missing = crate::exports::missing_media(&p);
+        if !missing.is_empty() {
+            return Err(AppError::Invalid(format!("these files are missing: {}", missing.join(", "))));
         }
-        let _guard = ExportGuard(self);
-        self.run_export(s, &cancel)
+        let prefs = self.settings()?;
+        self.exports.add(&p, s, &prefs)
     }
 
-    fn run_export(&self, s: &ExportSettings, cancel: &AtomicBool) -> Result<ExportResult> {
-        self.pause();
-        if cancel.load(Ordering::Acquire) {
-            return Err(cl_export::ExportError::Cancelled.into());
-        }
-        let p = self.project_arc()?;
-        let e = self.engine()?;
-        let mut renderer = e.services.renderer.lock().map_err(|_| AppError::Internal("renderer poisoned".into()))?;
-        if cancel.load(Ordering::Acquire) {
-            return Err(cl_export::ExportError::Cancelled.into());
-        }
-        // Export always decodes the original media (never preview proxies).
-        let originals = e.services.media.originals();
-        let mut ctx = ExportContext { renderer: &mut renderer, frames: &originals, pcm: e.services.pcm.as_ref() };
-        let sink = self.sink.clone();
-        let mut progress = |pr: &Progress| {
-            if !cancel.load(Ordering::Acquire) {
-                sink.emit(AppEvent::ExportProgress(pr.clone()));
-            }
-        };
-        Ok(cl_export::export(&p, s, &mut ctx, &mut progress, cancel)?)
+    pub fn export_jobs(&self) -> Result<Vec<ExportJob>> {
+        self.exports.jobs()
     }
 
-    /// Cancels the active export (if any) and blocks until the render pipeline,
-    /// GPU readbacks, and `ffmpeg` encoder process have completely terminated.
-    pub fn cancel_export(&self) {
-        let Ok(mut st) = self.export_state.lock() else {
-            return;
-        };
-        if !st.active {
-            return;
-        }
-        let gen_id = st.generation;
-        st.cancel.store(true, Ordering::Release);
-        while st.active && st.generation == gen_id {
-            match self.export_done.wait(st) {
-                Ok(g) => st = g,
-                Err(_) => break,
-            }
-        }
+    pub fn export_action(&self, id: &str, action: ExportAction) -> Result<()> {
+        let prefs = self.settings()?;
+        self.exports.act(id, action, &prefs)
     }
 
-    /// Saves the frame at `t` as PNG into the exports folder; returns its path.
+    /// True while an export is waiting or running.
+    pub fn exporting(&self) -> bool {
+        self.exports.busy()
+    }
+
+    /// Waits until a queued export is over (tests, CLI).
+    pub fn wait_export(&self, id: &str) -> Result<ExportJob> {
+        self.exports.wait(id)
+    }
+
+    /// Saves the frame at `t` as a full-size PNG into the exports folder.
     pub fn export_frame(&self, t: Time) -> Result<PathBuf> {
+        self.export_still(t, &StillOptions::default())
+    }
+
+    /// Saves the frame at `t` as a picture and returns its path. Files that
+    /// exist already are kept.
+    pub fn export_still(&self, t: Time, o: &StillOptions) -> Result<PathBuf> {
         let p = self.project_arc()?;
         let e = self.engine()?;
-        std::fs::create_dir_all(&self.paths.exports_dir).map_err(|err| AppError::Internal(err.to_string()))?;
-        let stem: String =
-            p.name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+        let folder = self.export_folder(&o.folder)?;
+        std::fs::create_dir_all(&folder).map_err(|err| AppError::Internal(err.to_string()))?;
+        let stem = cl_core::sanitize_file_name(&p.name, "frame");
         let tc = cl_core::timecode::format(t, p.settings.fps).replace(':', "-");
-        let path = self.paths.exports_dir.join(format!("{stem}_{tc}.png"));
-        let mut renderer = e.services.renderer.lock().map_err(|_| AppError::Internal("renderer poisoned".into()))?;
-        cl_export::export_frame(&p, t, &path, &mut renderer, &e.services.media.originals(), None)?;
+        let ext = o.format.ext();
+        let path = (1..u32::MAX)
+            .map(|n| if n == 1 { format!("{stem}_{tc}.{ext}") } else { format!("{stem}_{tc} ({n}).{ext}") })
+            .map(|name| folder.join(name))
+            .find(|f| !f.exists())
+            .unwrap_or_else(|| folder.join("frame.png"));
+        let width = o.width.map(|w| w.clamp(16, 8192));
+        let mut renderer = lock(&e.services.renderer)?;
+        cl_export::export_frame(&p, t, &path, &mut renderer, &e.services.media.originals(), width)?;
         Ok(path)
     }
 
-    pub fn probe_encoders(&self) -> cl_export::encoder::EncoderCaps {
-        cl_export::encoder::probe().clone()
+    /// PNG of the frame at `t`, at most `max_width` wide. Writes no file.
+    pub fn preview_frame(&self, t: Time, max_width: u32) -> Result<Vec<u8>> {
+        let p = self.project_arc()?;
+        let e = self.engine()?;
+        let width = max_width.clamp(64, 1920).min(p.settings.canvas.width.max(64));
+        let img = {
+            let mut renderer = lock(&e.services.renderer)?;
+            cl_export::render_still(&p, t, &mut renderer, e.services.media.as_ref(), Some(width))?
+        };
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).map_err(|e| AppError::Internal(e.to_string()))?;
+        Ok(out.into_inner())
+    }
+
+    /// Formats, codecs and encoders this computer can export.
+    pub fn export_caps(&self) -> cl_export::compat::ExportCaps {
+        cl_export::compat::export_caps(cl_export::encoder::probe())
     }
 
     pub fn list_audio_devices(&self) -> Vec<String> {
@@ -1525,10 +1637,10 @@ impl App {
     /// Selects the audio output device (`None` = system default), persisting it
     /// to settings and switching the active output stream immediately.
     pub fn set_audio_device(&self, name: Option<String>) -> Result<()> {
-        let mut s = lock(&self.settings)?.clone();
+        let mut s = self.settings()?;
         s.audio.output_device.clone_from(&name);
         cl_project_io::settings::save_settings(&self.paths.config_dir, &s)?;
-        *lock(&self.settings)? = s;
+        lock(&self.settings)?.audio.output_device.clone_from(&name);
         if let Some(e) = self.engine.try_get() {
             self.pause();
             e.audio.switch_device(name);
@@ -1538,31 +1650,33 @@ impl App {
 
     // ------------------------------------------------------------ audio analysis & recording
 
-    fn clip_audio_pcm(&self, clip_id: ClipId) -> Result<(MediaAsset, Time, Time, Vec<f32>)> {
+    /// The sound of a clip as it plays on the timeline (speed, direction and
+    /// channels), before volume, fades and effects.
+    fn clip_audio_pcm(&self, clip_id: ClipId) -> Result<(Time, Vec<f32>)> {
         let p = self.project_arc()?;
-        let clip = p
+        let mut clip = p
             .timeline
-            .tracks
-            .iter()
-            .flat_map(|t| t.clips.iter())
+            .clips()
             .find(|c| c.id == clip_id)
+            .cloned()
             .ok_or_else(|| AppError::NotFound(format!("clip {clip_id}")))?;
-        let ClipKind::Media(mc) = &clip.kind else {
+        let ClipKind::Media(mc) = &mut clip.kind else {
             return Err(AppError::NotFound("clip has no media audio".into()));
         };
         let asset = self.media(mc.media)?;
         if !asset.info.has_audio {
             return Err(AppError::NotFound("media has no audio stream".into()));
         }
-        let pcm =
-            cl_media::audio::decode_range(Path::new(&asset.path), mc.source_in, Some(clip.duration), cl_audio::RATE)?;
-        Ok((asset, mc.source_in, clip.duration, pcm))
+        mc.audio = cl_model::AudioProps { channels: mc.audio.channels, ..Default::default() };
+        let pool = cl_media::PcmPool::new(16);
+        pool.sync_assets([&asset]);
+        Ok((clip.duration, cl_audio::mixer::Mixer::new().clip_full(&p, &clip, &pool)))
     }
 
     /// Measures EBU R128 integrated loudness (LUFS) for `clip_id`, saves it on
     /// `clip.kind.audio.measuredLufs` and returns the LUFS value.
     pub fn measure_loudness(&self, clip_id: ClipId) -> Result<f64> {
-        let (_, _, _, pcm) = self.clip_audio_pcm(clip_id)?;
+        let (_, pcm) = self.clip_audio_pcm(clip_id)?;
         let lufs = cl_audio::loudness::integrated_lufs(&pcm)
             .ok_or_else(|| AppError::Internal("clip audio is silent or too short to measure".into()))?;
         let patch = serde_json::json!({ "kind": { "audio": { "measuredLufs": lufs as f32 } } });
@@ -1574,7 +1688,7 @@ impl App {
     /// Runs spectral-flux beat/onset detection on `clip_id`, persists the
     /// detected beat times on `clip.kind.audio.beats`, and returns them.
     pub fn detect_beats(&self, clip_id: ClipId, sensitivity: f32) -> Result<BeatResult> {
-        let (_, _, dur, pcm) = self.clip_audio_pcm(clip_id)?;
+        let (dur, pcm) = self.clip_audio_pcm(clip_id)?;
         let res = cl_audio::beats::detect(&pcm, sensitivity);
         let onsets: Vec<i64> = res.onsets.into_iter().filter(|t| *t >= Time::ZERO && *t <= dur).map(|t| t.0).collect();
         let patch = serde_json::json!({ "kind": { "audio": { "beats": onsets } } });
@@ -1583,40 +1697,111 @@ impl App {
         Ok(BeatResult { onsets, bpm: res.bpm })
     }
 
-    /// Starts capturing microphone audio for voiceover recording.
-    pub fn start_recording(&self) -> Result<()> {
+    /// Opens the microphone, so that its level shows before a recording starts.
+    pub fn arm_recording(&self) -> Result<()> {
         let input = lock(&self.settings)?.audio.input_device.clone();
         let mut g = lock(&self.recorder)?;
-        if g.is_some() {
-            return Err(AppError::Busy);
+        if g.is_none() {
+            *g = Some(Voice { mic: VoiceRecorder::open(input.as_deref())?, at: Time::ZERO, lead: None });
         }
-        *g = Some(VoiceRecorder::start(input.as_deref())?);
         Ok(())
     }
 
-    /// Stops voiceover recording, saves the WAV into `<project>/recordings/`,
-    /// imports it and inserts an audio clip at `at`.
-    pub fn stop_recording(self: &Arc<Self>, at: Time) -> Result<Option<ClipId>> {
-        let rec = lock(&self.recorder)?.take();
-        let Some(rec) = rec else { return Ok(None) };
+    /// Lets go of the microphone. A running take is thrown away.
+    pub fn disarm_recording(&self) -> Result<()> {
+        let v = lock(&self.recorder)?.take();
+        if let Some(mut v) = v
+            && let Some((path, _)) = v.mic.finish()?
+        {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(())
+    }
+
+    /// Records from the playhead on, playing the project along if `play`.
+    pub fn start_recording(&self, play: bool) -> Result<()> {
+        self.arm_recording()?;
         let pid = self.project_arc()?.id;
-        let dir = lock(&self.store)?.dir(pid).join("recordings");
-        let path = dir.join(format!("voiceover_{}.wav", now_ms()));
-        let (saved, dur) = rec.stop(path)?;
-        if dur <= Time::ZERO {
+        let path = lock(&self.store)?.dir(pid).join(RECORDINGS).join(format!("voiceover_{}.wav", now_ms()));
+        let at = self.playhead();
+        {
+            let mut g = lock(&self.recorder)?;
+            let Some(v) = g.as_mut() else { return Ok(()) };
+            if v.mic.recording() {
+                return Err(AppError::Invalid("a recording is already running".into()));
+            }
+            (v.at, v.lead) = (at, None);
+            v.mic.begin(path)?;
+        }
+        if play && at < self.active_project_arc()?.duration() {
+            self.play(1.0)?;
+        }
+        Ok(())
+    }
+
+    /// How much of the take came before the playhead moved: while playing, the
+    /// first sample belongs to an earlier place than the one it was started at.
+    fn note_lead(&self, v: &mut Voice) {
+        let playing = self.transport.lock().is_ok_and(|t| t.playing);
+        if playing
+            && v.mic.recording()
+            && let Some(first) = v.mic.first_at()
+            && let Some(pos) = self.engine.try_get().and_then(|e| e.audio.position())
+            && pos > v.at
+        {
+            v.lead = Some(Time::from_secs_f64(first.elapsed().as_secs_f64()) - (pos - v.at));
+        }
+    }
+
+    /// Ends the recording and puts it where it was spoken. Earlier takes of the
+    /// same place are turned off if `replace`.
+    pub fn stop_recording(self: &Arc<Self>, replace: bool) -> Result<Option<ClipId>> {
+        let (at, lead, done) = {
+            let mut g = lock(&self.recorder)?;
+            let Some(v) = g.as_mut() else { return Ok(None) };
+            self.note_lead(v);
+            (v.at, v.lead, v.mic.finish()?)
+        };
+        self.pause();
+        let Some((saved, dur)) = done else { return Ok(None) };
+        let extra = lock(&self.settings)?.audio.record_offset_ms;
+        // Negative: the sound came late, so the clip moves instead.
+        let skip = lead.unwrap_or(Time::ZERO) + Time::from_secs_f64(f64::from(extra) / 1000.0);
+        let cut = skip.max(Time::ZERO);
+        if dur <= cut {
             let _ = std::fs::remove_file(&saved);
             return Ok(None);
         }
         let asset = asset_for(&saved)?;
-        let clip = Clip::from_media(&asset, at.max(Time::ZERO));
+        let mut clip = Clip::from_media(&asset, (at + (cut - skip)).max(Time::ZERO));
+        clip.duration -= cut;
+        if let ClipKind::Media(mc) = &mut clip.kind {
+            mc.source_in = cut;
+        }
         let clip_id = clip.id;
-        let r1 = self.apply_command(&Command::ImportMedia { assets: vec![asset] })?;
-        self.sink.emit(AppEvent::ProjectPatch(r1));
-        let r2 = self.apply_command(&Command::InsertClips {
-            at: at.max(Time::ZERO),
+        let (start, end) = (clip.start, clip.start + clip.duration);
+        let p = self.project_arc()?;
+        let folder = saved.parent();
+        let mut cmds: Vec<Command> = Vec::new();
+        if replace {
+            let earlier = p.timeline.clips().filter(|c| c.enabled && c.start < end && c.start + c.duration > start);
+            for c in earlier {
+                if let ClipKind::Media(mc) = &c.kind
+                    && p.media.get(&mc.media).is_some_and(|m| Path::new(&m.path).parent() == folder)
+                {
+                    cmds.push(Command::SetClipProps { id: c.id, patch: serde_json::json!({ "enabled": false }) });
+                }
+            }
+        }
+        cmds.push(Command::InsertClips {
+            at: start,
             track: TrackTarget::Auto,
             clips: vec![clip],
-        })?;
+            mode: Default::default(),
+        });
+        let r1 = self.apply_command(&Command::ImportMedia { assets: vec![asset] })?;
+        self.sink.emit(AppEvent::ProjectPatch(r1));
+        let r2 = self.apply_command(&Command::Batch { label: "Record voice-over".into(), commands: cmds })?;
         self.sink.emit(AppEvent::ProjectPatch(r2));
         Ok(Some(clip_id))
     }
@@ -1639,7 +1824,7 @@ impl App {
 
     /// Searches `folder` recursively for files matching missing project media.
     pub fn find_relink_candidates(&self, folder: &Path) -> Result<Vec<RelinkCandidate>> {
-        let p = self.project_arc()?;
+        let p = self.whole_project()?;
         let mut out = Vec::new();
         for asset in p.media.values() {
             if (asset.status == MediaStatus::Missing || !Path::new(&asset.path).exists())
@@ -1674,12 +1859,11 @@ impl App {
         let lut =
             cl_render::lut::parse_cube(&text).map_err(|e| AppError::Internal(format!("Invalid .cube LUT: {e}")))?;
         let stem = path.file_stem().map_or_else(|| "custom".to_owned(), |s| s.to_string_lossy().into_owned());
-        let slug: String =
-            stem.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let dir = self.paths.data_dir.join("luts");
         std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
-        let dst = dir.join(format!("{slug}.cube"));
+        let dst = crate::library::file_for(&dir, &stem, "cube", text.as_bytes());
         std::fs::write(&dst, &text).map_err(|e| AppError::Internal(e.to_string()))?;
+        let slug = dst.file_stem().map_or_default(|s| s.to_string_lossy().into_owned());
         let id = format!("custom:{slug}");
         if let Some(e) = self.engine.try_get() {
             e.services.media.register_lut(&id, lut);
@@ -1719,11 +1903,11 @@ impl App {
                 continue;
             }
             let stem = p.file_stem().map_or_else(|| "sticker".to_owned(), |s| s.to_string_lossy().into_owned());
-            let slug: String =
-                stem.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-            let filename = format!("{slug}.{ext}");
-            let dst = dir.join(&filename);
-            std::fs::copy(p, &dst).map_err(|e| AppError::Internal(e.to_string()))?;
+            // Another picture of the same name must not replace one that projects use.
+            let data = std::fs::read(p).map_err(|e| AppError::NotFound(format!("{}: {e}", p.display())))?;
+            let dst = crate::library::file_for(&dir, &stem, &ext, &data);
+            std::fs::write(&dst, &data).map_err(|e| AppError::Internal(e.to_string()))?;
+            let filename = dst.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
             out.push(CustomAsset {
                 id: format!("sticker:{filename}"),
                 name: stem,
@@ -1755,24 +1939,37 @@ impl App {
         out
     }
 
+    /// Reads a caption file of any common encoding; `ext` is the file's extension.
+    pub fn parse_captions(bytes: &[u8], ext: &str) -> Result<Captions> {
+        let Some(f) = CaptionFormat::from_extension(ext) else {
+            return Err(AppError::Invalid(format!("“.{ext}” is not a caption format; use SRT, VTT, LRC, ASS or SSA")));
+        };
+        Ok(cl_project_io::captions::parse(&cl_project_io::captions::decode_text(bytes), f)?)
+    }
+
+    /// Captions of a file on disk (dropped on the window).
+    pub fn read_captions(path: &Path) -> Result<Captions> {
+        const MAX: u64 = 32 << 20;
+        let ext = path.extension().map_or_default(|e| e.to_string_lossy().into_owned());
+        if CaptionFormat::from_extension(&ext).is_some()
+            && std::fs::metadata(path).map_err(|e| AppError::Invalid(format!("{}: {e}", path.display())))?.len() > MAX
+        {
+            return Err(AppError::Invalid("the caption file is too large".into()));
+        }
+        // An unknown format fails in the parser before anything is read.
+        let bytes = if CaptionFormat::from_extension(&ext).is_some() {
+            std::fs::read(path).map_err(|e| AppError::Invalid(format!("{}: {e}", path.display())))?
+        } else {
+            Vec::new()
+        };
+        Self::parse_captions(&bytes, &ext)
+    }
+
     /// Exports captions on `track_id` (or all caption tracks if `None`) to SRT/VTT/LRC.
     pub fn export_captions(&self, track_id: Option<TrackId>, format: &str, path: &Path) -> Result<String> {
         let p = self.project_arc()?;
         let fmt = CaptionFormat::from_extension(format).unwrap_or(CaptionFormat::Srt);
-        let mut cues = Vec::new();
-        for tr in &p.timeline.tracks {
-            if let Some(tid) = track_id
-                && tr.id != tid
-            {
-                continue;
-            }
-            for c in &tr.clips {
-                if let ClipKind::Caption(cap) = &c.kind {
-                    cues.push(Cue { start: c.start, end: c.start + c.duration, text: cap.text.clone() });
-                }
-            }
-        }
-        cues.sort_by_key(|c| c.start);
+        let cues = cl_model::captions::cues_of(&p, track_id);
         let content = cl_project_io::captions::write(&cues, fmt);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| AppError::Internal(e.to_string()))?;
@@ -1781,35 +1978,19 @@ impl App {
         Ok(path.display().to_string())
     }
 
-    /// Total bytes stored in the derived cache directory.
-    pub fn cache_size_bytes(&self) -> u64 {
-        dir_size(&self.derived_root())
-    }
-
-    /// Clears derived caches (`thumbs`, `waveforms`, `proxies`), returning bytes freed.
-    pub fn clear_cache(&self) -> Result<u64> {
-        let root = self.derived_root();
-        let before = dir_size(&root);
-        for sub in ["thumbs", "waveforms", "proxies"] {
-            let p = root.join(sub);
-            if p.exists() {
-                std::fs::remove_dir_all(&p).map_err(|e| AppError::Internal(e.to_string()))?;
-            }
-        }
-        Ok(before)
-    }
-
     /// Saves a project cover image from a timeline frame or an image file.
     pub fn set_cover(&self, frame_time: Option<Time>, image_path: Option<&Path>) -> Result<String> {
-        let p = self.project_arc()?;
+        let p = self.whole_project()?;
         let dir = lock(&self.store)?.dir(p.id);
         std::fs::create_dir_all(&dir).map_err(|e| AppError::Internal(e.to_string()))?;
         let cover_path = dir.join("cover.png");
-        let _ = std::fs::remove_file(dir.join("cover.jpg"));
-        let _ = std::fs::remove_file(dir.join("cover.webp"));
         if let Some(img) = image_path {
-            std::fs::copy(img, &cover_path).map_err(|e| AppError::Internal(e.to_string()))?;
+            // Decoded first: a file that is no picture must not replace the cover.
             let asset = asset_for(img)?;
+            let picture = cl_media::still(img, 640)?;
+            let tmp = dir.join("cover.partial.png");
+            picture.save(&tmp).map_err(|e| AppError::Internal(e.to_string()))?;
+            std::fs::rename(&tmp, &cover_path).map_err(|e| AppError::Internal(e.to_string()))?;
             let media_id = asset.id;
             let r1 = self.apply_command(&Command::ImportMedia { assets: vec![asset] })?;
             self.sink.emit(AppEvent::ProjectPatch(r1));
@@ -1828,19 +2009,23 @@ impl App {
             let r = self.apply_command(&Command::SetProjectSettings { settings })?;
             self.sink.emit(AppEvent::ProjectPatch(r));
         }
+        let _ = std::fs::remove_file(dir.join("cover.jpg"));
+        let _ = std::fs::remove_file(dir.join("cover.webp"));
         Ok(cover_path.display().to_string())
     }
 
     fn tick_meters(&self) {
-        if let Ok(g) = self.recorder.lock()
-            && let Some(rec) = g.as_ref()
+        if let Ok(mut g) = self.recorder.lock()
+            && let Some(v) = g.as_mut()
         {
-            let pk = rec.peak();
+            self.note_lead(v);
+            let [l, r] = v.mic.peaks();
             self.sink.emit(AppEvent::AudioMeters(MeterLevels {
-                peak_l: pk,
-                peak_r: pk,
-                rms_l: pk * 0.7,
-                rms_r: pk * 0.7,
+                peak_l: l,
+                peak_r: r,
+                rms_l: l * 0.7,
+                rms_r: r * 0.7,
+                ..MeterLevels::default()
             }));
             return;
         }
@@ -1853,17 +2038,68 @@ impl App {
     // ------------------------------------------------------------ settings
 
     pub fn settings(&self) -> Result<AppSettings> {
+        if self.safe {
+            // The stored ones, to be changed for the next start.
+            return Ok(cl_project_io::settings::load_settings(&self.paths.config_dir).unwrap_or_default());
+        }
         Ok(lock(&self.settings)?.clone())
     }
 
+    /// The settings with folders written out in full; a relative folder is refused.
+    fn checked(mut s: AppSettings) -> Result<AppSettings> {
+        for dir in [&mut s.general.projects_root, &mut s.performance.cache_dir] {
+            let Some(d) = dir.as_deref().map(str::trim).filter(|d| !d.is_empty()) else {
+                *dir = None;
+                continue;
+            };
+            let p = paths::expand_home(d);
+            if !p.is_absolute() {
+                return Err(AppError::RelativeFolder(d.to_owned()));
+            }
+            *dir = Some(p.display().to_string());
+        }
+        Ok(s)
+    }
+
     pub fn set_settings(&self, s: AppSettings) -> Result<()> {
+        let s = Self::checked(s)?;
         cl_project_io::settings::save_settings(&self.paths.config_dir, &s)?;
+        if self.safe {
+            return Ok(());
+        }
         if let Some(e) = self.engine.try_get() {
             e.audio.set_scrub_enabled(s.audio.scrub_audio);
             e.services.media.set_hwaccel(s.performance.hw_decode);
         }
+        if let Some(open) = lock(&self.session)?.as_mut() {
+            open.autosave.set_intervals(autosave_for(&s));
+        }
         *lock(&self.settings)? = s;
         Ok(())
+    }
+
+    /// Files for people and other programs, never media or program files.
+    fn text_file(path: &Path) -> Result<()> {
+        const KINDS: [&str; 7] = ["json", "otio", "fcpxml", "xml", "edl", "txt", "csv"];
+        let ext = path.extension().map_or_default(|e| e.to_string_lossy().to_lowercase());
+        if path.is_absolute() && KINDS.contains(&ext.as_str()) {
+            return Ok(());
+        }
+        Err(AppError::Invalid(format!("{} is not a text file", path.display())))
+    }
+
+    pub fn write_text(path: &Path, text: &str) -> Result<()> {
+        Self::text_file(path)?;
+        std::fs::write(path, text).map_err(|e| AppError::Invalid(format!("{}: {e}", path.display())))
+    }
+
+    pub fn read_text(path: &Path) -> Result<String> {
+        Self::text_file(path)?;
+        let io = |e: std::io::Error| AppError::Invalid(format!("{}: {e}", path.display()));
+        if std::fs::metadata(path).map_err(io)?.len() > 64 << 20 {
+            return Err(AppError::Invalid(format!("{} is too large", path.display())));
+        }
+        std::fs::read_to_string(path).map_err(io)
     }
 
     pub fn keymap(&self) -> Result<Keymap> {
@@ -1883,15 +2119,41 @@ impl App {
 
     /// Saves and releases everything (window close).
     pub fn shutdown(&self) {
-        self.cancel_export();
+        self.exports.shutdown();
+        self.jobs.cancel_all();
         if let Err(e) = self.close_project() {
             tracing::warn!(%e, "saving on shutdown failed");
         }
         self.stop.store(true, Ordering::Release);
+        if let Some(h) = self.engine_init.lock().ok().and_then(|mut t| t.take()) {
+            // The GPU may still be starting: wait for it, then stop the warm-up.
+            if let Ok(e) = self.engine.get() {
+                e.services.quit();
+            }
+            let _ = h.join();
+        }
         if let Some(h) = self.ticker.lock().ok().and_then(|mut t| t.take()) {
             let _ = h.join();
         }
     }
+}
+
+/// Saves this long after the last edit, and at the latest every half minute
+/// (or every interval, if that is longer) while edits go on.
+fn autosave_for(s: &AppSettings) -> AutosaveScheduler {
+    let ms = u64::from(s.general.autosave_seconds.clamp(1, 600)) * 1000;
+    AutosaveScheduler::with_intervals(ms, ms.max(cl_project_io::autosave::HARD_FLUSH_MS))
+}
+
+/// Marks gesture `id` (and every older one) as over. True if it was running.
+fn close_live(s: &mut Session, id: u32) -> bool {
+    s.last_closed_live = s.last_closed_live.max(id);
+    let running = s.live.as_ref().is_some_and(|l| l.id <= id);
+    if running {
+        s.live = None;
+        s.live_audio = false;
+    }
+    running
 }
 
 fn is_visual_only(cmd: &Command) -> bool {
@@ -1911,6 +2173,7 @@ fn is_visual_only(cmd: &Command) -> bool {
         "blend",
     ];
     match cmd {
+        Command::Batch { commands, .. } => commands.iter().all(is_visual_only),
         Command::SetClipProps { patch, .. } => {
             let Some(obj) = patch.as_object() else { return false };
             if obj.is_empty() {
@@ -1956,7 +2219,7 @@ fn is_visual_only(cmd: &Command) -> bool {
     }
 }
 
-fn dir_size(path: &Path) -> u64 {
+pub(crate) fn dir_size(path: &Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(path) else { return 0 };
     let mut sum = 0u64;
     for entry in rd.flatten() {
@@ -1971,6 +2234,16 @@ fn dir_size(path: &Path) -> u64 {
 }
 
 fn ticker(app: &Weak<App>, stop: &AtomicBool) {
+    if let Some(app) = app.upgrade()
+        && let Ok(store) = app.store.lock()
+    {
+        store.purge_older_than(TRASH_KEEP_MS);
+    }
+    if let Some(app) = app.upgrade()
+        && let Err(e) = app.trim_cache()
+    {
+        tracing::warn!(%e, "cannot trim the cache");
+    }
     let mut last_autosave_check = Instant::now();
     let mut last_meters = Instant::now();
     while !stop.load(Ordering::Acquire) {
@@ -2018,12 +2291,8 @@ pub struct MulticamRequest {
 }
 
 /// Writes a file atomically (temp file + rename).
-fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes).map_err(|e| AppError::Internal(e.to_string()))?;
     std::fs::rename(&tmp, path).map_err(|e| AppError::Internal(e.to_string()))
-}
-
-fn preview_is_none(m: &Mutex<Option<Arc<Project>>>) -> bool {
-    m.lock().is_ok_and(|g| g.is_none())
 }

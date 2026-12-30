@@ -1,5 +1,6 @@
 // Snapping engine (PLAN §15): nearest candidate time within a pixel threshold.
 import { FLICKS_PER_SECOND } from '../../core/time';
+import { lowerBound } from '../../core/util';
 
 export interface SnapResult {
   time: number;
@@ -44,4 +45,53 @@ export function collectCandidates(opts: {
     for (const b of c.beats ?? []) out.push(c.start + b);
   }
   return out;
+}
+
+export interface SnapPoint {
+  t: number;
+  label: string;
+}
+
+/** How far a snapped edge has to be pulled before it lets go, compared with catching. */
+const RELEASE = 1.5;
+
+/** The snap targets of one gesture, collected once and looked up by binary search. */
+export class Snapper {
+  private readonly points: SnapPoint[];
+  private held: SnapPoint | null = null;
+
+  constructor(points: SnapPoint[]) {
+    this.points = [...points].sort((a, b) => a.t - b.t);
+  }
+
+  /** The nearest target within `tol` of `t`. */
+  private near(t: number, tol: number): SnapPoint | null {
+    const i = lowerBound(this.points, t, (p) => p.t);
+    const a = this.points[i - 1];
+    const b = this.points[i];
+    const best = !a ? b : !b ? a : t - a.t <= b.t - t ? a : b;
+    return best && Math.abs(best.t - t) <= tol ? best : null;
+  }
+
+  /**
+   * How far edges that move together have to go so that one of them meets a
+   * target. A caught edge is held until it is pulled clearly away.
+   */
+  snap(edges: readonly number[], pxPerSec: number, reachPx: number): { delta: number; at: SnapPoint | null } {
+    const px = FLICKS_PER_SECOND / pxPerSec;
+    let best: { d: number; p: SnapPoint } | null = null;
+    for (const e of edges) {
+      const p = this.near(e, reachPx * px);
+      if (p && (!best || Math.abs(p.t - e) < Math.abs(best.d))) best = { d: p.t - e, p };
+    }
+    if (!best && this.held) {
+      for (const e of edges) {
+        const d = this.held.t - e;
+        if (Math.abs(d) <= reachPx * RELEASE * px && (!best || Math.abs(d) < Math.abs(best.d)))
+          best = { d, p: this.held };
+      }
+    }
+    this.held = best?.p ?? null;
+    return best ? { delta: best.d, at: best.p } : { delta: 0, at: null };
+  }
 }

@@ -9,6 +9,29 @@ use cl_core::{ClipId, GroupId, KeyframeId, MarkerId, MediaId, PresetId, Time, Tr
 use serde::{Deserialize, Serialize};
 
 /// Where inserted/moved clips go.
+/// Changes to files in the media bin; an empty string clears a text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct MediaPatch {
+    pub name: Option<String>,
+    pub bin: Option<String>,
+    pub label: Option<String>,
+    pub marks: Option<cl_core::TimeRange>,
+    pub clear_marks: bool,
+    pub subclips: Option<Vec<crate::project::Subclip>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrackAudio {
+    pub volume_db: f32,
+    pub pan: f32,
+    pub fx: Vec<crate::props::AudioFx>,
+    pub duck: Option<crate::props::Duck>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -27,6 +50,33 @@ pub enum TrackTarget {
     NewBelow {
         id: TrackId,
     },
+}
+
+/// What happens to clips that are already there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum PlaceMode {
+    /// They stay; the new clips go to a free track when there is no room (the
+    /// main track with the magnet on makes room at the nearest cut).
+    #[default]
+    Auto,
+    /// They are split and pushed later.
+    Insert,
+    /// They are cut back or removed.
+    Overwrite,
+    /// The clip there gets the new content.
+    Replace,
+}
+
+/// Clips of one track to paste; their starts count from the paste time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct PasteLane {
+    /// Where they came from, used when it still exists and is free.
+    pub track: Option<TrackId>,
+    pub clips: Vec<Clip>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +113,8 @@ pub struct AttrMask {
     pub animation: bool,
     pub speed: bool,
     pub audio: bool,
+    /// Font, colours and bubble of texts and captions.
+    pub text_style: bool,
 }
 
 impl AttrMask {
@@ -76,6 +128,7 @@ impl AttrMask {
         animation: true,
         speed: true,
         audio: true,
+        text_style: true,
     };
 }
 
@@ -96,7 +149,22 @@ pub struct TrackFlags {
     pub locked: Option<bool>,
     pub hidden: Option<bool>,
     pub muted: Option<bool>,
+    pub solo: Option<bool>,
+    /// Empty: back to the default name.
     pub name: Option<String>,
+    /// Zero: the default height.
+    pub height: Option<u16>,
+    /// Empty: no colour.
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ClipTime {
+    pub id: ClipId,
+    pub start: Time,
+    pub duration: Time,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,11 +194,18 @@ pub enum Command {
         at: Time,
         track: TrackTarget,
         clips: Vec<Clip>,
+        #[serde(default)]
+        mode: PlaceMode,
     },
     MoveClips {
         ids: Vec<ClipId>,
         delta: Time,
         track: Option<TrackTarget>,
+        #[serde(default)]
+        mode: PlaceMode,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     #[serde(rename_all = "camelCase")]
     TrimClip {
@@ -138,31 +213,103 @@ pub enum Command {
         edge: Edge,
         new_time: Time,
         ripple: bool,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     RollEdit {
         left: ClipId,
         right: ClipId,
         cut: Time,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
+    },
+    /// Moves a clip between its neighbours, which give and take the time.
+    SlideClip {
+        id: ClipId,
+        delta: Time,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
+    },
+    /// Adds copied clips. Links between them are renewed; `groups` lists the
+    /// ones to group again.
+    PasteClips {
+        at: Time,
+        lanes: Vec<PasteLane>,
+        #[serde(default)]
+        groups: Vec<Vec<ClipId>>,
+        #[serde(default)]
+        mode: PlaceMode,
+    },
+    /// Cuts everything between two times out of all unlocked tracks.
+    DeleteRange {
+        start: Time,
+        end: Time,
+        ripple: bool,
+    },
+    /// Opens a gap on all unlocked tracks.
+    InsertTime {
+        at: Time,
+        duration: Time,
+    },
+    /// Closes the gap at `at`, or all gaps of a track.
+    CloseGaps {
+        track: TrackId,
+        at: Option<Time>,
+    },
+    /// Splits a caption at a character (Unicode scalars) of its text.
+    #[serde(rename_all = "camelCase")]
+    SplitCaption {
+        id: ClipId,
+        offset: u32,
+        /// `None`: where the word at `offset` is spoken.
+        at: Option<Time>,
+    },
+    /// Places clips without source time (captions, texts, stickers, effects) at
+    /// exact times on their tracks.
+    SetTimes {
+        items: Vec<ClipTime>,
+    },
+    /// Joins neighbouring captions of a track into one.
+    MergeCaptions {
+        ids: Vec<ClipId>,
     },
     SlipClip {
         id: ClipId,
         delta: Time,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     Split {
         time: Time,
         scope: SplitScope,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     DeleteClips {
         ids: Vec<ClipId>,
         ripple: bool,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     DeleteLeft {
         time: Time,
         ids: Vec<ClipId>,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     DeleteRight {
         time: Time,
         ids: Vec<ClipId>,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
 
     // ---- properties ----
@@ -204,6 +351,9 @@ pub enum Command {
     SetSpeed {
         id: ClipId,
         speed: Speed,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     SetTransition {
         clip: ClipId,
@@ -256,9 +406,15 @@ pub enum Command {
         clip: ClipId,
         at: Time,
         duration: Time,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     Reverse {
         ids: Vec<ClipId>,
+        /// Leave linked clips alone.
+        #[serde(default)]
+        unlinked: bool,
     },
     ReplaceClipMedia {
         clip: ClipId,
@@ -320,6 +476,29 @@ pub enum Command {
         id: PresetId,
     },
 
+    /// Name, folder, colour and marks of files in the media bin.
+    SetMediaProps {
+        ids: Vec<MediaId>,
+        patch: MediaPatch,
+    },
+    SetBins {
+        bins: Vec<crate::project::Bin>,
+    },
+    SetNotes {
+        notes: String,
+    },
+    /// Fader, pan, effects and ducking of a track.
+    SetTrackAudio {
+        id: TrackId,
+        audio: TrackAudio,
+    },
+    /// Runs a command on the timeline inside a compound clip. `path` leads
+    /// from the outermost compound clip to the edited one.
+    InCompound {
+        path: Vec<ClipId>,
+        command: Box<Command>,
+    },
+
     /// Several commands as one undo step.
     Batch {
         label: String,
@@ -339,6 +518,14 @@ impl Command {
             Self::MoveClips { .. } => "Move clips",
             Self::TrimClip { .. } => "Trim clip",
             Self::RollEdit { .. } => "Roll edit",
+            Self::SlideClip { .. } => "Slide clip",
+            Self::PasteClips { .. } => "Paste",
+            Self::DeleteRange { .. } => "Delete range",
+            Self::InsertTime { .. } => "Insert time",
+            Self::CloseGaps { .. } => "Close gaps",
+            Self::SplitCaption { .. } => "Split caption",
+            Self::SetTimes { .. } => "Change times",
+            Self::MergeCaptions { .. } => "Merge captions",
             Self::SlipClip { .. } => "Slip clip",
             Self::Split { .. } => "Split",
             Self::DeleteClips { .. } => "Delete",
@@ -378,13 +565,39 @@ impl Command {
             Self::RenameProject { .. } => "Rename project",
             Self::AddPreset { .. } => "Save preset",
             Self::RemovePreset { .. } => "Remove preset",
+            Self::SetMediaProps { .. } => "Organize media",
+            Self::SetBins { .. } => "Edit folders",
+            Self::SetNotes { .. } => "Edit notes",
+            Self::SetTrackAudio { .. } => "Mix track",
+            Self::InCompound { command, .. } => return command.label(),
             Self::Batch { label, .. } => return label.clone(),
         };
         s.to_owned()
     }
 
+    /// Whether the command concerns the project and not one timeline.
+    pub fn is_project_wide(&self) -> bool {
+        matches!(
+            self,
+            Self::ImportMedia { .. }
+                | Self::RemoveMedia { .. }
+                | Self::RelinkMedia { .. }
+                | Self::UpdateMedia { .. }
+                | Self::SetMediaProps { .. }
+                | Self::SetBins { .. }
+                | Self::SetNotes { .. }
+                | Self::RenameProject { .. }
+                | Self::AddPreset { .. }
+                | Self::RemovePreset { .. }
+                | Self::SetProjectSettings { .. }
+        )
+    }
+
     /// Whether the command creates an undo entry.
     pub fn is_undoable(&self) -> bool {
+        if let Self::InCompound { command, .. } = self {
+            return command.is_undoable();
+        }
         !matches!(
             self,
             Self::ImportMedia { .. }

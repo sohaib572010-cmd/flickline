@@ -8,6 +8,8 @@ use std::time::Instant;
 
 #[derive(Subcommand, Debug)]
 pub enum BenchCmd {
+    /// Text layout and drawing.
+    Text,
     /// WebSocket frame server for the transport benchmark harness
     /// (scripts/bench-transport.py). Prints `PORT <n>` when ready.
     TransportServer {
@@ -60,6 +62,9 @@ pub enum BenchCmd {
         /// Upload a new source frame every frame (no GPU cache hits).
         #[arg(long)]
         unique: bool,
+        /// Gives the layers pinned corners, a mask with curves, and a matte.
+        #[arg(long)]
+        looks: bool,
     },
 }
 
@@ -69,9 +74,13 @@ pub fn run(cmd: BenchCmd) -> Result<()> {
         BenchCmd::Decode { file, frames } => decode(&file, frames),
         BenchCmd::Scrub { project, seeks, width, height } => scrub(&project, seeks, width, height),
         BenchCmd::Model { project } => model(&project),
+        BenchCmd::Text => {
+            text();
+            Ok(())
+        }
         BenchCmd::TransportServer { frame_bytes, token } => transport_server(frame_bytes, &token),
-        BenchCmd::Render { width, height, frames, layers, unique } => {
-            crate::bench::render(width, height, frames, layers, unique)
+        BenchCmd::Render { width, height, frames, layers, unique, looks } => {
+            crate::bench::render(width, height, frames, layers, unique, looks)
         }
     }
 }
@@ -182,11 +191,50 @@ fn synth_frame(w: u32, h: u32, n: u32) -> cl_render::SourceFrame {
     }
 }
 
-pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool) -> Result<()> {
+/// Layout and drawing time of texts; every round changes the text, so nothing
+/// but the glyphs comes from a cache.
+fn text() {
+    use cl_model::TextStyle;
+    use cl_model::animations::AnimSample;
+    use cl_render::text::{TextInput, layout, rasterize};
+    let hd = (1920.0, 1080.0);
+    let plain = TextStyle { font_family: "Inter".into(), font_size: 160.0, ..TextStyle::default() };
+    let mut styled = plain.clone();
+    styled.stroke.enabled = true;
+    styled.shadow.enabled = true;
+    styled.glow.enabled = true;
+    let long = TextStyle { font_size: 48.0, wrap_width: Some(0.8), ..plain.clone() };
+    let curved = TextStyle { curve: 40.0, ..styled.clone() };
+    let para = "The quick brown fox jumps over the lazy dog. ".repeat(12);
+    println!("{:<28} {:>9} {:>9} {:>9}", "case", "layout", "draw p50", "draw p95");
+    for (name, content, style) in [
+        ("160 px plain", "Flickline text", &plain),
+        ("160 px outline+shadow+glow", "Flickline text", &styled),
+        ("160 px styled, curved", "Flickline text", &curved),
+        ("540 characters, wrapped", para.as_str(), &long),
+    ] {
+        let (mut lay, mut draw) = (Vec::new(), Vec::new());
+        for i in 0..40 {
+            let t = format!("{content} {i}");
+            let input = TextInput::new(&t, style, hd);
+            let t0 = std::time::Instant::now();
+            std::hint::black_box(layout(&input));
+            let t1 = std::time::Instant::now();
+            std::hint::black_box(rasterize(&input, 1.0, &AnimSample::default()));
+            lay.push((t1 - t0).as_secs_f64() * 1e3);
+            draw.push(t1.elapsed().as_secs_f64() * 1e3);
+        }
+        lay.sort_by(f64::total_cmp);
+        draw.sort_by(f64::total_cmp);
+        println!("{name:<28} {:>6.2} ms {:>6.2} ms {:>6.2} ms", lay[20], draw[20], draw[37]);
+    }
+}
+
+pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool, looks: bool) -> Result<()> {
     use cl_core::Time;
     use cl_model::{
-        Animatable, Clip, ClipKind, Command, MediaAsset, MediaClip, MediaKind, MediaStatus, ProbeInfo, TextClip,
-        TrackTarget, apply, eval, new_project,
+        Animatable, Clip, ClipKind, Command, CornerPin, Mask, MaskShape, MatteMode, MediaAsset, MediaClip, MediaKind,
+        MediaStatus, ProbeInfo, TextClip, TrackTarget, apply, eval, new_project,
     };
     let ctx = cl_render::GpuContext::new(&cl_render::AdapterPref::Auto)?;
     println!("adapter: {} ({})", ctx.info.name, ctx.info.backend);
@@ -213,6 +261,10 @@ pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool) -
             content_hash: "s".into(),
             status: MediaStatus::Ok,
             proxy: Default::default(),
+            bin: None,
+            label: None,
+            marks: None,
+            subclips: Vec::new(),
         },
     );
     for i in 0..layers {
@@ -224,9 +276,27 @@ pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool) -
             v.position = Animatable::constant(cl_core::Vec2::new(-0.4 + 0.4 * i as f32, 0.3));
             v.rotation = Animatable::constant(10.0 * i as f32);
         }
+        if looks && let Some(m) = c.media_mut() {
+            match i % 3 {
+                0 => {
+                    m.visual.corner_pin = Some(CornerPin {
+                        tl: Animatable::constant(cl_core::Vec2::new(0.1, 0.05)),
+                        ..CornerPin::default()
+                    });
+                }
+                1 => {
+                    m.adjustment.curves.luma = vec![cl_core::Vec2::new(0.0, 0.1), cl_core::Vec2::new(1.0, 0.9)];
+                    m.mask = Some(Mask::new(MaskShape::Circle));
+                }
+                _ => m.visual.matte = Some(MatteMode::Luma),
+            }
+        }
         let target = if i == 0 { TrackTarget::Main } else { TrackTarget::Auto };
-        apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: target, clips: vec![c] })
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        apply(
+            &mut p,
+            &Command::InsertClips { at: Time::ZERO, track: target, clips: vec![c], mode: Default::default() },
+        )
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     }
     let mut text = TextClip::new("Flickline benchmark");
     text.style.stroke.enabled = true;
@@ -236,6 +306,7 @@ pub fn render(width: u32, height: u32, frames: u32, layers: u32, unique: bool) -
             at: Time::ZERO,
             track: TrackTarget::Auto,
             clips: vec![Clip::new("t", Time::ZERO, Time::from_secs(600), ClipKind::Text(text))],
+            mode: Default::default(),
         },
     )
     .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -294,16 +365,23 @@ pub fn playback(project: &std::path::Path, seconds: u32, width: u32, height: u32
     if !warm.is_empty() {
         bail!("shader warm-up failed: {warm:?}");
     }
-    let pb = cl_engine::Playback::start(svc.clone(), Arc::new(p.clone()), None);
+    let project = Arc::new(p.clone());
+    let audio = cl_engine::AudioPlayer::start(project.clone(), svc.pcm.clone(), None);
+    let pb = cl_engine::Playback::start(svc.clone(), project, Some(audio.clock_factory()));
     pb.configure(width, height, cl_render::Quality::Full);
     pb.seek(cl_core::Time::ZERO, false);
     let _ = pb.slot.next_after(0, std::time::Duration::from_secs(10));
     let secs = f64::from(seconds).min(p.duration().as_secs_f64());
-    println!("playing {secs:.1}s of {} at {width}x{height}", project.display());
+    println!("playing {secs:.1}s at {width}x{height}");
+    audio.play(cl_core::Time::ZERO, 1.0);
     pb.play(1.0);
     std::thread::sleep(std::time::Duration::from_secs_f64(secs));
     let st = pb.stats();
+    let underruns = audio.underruns();
+    let heard = audio.position().map_or(0.0, cl_core::Time::as_secs_f64);
+    audio.stop();
     pb.pause();
+    println!("sound at {heard:.2} s, {underruns} underruns");
     let expected = (secs * p.settings.fps.as_f64()).round() as u64;
     println!(
         "rendered {} / {expected} frames, dropped {}, avg render {:.2} ms, lead min {:.1} ms max {:.1} ms",
@@ -313,7 +391,12 @@ pub fn playback(project: &std::path::Path, seconds: u32, width: u32, height: u32
         st.min_lead_us as f64 / 1000.0,
         st.max_lead_us as f64 / 1000.0
     );
-    println!("{}", serde_json::to_string(&serde_json::json!({"seconds": secs, "expected": expected, "stats": st}))?);
+    println!(
+        "{}",
+        serde_json::to_string(
+            &serde_json::json!({"seconds": secs, "expected": expected, "stats": st, "underruns": underruns})
+        )?
+    );
     Ok(())
 }
 
@@ -330,6 +413,7 @@ pub fn decode(file: &std::path::Path, frames: u32) -> Result<()> {
         time: cl_core::Time::from_frames(n, fps),
         max_width: w,
         max_height: h,
+        smooth: false,
     };
     let t0 = Instant::now();
     for n in 0..i64::from(frames) {
@@ -418,7 +502,13 @@ pub fn model(project: &std::path::Path) -> Result<()> {
                 patch: serde_json::json!({"kind": {"visual": {"opacity": {"base": 0.8}}}}),
             }
         } else {
-            Command::MoveClips { ids: vec![*id], delta: cl_core::Time::from_millis(40), track: None }
+            Command::MoveClips {
+                ids: vec![*id],
+                delta: cl_core::Time::from_millis(40),
+                track: None,
+                mode: Default::default(),
+                unlinked: false,
+            }
         };
         let t = Instant::now();
         let _ = ed.apply(&cmd);

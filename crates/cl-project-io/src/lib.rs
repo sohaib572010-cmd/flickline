@@ -6,6 +6,7 @@ pub mod atomic;
 pub mod autosave;
 pub mod captions;
 pub mod hash;
+pub mod interchange;
 pub mod migrate;
 pub mod paths;
 pub mod relink;

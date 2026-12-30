@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 /// Current on-disk schema version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -21,6 +21,32 @@ pub struct Project {
     pub timeline: Timeline,
     #[serde(default)]
     pub presets: Vec<Preset>,
+    /// Folders of the media bin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bins: Vec<Bin>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+}
+
+/// A folder of the media bin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Bin {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+/// A named part of a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Subclip {
+    pub id: String,
+    pub name: String,
+    pub range: cl_core::TimeRange,
 }
 
 impl Project {
@@ -33,12 +59,38 @@ impl Project {
             media: IndexMap::new(),
             timeline: Timeline::default(),
             presets: Vec::new(),
+            bins: Vec::new(),
+            notes: String::new(),
         }
     }
 
     /// Timeline duration (end of the last clip on any track).
     pub fn duration(&self) -> Time {
         self.timeline.duration()
+    }
+
+    /// Files that clips, also those inside compound clips, and backgrounds show.
+    pub fn used_media(&self) -> std::collections::HashSet<MediaId> {
+        fn walk(t: &Timeline, out: &mut std::collections::HashSet<MediaId>) {
+            for c in t.clips() {
+                match &c.kind {
+                    crate::ClipKind::Media(m) => {
+                        out.insert(m.media);
+                    }
+                    crate::ClipKind::Compound(k) => walk(&k.timeline, out),
+                    _ => {}
+                }
+                if let Some(CanvasFill::Image { media }) = c.visual().and_then(|v| v.canvas_fill.as_ref()) {
+                    out.insert(*media);
+                }
+            }
+        }
+        let mut out = std::collections::HashSet::new();
+        walk(&self.timeline, &mut out);
+        if let CanvasFill::Image { media } = &self.settings.background {
+            out.insert(*media);
+        }
+        out
     }
 }
 
@@ -125,6 +177,12 @@ pub enum CanvasFill {
     Image {
         media: MediaId,
     },
+    Gradient {
+        from: Color,
+        to: Color,
+        /// Degrees, 0 = left to right.
+        angle: f32,
+    },
 }
 
 impl Default for CanvasFill {
@@ -158,12 +216,29 @@ pub struct EditFlags {
     pub magnet: bool,
     /// Linkage: overlays attached to main clips move with them.
     pub linkage: bool,
+    /// Ripple edits shift all unlocked tracks, not only the edited one.
+    #[serde(default)]
+    pub ripple_all: bool,
 }
 
 impl Default for EditFlags {
     fn default() -> Self {
-        Self { magnet: true, linkage: true }
+        Self { magnet: true, linkage: true, ripple_all: false }
     }
+}
+
+/// Light copies of the videos for the preview. Exports always read the originals.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum ProxyUse {
+    /// Made for large files (see the app's settings) and used where they exist.
+    #[default]
+    Auto,
+    /// Made for every video.
+    Always,
+    /// The preview shows the originals.
+    Never,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -175,12 +250,15 @@ pub struct ProjectSettings {
     pub sample_rate: u32,
     pub background: CanvasFill,
     pub color_space: ColorSpace,
-    pub proxy_mode: bool,
+    /// Which files the preview plays.
+    pub proxies: ProxyUse,
     pub arrange_layers: bool,
     pub cover: Option<CoverSpec>,
     pub edit: EditFlags,
     /// Copy imported media into the project folder.
     pub copy_media: bool,
+    /// Master fader, dB.
+    pub master_db: f32,
 }
 
 impl Default for ProjectSettings {
@@ -191,11 +269,12 @@ impl Default for ProjectSettings {
             sample_rate: 48_000,
             background: CanvasFill::default(),
             color_space: ColorSpace::Rec709Sdr,
-            proxy_mode: false,
+            proxies: ProxyUse::default(),
             arrange_layers: true,
             cover: None,
             edit: EditFlags::default(),
             copy_media: false,
+            master_db: 0.0,
         }
     }
 }
@@ -261,6 +340,19 @@ pub struct ProbeInfo {
     pub channels: u16,
     /// Frame count for animated images.
     pub frames: Option<u32>,
+    /// All audio streams, in file order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub audio_streams: Vec<AudioStream>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct AudioStream {
+    pub codec: String,
+    pub channels: u16,
+    pub language: Option<String>,
+    pub title: Option<String>,
 }
 
 impl ProbeInfo {
@@ -280,6 +372,21 @@ pub struct ProxyState {
     /// Camera-motion analysis for stabilization (derived file).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion: Option<String>,
+    /// Parts of the video with computed in-between pictures (derived files).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub smooth: Vec<SmoothPart>,
+}
+
+/// A part of a video at a higher frame rate, for slow motion.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct SmoothPart {
+    pub path: String,
+    /// Source time.
+    pub start: Time,
+    pub duration: Time,
+    pub fps: Rational,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -301,6 +408,16 @@ pub struct MediaAsset {
     pub status: MediaStatus,
     #[serde(default)]
     pub proxy: ProxyState,
+    /// Folder it lies in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// In and out point chosen in the source monitor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<cl_core::TimeRange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subclips: Vec<Subclip>,
 }
 
 impl MediaAsset {
@@ -327,6 +444,7 @@ pub enum PresetKind {
     Adjustment,
     Text,
     Clip,
+    Effects,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -5,7 +5,8 @@
 //! UI change records (ADR-0013). This makes `undo(apply(c)) == identity` hold
 //! by construction for every command and yields minimal UI patches.
 
-use crate::project::{MediaAsset, Preset, Project, ProjectSettings};
+use crate::project::{Bin, MediaAsset, Preset, Project, ProjectSettings};
+use crate::props::{AudioFx, Duck};
 use crate::timeline::{Clip, ClipGroup, Marker, MulticamGroup, Track, TrackKind};
 use cl_core::{ClipId, MediaId, TimeRange, TrackId};
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,13 @@ pub struct TrackHeader {
     pub locked: bool,
     pub hidden: bool,
     pub muted: bool,
+    pub solo: bool,
+    pub height: Option<u16>,
+    pub color: Option<String>,
+    pub volume_db: f32,
+    pub pan: f32,
+    pub audio_fx: Vec<AudioFx>,
+    pub duck: Option<Duck>,
 }
 
 impl TrackHeader {
@@ -35,6 +43,13 @@ impl TrackHeader {
             locked: t.locked,
             hidden: t.hidden,
             muted: t.muted,
+            solo: t.solo,
+            height: t.height,
+            color: t.color.clone(),
+            volume_db: t.volume_db,
+            pan: t.pan,
+            audio_fx: t.audio_fx.clone(),
+            duck: t.duck,
         }
     }
 
@@ -45,6 +60,13 @@ impl TrackHeader {
         t.locked = self.locked;
         t.hidden = self.hidden;
         t.muted = self.muted;
+        t.solo = self.solo;
+        t.height = self.height;
+        t.color.clone_from(&self.color);
+        t.volume_db = self.volume_db;
+        t.pan = self.pan;
+        t.audio_fx.clone_from(&self.audio_fx);
+        t.duck = self.duck;
     }
 }
 
@@ -87,6 +109,8 @@ pub struct StatePatch {
     pub groups: Option<Vec<ClipGroup>>,
     pub presets: Option<Vec<Preset>>,
     pub multicam: Option<Vec<MulticamGroup>>,
+    pub bins: Option<Vec<Bin>>,
+    pub notes: Option<String>,
 }
 
 impl StatePatch {
@@ -101,6 +125,8 @@ impl StatePatch {
             && self.groups.is_none()
             && self.presets.is_none()
             && self.multicam.is_none()
+            && self.bins.is_none()
+            && self.notes.is_none()
     }
 
     /// Rough memory footprint used to bound the undo stack.
@@ -171,6 +197,12 @@ pub enum EntityChange {
     Presets {
         presets: Vec<Preset>,
     },
+    Bins {
+        bins: Vec<Bin>,
+    },
+    Notes {
+        notes: String,
+    },
 }
 
 /// Time ranges whose rendering may have changed (for cache invalidation).
@@ -218,6 +250,14 @@ pub fn diff(before: &Project, after: &Project) -> Diff {
     if before.presets != after.presets {
         d.forward.presets = Some(after.presets.clone());
         d.backward.presets = Some(before.presets.clone());
+    }
+    if before.bins != after.bins {
+        d.forward.bins = Some(after.bins.clone());
+        d.backward.bins = Some(before.bins.clone());
+    }
+    if before.notes != after.notes {
+        d.forward.notes = Some(after.notes.clone());
+        d.backward.notes = Some(before.notes.clone());
     }
     if before.timeline.markers != after.timeline.markers {
         d.forward.markers = Some(after.timeline.markers.clone());
@@ -305,7 +345,7 @@ fn diff_track(b: &Track, a: &Track, d: &mut Diff) {
     let hb = TrackHeader::of(b);
     let ha = TrackHeader::of(a);
     let header_changed = hb != ha;
-    if header_changed && (hb.hidden != ha.hidden || hb.muted != ha.muted) {
+    if header_changed && (hb.hidden != ha.hidden || hb.muted != ha.muted || hb.solo != ha.solo) {
         for c in b.clips.iter().chain(a.clips.iter()) {
             d.dirty.add(c.range());
         }
@@ -363,6 +403,12 @@ pub fn apply_patch(p: &mut Project, patch: &StatePatch) {
     }
     if let Some(v) = &patch.presets {
         p.presets.clone_from(v);
+    }
+    if let Some(v) = &patch.bins {
+        p.bins.clone_from(v);
+    }
+    if let Some(v) = &patch.notes {
+        p.notes.clone_from(v);
     }
     if let Some(v) = &patch.markers {
         p.timeline.markers.clone_from(v);
@@ -492,6 +538,12 @@ pub fn entity_changes(patch: &StatePatch, after: &Project) -> Vec<EntityChange> 
     }
     if let Some(pr) = &patch.presets {
         out.push(EntityChange::Presets { presets: pr.clone() });
+    }
+    if let Some(b) = &patch.bins {
+        out.push(EntityChange::Bins { bins: b.clone() });
+    }
+    if let Some(n) = &patch.notes {
+        out.push(EntityChange::Notes { notes: n.clone() });
     }
     out
 }

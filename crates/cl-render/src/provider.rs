@@ -50,6 +50,8 @@ pub struct FrameRequest {
     /// Largest useful decode size (the provider may return less, e.g. a proxy).
     pub max_width: u32,
     pub max_height: u32,
+    /// Prefers computed in-between pictures (slow motion).
+    pub smooth: bool,
 }
 
 /// A 3D color LUT (sRGB in -> sRGB out), `size³` RGB float entries, red fastest.
@@ -81,6 +83,11 @@ pub trait FrameProvider: Send + Sync {
         None
     }
     fn lut(&self, _id: &str) -> Option<Arc<Lut3d>> {
+        None
+    }
+    /// The following frame's time and its share (0 to 1), when `req` falls
+    /// between two frames of a video.
+    fn next_frame(&self, _req: &FrameRequest) -> Option<(Time, f32)> {
         None
     }
     /// Size of a source in pixels (display orientation), for layout.

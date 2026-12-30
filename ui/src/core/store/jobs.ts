@@ -11,6 +11,9 @@ export function jobStarted(jobId: string, kind: string, mediaId?: string): void 
   setJobs(jobId, { jobId, kind, progress: 0, mediaId: mediaId ?? null });
 }
 
+/** Drops a job whose call returned; the backend may not have sent a last event. */
+export const jobEnded = (jobId: string): void => setJobs(jobId, undefined);
+
 /** Whether a job is running (started and neither finished nor failed). */
 export function jobRunning(jobId: string): boolean {
   const j = jobs[jobId];

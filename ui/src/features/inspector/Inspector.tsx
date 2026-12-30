@@ -1,35 +1,37 @@
-import { Match, Show, Switch, createEffect, createMemo, type JSX } from 'solid-js';
+import { For, Match, Show, Switch, createMemo, type JSX } from 'solid-js';
 import { Tabs, type TabDef } from '../../components/Controls';
 import { PropertyRow } from '../../components/PropertyRow';
 import { Slider } from '../../components/Slider';
 import * as A from '../../core/actions';
-import type { Clip, EasePreset } from '../../core/ipc/model';
+import { saveClipPreset } from '../../core/savePreset';
+import type { Clip, Color, EasePreset } from '../../core/ipc/model';
 import { clipsOf, project, type ClipState } from '../../core/store/project';
 import { setUi, ui } from '../../core/store/ui';
 import { catalog } from '../../core/catalog';
+import { parseHex } from '../../core/color';
+import { liveOnly, liveValue } from '../../core/live';
 import { FLICKS_PER_SECOND, fpsValue, secondsToFlicks } from '../../core/time';
 import { Select } from '../../components/Controls';
-import { t } from '../../core/i18n';
+import { ltr, t } from '../../core/i18n';
 import {
   AdjustPanel,
   AnimationPanel,
   AudioPanel,
   BlendPanel,
   MotionBlurPanel,
-  CanvasPanel,
+  PanZoomPanel,
   CutoutPanel,
   StabilizePanel,
   EffectParams,
   EffectStack,
-  MaskPanel,
   SpeedPanel,
-  TextPanel,
   TransformPanel,
   VoicePanel,
 } from './panels';
-import { AnimRow, SelectRow, gesture } from './rows';
+import { BLACK, CanvasPanel, ColorLine, CornerPinPanel, MaskPanel, MattePanel, ShapePanel, StickerLook } from './looks';
+import { AnimRow, SelectRow, StepRow, gesture } from './rows';
+import { TextPanel } from './TextPanel';
 import './inspector.css';
-import { askText } from '../../components/Prompt';
 
 function tabsFor(c: Clip): TabDef[] {
   const k = c.kind;
@@ -39,32 +41,55 @@ function tabsFor(c: Clip): TabDef[] {
       const audioOnly = m?.kind === 'audio' || k.audioOnly;
       if (audioOnly)
         return [
-          { id: 'basic', label: 'Basic' },
-          { id: 'voice', label: 'Voice changer' },
-          { id: 'speed', label: 'Speed' },
+          { id: 'basic', label: t('Basic') },
+          { id: 'voice', label: t('Voice changer') },
+          { id: 'speed', label: t('Speed') },
         ];
-      const tabs: TabDef[] = [{ id: 'video', label: 'Video' }];
-      if (m?.info.hasAudio && !k.audio.muted) tabs.push({ id: 'audio', label: 'Audio' });
-      if (m?.kind === 'video') tabs.push({ id: 'speed', label: 'Speed' });
-      tabs.push({ id: 'animation', label: 'Animation' }, { id: 'adjustment', label: 'Adjustment' });
+      const tabs: TabDef[] = [{ id: 'video', label: t('Video') }];
+      if (m?.info.hasAudio && !k.audio.muted) tabs.push({ id: 'audio', label: t('Audio') });
+      if (m?.kind === 'video') tabs.push({ id: 'speed', label: t('Speed') });
+      tabs.push({ id: 'animation', label: t('Animation') }, { id: 'adjustment', label: t('Adjustment') });
       return tabs;
     }
     case 'text':
     case 'caption':
-      return [{ id: 'text', label: 'Text' }, ...(k.type === 'text' ? [{ id: 'animation', label: 'Animation' }] : [])];
+      return [
+        { id: 'text', label: t('Text') },
+        ...(k.type === 'text' ? [{ id: 'effects', label: t('Effects') }] : []),
+        { id: 'animation', label: t('Animation') },
+      ];
     case 'sticker':
       return [
-        { id: 'sticker', label: 'Sticker' },
-        { id: 'animation', label: 'Animation' },
+        { id: 'sticker', label: t('Sticker') },
+        { id: 'effects', label: t('Effects') },
+        { id: 'animation', label: t('Animation') },
+      ];
+    case 'shape':
+      return [
+        { id: 'shape', label: t('Shape') },
+        { id: 'place', label: t('Transform') },
+        { id: 'mask', label: t('Mask') },
+        { id: 'effects', label: t('Effects') },
+        { id: 'animation', label: t('Animation') },
       ];
     case 'effect':
-      return [{ id: 'fx', label: 'Special effects' }];
+      return [{ id: 'fx', label: t('Special effects') }];
     case 'filter':
-      return [{ id: 'filter', label: 'Filter' }];
+      return [{ id: 'filter', label: t('Filter') }];
     case 'adjustment':
-      return [{ id: 'adjustment', label: 'Adjustment' }];
+      return [
+        { id: 'adjustment', label: t('Adjustment') },
+        { id: 'mask', label: t('Mask') },
+        { id: 'effects', label: t('Effects') },
+      ];
     case 'compound':
-      return [{ id: 'video', label: 'Video' }];
+      return [
+        { id: 'video', label: t('Video') },
+        { id: 'audio', label: t('Audio') },
+        { id: 'speed', label: t('Speed') },
+        { id: 'animation', label: t('Animation') },
+        { id: 'adjustment', label: t('Adjustment') },
+      ];
   }
 }
 
@@ -78,23 +103,31 @@ function Details(): JSX.Element {
   );
   return (
     <div class="details">
-      {row('Name:', project.name)}
-      {row('Aspect ratio:', s()?.canvas.preset === 'original' ? 'Original' : (s()?.canvas.preset ?? ''))}
-      {row('Resolution:', `${s()?.canvas.width ?? 0}×${s()?.canvas.height ?? 0}`)}
-      {row('Color space:', 'Rec. 709 SDR')}
-      {row('Frame rate:', `${fpsValue(s()?.fps ?? { num: 30, den: 1 }).toFixed(2)}fps`)}
-      {row('Imported media:', s()?.copyMedia ? 'Copy to project' : 'Stay in original location')}
-      {row('Proxy:', s()?.proxyMode ? 'Turned on' : 'Turned off')}
-      {row('Arrange layers:', s()?.arrangeLayers ? 'Turned on' : 'Turned off')}
-      {row('Media:', `${project.mediaOrder.length} files`)}
+      {row(t('Name:'), project.name)}
+      {row(t('Aspect ratio:'), s()?.canvas.preset === 'original' ? t('Original') : (s()?.canvas.preset ?? ''))}
+      {row(t('Resolution:'), ltr(`${s()?.canvas.width ?? 0}×${s()?.canvas.height ?? 0}`))}
+      {row(t('Frame rate:'), `${fpsValue(s()?.fps ?? { num: 30, den: 1 }).toFixed(2)}fps`)}
+      {row(t('Imported media:'), s()?.copyMedia ? t('Copy to project') : t('Stay in original location'))}
+      {row(
+        t('Proxy:'),
+        { auto: t('Automatic'), always: t('For every video'), never: t('Off') }[s()?.proxies ?? 'auto'],
+      )}
+      {row(t('Arrange layers:'), s()?.arrangeLayers ? t('Turned on') : t('Turned off'))}
+      {row(t('Media:'), t('{n} files', { n: project.mediaOrder.length }))}
       <div style={{ 'margin-top': 'auto', display: 'flex', 'justify-content': 'flex-end' }}>
         <button class="btn" onClick={() => setUi('dialog', 'projectSettings')}>
-          Modify
+          {t('Modify')}
         </button>
       </div>
     </div>
   );
 }
+
+const AUDIO_FADES = [
+  { value: 'audio.equalPower', label: t('Even loudness') },
+  { value: 'audio.linear', label: t('Straight') },
+  { value: 'audio.exponential', label: t('Slow start') },
+];
 
 function TransitionInspector(props: { clipId: string }): JSX.Element {
   const clip = (): ClipState | undefined => project.clips[props.clipId];
@@ -105,9 +138,22 @@ function TransitionInspector(props: { clipId: string }): JSX.Element {
     if (c && cur) void A.run({ type: 'setTransition', clip: c.id, transition: { ...cur, ...patch } }, true);
   };
   const dur = gesture(
-    () => 'Transition duration',
-    (v: number) => set({ duration: secondsToFlicks(v) }),
+    () => t('Transition duration'),
+    (_at, v: number) => {
+      const c = clip();
+      const cur = tr();
+      if (!c || !cur) return null;
+      const transition = { ...cur, duration: secondsToFlicks(v) };
+      return {
+        commands: [{ type: 'setTransition', clip: c.id, transition }],
+        overrides: { [c.id]: { 'transitionOut.duration': transition.duration } },
+      };
+    },
   );
+  const shownDur = (): number => {
+    const c = clip();
+    return ((c && liveValue<number>(c, 'transitionOut.duration')) ?? 0) / FLICKS_PER_SECOND;
+  };
   const maxDur = (): number => {
     const c = clip();
     if (!c) return 5;
@@ -115,39 +161,111 @@ function TransitionInspector(props: { clipId: string }): JSX.Element {
     const next = list[list.findIndex((x) => x.id === c.id) + 1];
     return Math.min(5, Math.min(c.duration, next?.duration ?? c.duration) / FLICKS_PER_SECOND);
   };
+  const sound = (): boolean => tr()?.kindId.startsWith('audio.') ?? false;
+  const def = (): (typeof catalog.transitions)[number] | undefined =>
+    catalog.transitions.find((x) => x.id === tr()?.kindId);
   const eases: EasePreset[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'outBack', 'outBounce'];
   return (
     <Show when={tr()}>
       {(cur) => (
         <div>
-          <div class="panel-title">Transition</div>
-          <PropertyRow label="Type" inline>
+          <div class="panel-title">{t('Transition')}</div>
+          <PropertyRow label={t('Type')} inline>
             <Select
               value={cur().kindId}
-              options={catalog.transitions.map((x) => ({ value: x.id, label: `${x.category} · ${x.name}` }))}
-              onChange={(v) => set({ kindId: v })}
+              options={
+                sound()
+                  ? AUDIO_FADES
+                  : catalog.transitions.map((x) => ({ value: x.id, label: `${x.category} · ${x.name}` }))
+              }
+              onChange={(v) => set({ kindId: v, params: {}, colors: {} })}
             />
           </PropertyRow>
-          <PropertyRow label={`Duration (max ${maxDur().toFixed(1)}s)`}>
+          <PropertyRow label={t('Duration (max {maxDur}s)', { maxDur: maxDur().toFixed(1) })}>
             <Slider
-              value={cur().duration / FLICKS_PER_SECOND}
+              value={shownDur()}
               min={0.1}
               max={Math.max(0.1, maxDur())}
               step={0.1}
               onInput={dur.send}
               onStart={dur.start}
               onEnd={dur.end}
-              aria-label="Transition duration"
+              aria-label={t('Transition duration')}
             />
-            <span class="mono">{(cur().duration / FLICKS_PER_SECOND).toFixed(1)}s</span>
+            <span class="mono">{shownDur().toFixed(1)}s</span>
           </PropertyRow>
-          <PropertyRow label="Easing" inline>
+          <PropertyRow label={t('Place')} inline>
             <Select
-              value={cur().ease}
-              options={eases.map((e) => ({ value: e, label: e }))}
-              onChange={(v) => set({ ease: v })}
+              value={cur().align ?? 'center'}
+              options={[
+                { value: 'center', label: t('Across the cut') },
+                { value: 'start', label: t('After the cut') },
+                { value: 'end', label: t('Before the cut') },
+              ]}
+              onChange={(align) => set({ align })}
             />
           </PropertyRow>
+          <For each={def()?.params ?? []}>
+            {(p) => (
+              <StepRow
+                label={p.name}
+                value={
+                  liveOnly<number>(props.clipId, `transitionOut.params.${p.id}`) ?? cur().params[p.id] ?? p.default
+                }
+                min={p.min}
+                max={p.max}
+                step={(p.max - p.min) / 100}
+                decimals={2}
+                def={p.default}
+                onStep={(v) => ({
+                  commands: [
+                    {
+                      type: 'setTransition',
+                      clip: props.clipId,
+                      transition: { ...cur(), params: { ...cur().params, [p.id]: v } },
+                    },
+                  ],
+                  overrides: { [props.clipId]: { [`transitionOut.params.${p.id}`]: v } },
+                })}
+              />
+            )}
+          </For>
+          <For each={def()?.colors ?? []}>
+            {(x) => {
+              const key = `transitionOut.colors.${x.id}`;
+              const g = gesture(
+                () => x.name,
+                (_at, color: Color) => ({
+                  commands: [
+                    {
+                      type: 'setTransition',
+                      clip: props.clipId,
+                      transition: { ...cur(), colors: { ...cur().colors, [x.id]: color } },
+                    },
+                  ],
+                  overrides: { [props.clipId]: { [key]: color } },
+                }),
+              );
+              return (
+                <ColorLine
+                  label={x.name}
+                  value={liveOnly<Color>(props.clipId, key) ?? cur().colors?.[x.id] ?? parseHex(x.default) ?? BLACK}
+                  onInput={g.send}
+                  onStart={g.start}
+                  onEnd={g.end}
+                />
+              );
+            }}
+          </For>
+          <Show when={!sound()}>
+            <PropertyRow label={t('Easing')} inline>
+              <Select
+                value={cur().ease}
+                options={eases.map((e) => ({ value: e, label: e }))}
+                onChange={(v) => set({ ease: v })}
+              />
+            </PropertyRow>
+          </Show>
           <div class="ifooter">
             <button
               class="btn"
@@ -156,13 +274,13 @@ function TransitionInspector(props: { clipId: string }): JSX.Element {
                 if (c) void A.run({ type: 'applyTransitionToAll', track: c.trackId, transition: cur() });
               }}
             >
-              {t('apply_all')}
+              {t('Apply to all')}
             </button>
             <button
               class="btn"
               onClick={() => void A.run({ type: 'setTransition', clip: props.clipId, transition: null })}
             >
-              Remove
+              {t('Remove')}
             </button>
           </div>
         </div>
@@ -176,6 +294,8 @@ function isVideoClip(c: Clip): boolean {
   const k = c.kind;
   return k.type === 'media' && project.media[k.media]?.kind === 'video';
 }
+
+const onMain = (c: ClipState): boolean => !!project.tracks[c.trackId]?.isMain;
 
 export function Inspector(): JSX.Element {
   const clip = (): ClipState | undefined => {
@@ -193,32 +313,21 @@ export function Inspector(): JSX.Element {
       equals: (a, b) => a.length === b.length && a.every((t, i) => t.id === b[i]?.id && t.label === b[i]?.label),
     },
   );
-  // Keep the active tab valid for the selected clip.
-  createEffect(() => {
+  // The chosen tab when this kind of clip has it. Derived, so that a panel never sees a clip of another kind.
+  const tab = createMemo(() => {
     const list = tabs();
-    if (!list.length) return;
-    if (!list.some((x) => x.id === ui.inspectorTab)) setUi('inspectorTab', list[0]?.id ?? '');
+    return list.some((x) => x.id === ui.inspectorTab) ? ui.inspectorTab : (list[0]?.id ?? '');
   });
-  const videoSub = (): string => ui.inspectorSub.video ?? 'basic';
-  const savePreset = async (c: Clip): Promise<void> => {
-    const name = await askText('Save preset', `${c.name} preset`, { label: 'Preset name', ok: 'Save' });
-    if (!name) return;
-    await A.run({
-      type: 'addPreset',
-      preset: {
-        id: crypto.randomUUID(),
-        name,
-        kind: ui.inspectorTab === 'adjustment' ? 'adjustment' : c.kind.type === 'text' ? 'text' : 'clip',
-        data: c.kind,
-      },
-    });
+  const videoSub = (): string => {
+    const sub = ui.inspectorSub.video ?? 'basic';
+    return sub === 'cutout' && clip()?.kind.type !== 'media' ? 'basic' : sub;
   };
   return (
     <div class="inspector">
       <Switch
         fallback={
           <>
-            <div class="panel-title">{t('details')}</div>
+            <div class="panel-title">{t('Details')}</div>
             <Details />
           </>
         }
@@ -227,17 +336,17 @@ export function Inspector(): JSX.Element {
         <Match when={clip()}>
           {(c) => (
             <>
-              <Tabs tabs={tabs()} value={ui.inspectorTab} onChange={(id) => setUi('inspectorTab', id)} />
+              <Tabs tabs={tabs()} value={tab()} onChange={(id) => setUi('inspectorTab', id)} />
               <div class="ibody">
                 <Switch>
-                  <Match when={ui.inspectorTab === 'video'}>
+                  <Match when={tab() === 'video'}>
                     <Tabs
                       variant="segment"
                       tabs={[
-                        { id: 'basic', label: 'Basic' },
-                        { id: 'mask', label: 'Mask' },
-                        { id: 'cutout', label: 'Cutout' },
-                        { id: 'effects', label: 'Effects' },
+                        { id: 'basic', label: t('Basic') },
+                        { id: 'mask', label: t('Mask') },
+                        ...(c().kind.type === 'media' ? [{ id: 'cutout', label: t('Cutout') }] : []),
+                        { id: 'effects', label: t('Effects') },
                       ]}
                       value={videoSub()}
                       onChange={(id) => setUi('inspectorSub', { ...ui.inspectorSub, video: id })}
@@ -246,14 +355,17 @@ export function Inspector(): JSX.Element {
                       <Match when={videoSub() === 'basic'}>
                         <TransformPanel clip={c()} />
                         <BlendPanel clip={c()} />
+                        <PanZoomPanel clip={c()} />
                         <MotionBlurPanel clip={c()} />
                         <Show when={isVideoClip(c())}>
                           <StabilizePanel clip={c()} />
                         </Show>
-                        <CanvasPanel />
+                        <CornerPinPanel clip={c()} />
+                        <CanvasPanel {...(onMain(c()) ? { clip: c() } : {})} />
                       </Match>
                       <Match when={videoSub() === 'mask'}>
                         <MaskPanel clip={c()} />
+                        <MattePanel clip={c()} />
                       </Match>
                       <Match when={videoSub() === 'cutout'}>
                         <CutoutPanel clip={c()} />
@@ -263,54 +375,65 @@ export function Inspector(): JSX.Element {
                       </Match>
                     </Switch>
                   </Match>
-                  <Match when={ui.inspectorTab === 'audio' || ui.inspectorTab === 'basic'}>
+                  <Match when={tab() === 'audio' || tab() === 'basic'}>
                     <AudioPanel clip={c()} />
                   </Match>
-                  <Match when={ui.inspectorTab === 'voice'}>
+                  <Match when={tab() === 'voice'}>
                     <VoicePanel clip={c()} />
                   </Match>
-                  <Match when={ui.inspectorTab === 'speed'}>
+                  <Match when={tab() === 'speed'}>
                     <SpeedPanel clip={c()} />
                   </Match>
-                  <Match when={ui.inspectorTab === 'animation'}>
-                    <AnimationPanel clip={c()} text={c().kind.type === 'text'} />
+                  <Match when={tab() === 'animation'}>
+                    <AnimationPanel clip={c()} text={c().kind.type === 'text' || c().kind.type === 'caption'} />
                   </Match>
-                  <Match when={ui.inspectorTab === 'adjustment'}>
+                  <Match when={tab() === 'adjustment'}>
                     <AdjustPanel clip={c()} base="kind.adjustment" />
                   </Match>
-                  <Match when={ui.inspectorTab === 'text'}>
+                  <Match when={tab() === 'text'}>
                     <TextPanel clip={c()} />
                   </Match>
-                  <Match when={ui.inspectorTab === 'sticker'}>
+                  <Match when={tab() === 'sticker'}>
                     <TransformPanel clip={c()} />
+                    <BlendPanel clip={c()} />
+                    <StickerLook clip={c()} />
                     <MotionBlurPanel clip={c()} />
-                    <AnimRow
-                      clip={c()}
-                      path="kind.visual.opacity"
-                      label="Opacity"
-                      min={0}
-                      max={100}
-                      k={100}
-                      def={100}
-                    />
+                    <CornerPinPanel clip={c()} />
+                    <MattePanel clip={c()} />
                   </Match>
-                  <Match when={ui.inspectorTab === 'fx'}>
+                  <Match when={tab() === 'shape'}>
+                    <ShapePanel clip={c()} />
+                  </Match>
+                  <Match when={tab() === 'place'}>
+                    <TransformPanel clip={c()} />
+                    <BlendPanel clip={c()} />
+                    <MotionBlurPanel clip={c()} />
+                    <CornerPinPanel clip={c()} />
+                    <MattePanel clip={c()} />
+                  </Match>
+                  <Match when={tab() === 'mask'}>
+                    <MaskPanel clip={c()} />
+                  </Match>
+                  <Match when={tab() === 'effects'}>
+                    <EffectStack clip={c()} />
+                  </Match>
+                  <Match when={tab() === 'fx'}>
                     <div class="section">
-                      <div class="shead">Details</div>
+                      <div class="shead">{t('Details')}</div>
                       <EffectParams clip={c()} path="kind.effect" />
                     </div>
                   </Match>
-                  <Match when={ui.inspectorTab === 'filter'}>
+                  <Match when={tab() === 'filter'}>
                     <SelectRow
                       clip={c()}
                       path="kind.filter.filterId"
-                      label="Filter"
+                      label={t('Filter')}
                       options={catalog.filters.map((f) => ({ value: f.id, label: `${f.category} · ${f.name}` }))}
                     />
                     <AnimRow
                       clip={c()}
                       path="kind.filter.intensity"
-                      label="Intensity"
+                      label={t('Intensity')}
                       min={0}
                       max={100}
                       k={100}
@@ -321,8 +444,8 @@ export function Inspector(): JSX.Element {
               </div>
               <Show when={['media', 'text', 'adjustment'].includes(c().kind.type)}>
                 <div class="ifooter">
-                  <button class="btn" onClick={() => void savePreset(c())}>
-                    {t('save_preset')}
+                  <button class="btn" onClick={() => void saveClipPreset(project.clips[c().id])}>
+                    {t('Save as preset')}
                   </button>
                   <Show when={c().kind.type === 'media'}>
                     <button
@@ -335,17 +458,17 @@ export function Inspector(): JSX.Element {
                             transform: false,
                             blend: false,
                             mask: false,
-                            adjustment: ui.inspectorTab === 'adjustment',
-                            filter: ui.inspectorTab === 'adjustment',
+                            adjustment: tab() === 'adjustment',
+                            filter: tab() === 'adjustment',
                             effects: false,
-                            animation: ui.inspectorTab === 'animation',
-                            speed: ui.inspectorTab === 'speed',
-                            audio: ui.inspectorTab === 'audio',
+                            animation: tab() === 'animation',
+                            speed: tab() === 'speed',
+                            audio: tab() === 'audio',
                           },
                         })
                       }
                     >
-                      {t('apply_all')}
+                      {t('Apply to all')}
                     </button>
                   </Show>
                 </div>

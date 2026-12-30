@@ -1,6 +1,7 @@
 // Keyframe easing, an exact port of `cl_model::anim` (EasePreset::apply,
 // cubic_bezier, Interp::apply) so the inspector, timeline and graph panel show
 // the same values the renderer uses. Test vectors live in tests/easing.test.ts.
+import { t } from './i18n';
 import type { EasePreset, Interp } from './ipc/model';
 
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
@@ -124,21 +125,30 @@ export function applyInterp(interp: Interp | undefined | null, t: number): numbe
 
 /** All presets with UI labels (graph panel). */
 export const EASE_PRESETS: { id: EasePreset; label: string }[] = [
-  { id: 'easeIn', label: 'Ease in' },
-  { id: 'easeOut', label: 'Ease out' },
-  { id: 'easeInOut', label: 'Ease in-out' },
-  { id: 'inQuad', label: 'Quad in' },
-  { id: 'outQuad', label: 'Quad out' },
-  { id: 'inOutQuad', label: 'Quad in-out' },
-  { id: 'inCubic', label: 'Cubic in' },
-  { id: 'outCubic', label: 'Cubic out' },
-  { id: 'inOutCubic', label: 'Cubic in-out' },
-  { id: 'inExpo', label: 'Expo in' },
-  { id: 'outExpo', label: 'Expo out' },
-  { id: 'inOutExpo', label: 'Expo in-out' },
-  { id: 'inBack', label: 'Back in' },
-  { id: 'outBack', label: 'Back out' },
-  { id: 'inOutBack', label: 'Back in-out' },
-  { id: 'outElastic', label: 'Elastic' },
-  { id: 'outBounce', label: 'Bounce' },
+  { id: 'easeIn', label: t('Ease in') },
+  { id: 'easeOut', label: t('Ease out') },
+  { id: 'easeInOut', label: t('Ease in-out') },
+  { id: 'inQuad', label: t('Quad in') },
+  { id: 'outQuad', label: t('Quad out') },
+  { id: 'inOutQuad', label: t('Quad in-out') },
+  { id: 'inCubic', label: t('Cubic in') },
+  { id: 'outCubic', label: t('Cubic out') },
+  { id: 'inOutCubic', label: t('Cubic in-out') },
+  { id: 'inExpo', label: t('Expo in') },
+  { id: 'outExpo', label: t('Expo out') },
+  { id: 'inOutExpo', label: t('Expo in-out') },
+  { id: 'inBack', label: t('Back in') },
+  { id: 'outBack', label: t('Back out') },
+  { id: 'inOutBack', label: t('Back in-out') },
+  { id: 'outElastic', label: t('Elastic') },
+  { id: 'outBounce', label: t('Bounce') },
 ];
+
+/** An easing by its name in the menus. */
+export function interpFromKey(k: string, current?: Interp): Interp {
+  if (k === 'linear') return { type: 'linear' };
+  if (k === 'hold') return { type: 'hold' };
+  if (k === 'bezier')
+    return current?.type === 'bezier' ? current : { type: 'bezier', out: { x: 0.42, y: 0 }, in: { x: 0.58, y: 1 } };
+  return { type: 'ease', preset: k as EasePreset };
+}

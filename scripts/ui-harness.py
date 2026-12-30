@@ -9,6 +9,7 @@ and returns a JSON-serializable value, which is printed. Exit code 1 when the
 script throws or returns an object with `ok: false`.
 
 Usage: scripts/ui-harness.py <script.js> [project.json] [--shot out.png]
+FLICKLINE_LANG=ar runs it in Arabic (default: en).
 """
 import json
 import mimetypes
@@ -50,7 +51,35 @@ const ctxmenu = (el, x, y) => { const r = el.getBoundingClientRect();
   el.dispatchEvent(new MouseEvent('contextmenu', { clientX: x ?? r.left + r.width / 2, clientY: y ?? r.top + r.height / 2, bubbles: true, cancelable: true, button: 2 })); };
 const toasts = () => $$('.toast').map((t) => t.textContent.trim());
 const B = () => window.__flicklineBench;
-const h = { sleep, until, $, $$, key, ptr, click, ctxmenu, toasts, B };
+const wheel = (el, x, y, o = {}) => el.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, bubbles: true, cancelable: true, deltaMode: 0, ...o }));
+const esc = (target) => { key('Escape', { target: target ?? document.activeElement ?? document.body }); };
+const state = () => B().state();
+// Text input as WebKit reports it: beforeinput, value change, input.
+const setText = (el, v, a, type, data) => {
+  const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set;
+  set.call(el, v); el.setSelectionRange(a, a);
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: type, data }));
+};
+const typeText = (el, text) => { for (const ch of text) {
+  if (!el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: ch }))) continue;
+  const a = el.selectionStart, b = el.selectionEnd;
+  setText(el, el.value.slice(0, a) + ch + el.value.slice(b), a + ch.length, 'insertText', ch);
+} };
+// A composition (Japanese, Arabic dead keys…): `steps` are the preedit strings, `done` the committed text.
+const compose = async (el, steps, done, wait = 30) => {
+  const a = el.selectionStart, b = el.selectionEnd;
+  const head = el.value.slice(0, a), tail = el.value.slice(b);
+  el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+  for (const s of [...steps, done]) {
+    el.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: s }));
+    el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'insertCompositionText', data: s, isComposing: true }));
+    setText(el, head + s + tail, a + s.length, 'insertCompositionText', s);
+    await sleep(wait);
+  }
+  el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: done }));
+};
+const fakeCapture = () => { Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {}; };
+const h = { sleep, until, $, $$, key, ptr, click, ctxmenu, toasts, B, wheel, esc, state, typeText, compose, fakeCapture };
 """
 
 
@@ -73,7 +102,7 @@ def main():
     script = open(args[0]).read()
     project = json.load(open(args[1])) if len(args) > 1 else None
 
-    ctx = WebKit2.WebContext.get_default()
+    ctx = WebKit2.WebContext.new_ephemeral()  # own storage: runs may overlap
     ctx.register_uri_scheme("flickline", on_scheme)
     sec = ctx.get_security_manager()
     sec.register_uri_scheme_as_secure("flickline")
@@ -88,9 +117,11 @@ def main():
                 "duration": 0, "clipCount": clips, "cover": None}
         store = json.dumps({project["id"]: {"meta": meta, "project": project}})
         seed += f"localStorage.setItem('flickline.mock.projects', {json.dumps(store)});"
+    lang = os.environ.get("FLICKLINE_LANG", "en")
+    seed += f"\ntry {{ localStorage.setItem('flickline.lang', {json.dumps(lang)}); }} catch {{}}"
     ucm.add_script(WebKit2.UserScript.new(seed, WebKit2.UserContentInjectedFrames.TOP_FRAME,
                                           WebKit2.UserScriptInjectionTime.START, None, None))
-    view = WebKit2.WebView.new_with_user_content_manager(ucm)
+    view = WebKit2.WebView(web_context=ctx, user_content_manager=ucm)
     # Offscreen windows have no GL context: composite in software.
     view.get_settings().set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
     result = {}
@@ -133,7 +164,7 @@ def main():
         if ({pid}) {{ await window.__flicklineBench.openProject({pid}); await h.sleep(800); }}
         const value = await (async (h) => {{ {script} }})(h);
         post({{ value }});
-      }} catch (e) {{ post({{ error: String(e && e.stack || e) }}); }}
+      }} catch (e) {{ post({{ error: String(e) + " | " + String(e && e.stack) }}); }}
     }})();
     """
 

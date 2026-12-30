@@ -1,148 +1,69 @@
+// The preview: frames from the engine, and everything done on the canvas.
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { Icon } from '../../components/Icon';
 import { Menu, type MenuItem } from '../../components/Controls';
 import { api } from '../../core/ipc';
-import type { MeterLevels, PreviewFrame } from '../../core/ipc/backend';
-import type { AspectPreset, Clip, FrameEval, TextStyle, VisualLayer } from '../../core/ipc/model';
-import { duration, fps, project } from '../../core/store/project';
-import { setUi, ui } from '../../core/store/ui';
-import { clockNow, playhead, playing } from '../../core/store/playback';
+import type { PreviewFrame } from '../../core/ipc/backend';
+import type { Color, Vec2 } from '../../core/ipc/model';
+import { fps, project } from '../../core/store/project';
+import { select, setUi, ui } from '../../core/store/ui';
+import { pixelRatio } from '../../core/scale';
+import { clockNow, monitorTime, playhead, playing, skim, switchMonitor } from '../../core/store/playback';
+import { frameShown } from '../../core/shownFrame';
 import { I420Presenter, FrameRing } from './presenter';
-import {
-  addMedia,
-  beginTxn,
-  commitTxn,
-  multicamAt,
-  pause,
-  run,
-  seek,
-  stepFrames,
-  switchAngle,
-  toggleMulticamView,
-  togglePlay,
-} from '../../core/actions';
-import { formatTimecode, fpsValue, parseTimecode } from '../../core/time';
-import { evalF, evalV, localTime, setAnim, setProp, type AnimF, type AnimV } from '../../core/props';
-import { capitalize, rafThrottle } from '../../core/util';
+import { multicamAt, switchAngle, toggleMulticamView, togglePlay } from '../../core/actions';
+import { formatTimecode, fpsValue } from '../../core/time';
+import { animStep, setProp } from '../../core/props';
+import { burstLive, endBurst, mergeSteps } from '../../core/live';
+import { dragPointer } from '../../core/pointer';
+import { toPosition } from '../../core/arrange';
+import { boundsOf, canvasH, canvasW, fitSize, hitLayers, sceneAt, type SceneLayer } from '../../core/scene';
+import { closeText, isTextClip, openText, textSession } from '../../core/textSession';
+import { colorRequest } from '../../core/color';
+import { capitalize } from '../../core/util';
+import { editLatency, noteDraw } from '../../core/latency';
 import { t } from '../../core/i18n';
+import { canvasMenu } from './canvasMenu';
+import { registerZone } from '../../core/dnd';
+import { playerZone } from './drop';
+import { Gizmo } from './Gizmo';
+import { startMove } from './gestures';
+import { MaskOverlay } from './MaskOverlay';
+import { MotionPath } from './MotionPath';
+import { offsetAt, overEditedText, startSelect, TextEditor } from './TextEditor';
+import { activeRatioLabel, TransportBar } from './TransportBar';
+import { CropOverlay } from './CropOverlay';
+import { CompareLine } from './CompareLine';
+import { CornerPins } from './CornerPins';
+import { cropping } from '../../core/crop';
+import { sourceAsset, sourceStart } from '../../core/source';
+import { pen, setPen } from '../../core/masks';
+import { selectedLayers, toCanvas, toStage, zoomOf, type StageCtx, type View } from './stage';
 import './player.css';
 
-function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-interface Box {
-  cx: number;
-  cy: number;
-  w: number;
-  h: number;
-  rot: number;
-}
-
-const RATIOS: { id: AspectPreset; label: string }[] = [
-  { id: 'original', label: 'Original' },
-  { id: '16:9', label: '16:9' },
-  { id: '9:16', label: '9:16' },
-  { id: '1:1', label: '1:1' },
-  { id: '4:3', label: '4:3' },
-  { id: '3:4', label: '3:4' },
-  { id: '21:9', label: '21:9' },
-  { id: '2.35:1', label: '2.35:1' },
-  { id: '2:1', label: '2:1' },
-  { id: '1.85:1', label: '1.85:1' },
-];
-
-const RATIO_VALUE: Record<string, number> = {
-  '16:9': 16 / 9,
-  '9:16': 9 / 16,
-  '1:1': 1,
-  '4:3': 4 / 3,
-  '3:4': 3 / 4,
-  '21:9': 21 / 9,
-  '2.35:1': 2.35,
-  '2:1': 2,
-  '1.85:1': 1.85,
-};
-
-function fit(sw: number, sh: number, dw: number, dh: number): [number, number] {
-  const k = Math.min(dw / Math.max(1, sw), dh / Math.max(1, sh));
-  return [sw * k, sh * k];
-}
-
-let measureCtx: CanvasRenderingContext2D | null = null;
-const textMeasureCache = new Map<string, [number, number]>();
-
-function applyTextCase(content: string, tc: TextStyle['case']): string {
-  if (tc === 'upper') return content.toUpperCase();
-  if (tc === 'lower') return content.toLowerCase();
-  if (tc === 'title') return content.replace(/\b\w/g, (ch) => ch.toUpperCase());
-  return content;
-}
-
-function cssFontFamily(name: string): string {
-  if (!name || name === 'Sans') return 'sans-serif';
-  if (name === 'Serif') return 'serif';
-  if (name === 'Monospace') return 'monospace';
-  return `"${name.replace(/"/g, '\\"')}", sans-serif`;
-}
-
-function textBaseFallback(content: string, st: TextStyle, canvasW: number, canvasH: number): [number, number] {
-  measureCtx ??= document.createElement('canvas').getContext('2d');
-  const ref = Math.min(canvasW, canvasH) / 1080;
-  const px = Math.max(1, st.fontSize) * ref;
-  const cased = applyTextCase(content || ' ', st.case);
-  const lines = cased.split('\n');
-  let textW = px * 0.3;
-  if (measureCtx) {
-    measureCtx.font = `${st.italic ? 'italic ' : ''}${st.bold ? '700 ' : '400 '}${px}px ${cssFontFamily(st.fontFamily)}`;
-    for (const line of lines) {
-      const extra = st.letterSpacing ? (st.letterSpacing / 100) * px * Math.max(0, line.length - 1) : 0;
-      textW = Math.max(textW, measureCtx.measureText(line).width + extra);
-    }
-  } else {
-    textW = Math.max(...lines.map((s) => s.length * px * 0.6));
-  }
-  const textH = lines.length * px * Math.max(0.5, st.lineSpacing);
-  const strokeW = st.stroke.enabled ? st.stroke.width * ref : 0;
-  const shadowExt = st.shadow.enabled ? (st.shadow.distance + st.shadow.blur * 2) * ref : 0;
-  const glowExt = st.glow.enabled ? st.glow.radius * ref * 1.5 : 0;
-  const bgPx = st.background.enabled ? st.background.paddingX * ref : 0;
-  const bgPy = st.background.enabled ? st.background.paddingY * ref : 0;
-  const margin = Math.max(strokeW + Math.max(shadowExt, glowExt) + 4 * ref, Math.max(bgPx, bgPy) + 2 * ref);
-  return [textW + 2 * margin, textH + 2 * margin];
-}
-
-function textMeasureKey(content: string, st: TextStyle, canvasW: number, canvasH: number): string {
-  return `${canvasW}x${canvasH}|${content}|${st.fontFamily}|${st.fontSize}|${st.bold ? 1 : 0}|${st.italic ? 1 : 0}|${st.case}|${st.letterSpacing}|${st.lineSpacing}|${st.align}|${st.stroke.enabled ? st.stroke.width : 0}|${st.shadow.enabled ? `${st.shadow.distance}:${st.shadow.blur}` : 0}|${st.glow.enabled ? st.glow.radius : 0}|${st.background.enabled ? `${st.background.paddingX}:${st.background.paddingY}` : 0}`;
-}
-
 export function Player(): JSX.Element {
+  let root!: HTMLDivElement;
   let host!: HTMLDivElement;
   let glCanvas!: HTMLCanvasElement;
   let canvas2d!: HTMLCanvasElement;
   const ring = new FrameRing(8);
   let presenter: I420Presenter | null = null;
   let lastFrame: PreviewFrame | null = null;
-  const [view, setView] = createSignal({ w: 640, h: 360, rx: 0, ry: 0, rw: 640, rh: 360 });
+  const [view, setView] = createSignal<View>({ w: 640, h: 360, rx: 0, ry: 0, rw: 640, rh: 360 });
   const [frameKind, setFrameKind] = createSignal<'i420' | 'canvas'>('i420');
-  const [evaluated, setEvaluated] = createSignal<{ ver: number; t: number; frame: FrameEval } | null>(null);
   const [menu, setMenu] = createSignal<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [drag, setDrag] = createSignal<Box | null>(null);
-  const [guides, setGuides] = createSignal<{ v: boolean; h: boolean }>({ v: false, h: false });
-  const [stats, setStats] = createSignal({ fps: 0, upload: 0, render: 0, dropped: 0, underruns: 0 });
-  const [meters, setMeters] = createSignal<MeterLevels>({ peakL: 0, peakR: 0, rmsL: 0, rmsR: 0 });
-  const [tcEdit, setTcEdit] = createSignal(false);
+  const [stats, setStats] = createSignal({ fps: 0, upload: 0, render: 0, dropped: 0, underruns: 0, edit: 0 });
   const [zoom, setZoom] = createSignal(1);
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
   const [spaceDown, setSpaceDown] = createSignal(false);
-  const [textEdit, setTextEdit] = createSignal<{ clipId: string; text: string; style: JSX.CSSProperties } | null>(null);
-  const [measureTick, setMeasureTick] = createSignal(0);
   const [hasFrame, setHasFrame] = createSignal(false);
-  const canvasW = (): number => project.settings?.canvas.width ?? 1920;
-  const canvasH = (): number => project.settings?.canvas.height ?? 1080;
+  const [hover, setHover] = createSignal<SceneLayer | null>(null);
+  const [cursor, setCursor] = createSignal('');
+  const [marquee, setMarquee] = createSignal<{ x: number; y: number; w: number; h: number } | null>(null);
+  const ctx: StageCtx = { host: () => host, view: () => view() };
 
   const drawCurrent = (v: { w: number; h: number; rx: number; ry: number; rw: number; rh: number }): void => {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     if (frameKind() === 'i420') {
       presenter?.draw(glCanvas.width, glCanvas.height, v.rx * dpr, v.ry * dpr, v.rw * dpr, v.rh * dpr);
     } else if (lastFrame?.kind === 'canvas') {
@@ -160,9 +81,9 @@ export function Player(): JSX.Element {
   const layout = (): void => {
     const r = host.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     const pad = 24;
-    const [fitW, fitH] = fit(canvasW(), canvasH(), Math.max(16, r.width - pad), Math.max(16, r.height - pad));
+    const [fitW, fitH] = fitSize(canvasW(), canvasH(), Math.max(16, r.width - pad), Math.max(16, r.height - pad));
     const rw = fitW * zoom();
     const rh = fitH * zoom();
     const rx = (r.width - rw) / 2 + pan().x;
@@ -187,16 +108,33 @@ export function Player(): JSX.Element {
     setPan({ x: 0, y: 0 });
     layout();
   };
+  /** Zooms and keeps the canvas point at `(mx, my)` (from the stage centre) in place. */
+  const zoomTo = (next: number, mx = 0, my = 0): void => {
+    const z = Math.max(0.1, Math.min(16, next));
+    const r = z / zoom();
+    const p = pan();
+    setPan({ x: mx - (mx - p.x) * r, y: my - (my - p.y) * r });
+    setZoom(z);
+  };
+  /** Size of the window on the second screen: pictures must be sharp there, too. */
+  let second: [number, number] | null = null;
+  onCleanup(
+    api().playerWindow.onSize((s) => {
+      second = s;
+      configure();
+    }),
+  );
   const configure = (() => {
     let id = 0;
     return () => {
       window.clearTimeout(id);
       id = window.setTimeout(() => {
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = pixelRatio();
         const v = view();
         // Cap preview render width cleanly to avoid oversized software/GPU readbacks.
         const maxW = Math.min(canvasW(), 1920);
-        const w = Math.min(Math.round(v.rw * dpr), maxW);
+        const [secondW] = second ? fitSize(canvasW(), canvasH(), second[0], second[1]) : [0];
+        const w = Math.min(Math.round(Math.max(v.rw * dpr, secondW)), maxW);
         const h = Math.round((w * canvasH()) / Math.max(1, canvasW()));
         api().previewConfigure(Math.max(16, w), Math.max(16, h), ui.quality);
       }, 80);
@@ -212,14 +150,14 @@ export function Player(): JSX.Element {
     if (!f || f.seq === lastSeq) return;
     lastSeq = f.seq;
     lastFrame = f;
+    frameShown(f);
     if (!hasFrame()) setHasFrame(true);
     const v = view();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     if (f.kind === 'i420') {
       if (frameKind() !== 'i420') setFrameKind('i420');
       presenter?.upload(f);
       presenter?.draw(glCanvas.width, glCanvas.height, v.rx * dpr, v.ry * dpr, v.rw * dpr, v.rh * dpr);
-      setStats((s) => ({ ...s, upload: presenter?.uploadMs ?? 0, render: f.renderUs / 1000 }));
     } else {
       if (frameKind() !== 'canvas') setFrameKind('canvas');
       const ctx = canvas2d.getContext('2d');
@@ -233,8 +171,27 @@ export function Player(): JSX.Element {
     }
     frames++;
     const now = performance.now();
+    noteDraw({
+      seq: f.seq,
+      live: f.kind === 'i420' ? (f.live ?? 0) : 0,
+      width: f.kind === 'i420' ? f.width : f.canvas.width,
+      renderMs: f.kind === 'i420' ? f.renderUs / 1000 : 0,
+      uploadMs: presenter?.uploadMs ?? 0,
+      at: now,
+    });
     if (now - lastFpsT > 500) {
-      setStats((s) => ({ ...s, fps: (frames * 1000) / (now - lastFpsT) }));
+      const fpsNow = (frames * 1000) / (now - lastFpsT);
+      // Only while the overlay is shown: this runs for every frame.
+      if (ui.debugOverlay) {
+        const render = f.kind === 'i420' ? f.renderUs / 1000 : 0;
+        setStats((s) => ({
+          ...s,
+          fps: fpsNow,
+          upload: presenter?.uploadMs ?? 0,
+          render,
+          edit: editLatency()?.p95 ?? 0,
+        }));
+      }
       frames = 0;
       lastFpsT = now;
     }
@@ -255,8 +212,8 @@ export function Player(): JSX.Element {
       // flushed stale lookahead frames, instead of waiting up to 16ms for rAF.
       if (!playing() || flushed) presentOnce();
     });
-    const unMeters = api().onMeters(setMeters);
     raf = requestAnimationFrame(present);
+    onCleanup(registerZone(playerZone(ctx)));
     const fitEv = (): void => resetView();
     window.addEventListener('flickline:player-fit', fitEv);
     const statsTimer = window.setInterval(() => {
@@ -270,7 +227,6 @@ export function Player(): JSX.Element {
     onCleanup(() => {
       ro.disconnect();
       unsub();
-      unMeters();
       cancelAnimationFrame(raf);
       window.clearInterval(statsTimer);
       window.removeEventListener('flickline:player-fit', fitEv);
@@ -298,7 +254,13 @@ export function Player(): JSX.Element {
       (id) => {
         ring.clear();
         lastSeq = -1;
-        void api().sourcePreview(id);
+        const start = id ? sourceStart() : playhead();
+        void switchMonitor(start, api().sourcePreview(id)).then(() => {
+          // The playhead may have been moved in the meantime.
+          if (ui.sourcePreviewId !== id || !project.open) return;
+          if (!id) api().seek(playhead(), false);
+          else if (start) api().seek(start, false);
+        });
       },
       { defer: true },
     ),
@@ -314,448 +276,261 @@ export function Player(): JSX.Element {
     return [(i % cols) * size, top + Math.floor(i / cols) * size, size, size];
   };
 
-  const selected = createMemo((): Clip | undefined => {
-    if (ui.multicamView) return undefined;
-    const id = ui.selection[0];
-    const c = id ? project.clips[id] : undefined;
-    return c && ['media', 'text', 'sticker', 'caption', 'compound'].includes(c.kind.type) ? c : undefined;
-  });
-
-  // Memoize the text measurement key so transform/slider drags never trigger IPC.
-  const selectedTextKey = createMemo((): string | null => {
-    const c = selected();
-    if (!c || (c.kind.type !== 'text' && c.kind.type !== 'caption')) return null;
-    const content = c.kind.type === 'text' ? c.kind.content : c.kind.text;
-    return textMeasureKey(content, c.kind.style, canvasW(), canvasH());
-  });
-
-  // Fetch exact Rust cosmic-text measurements only when text content or style changes.
-  createEffect(
-    on(selectedTextKey, (key) => {
-      if (!key || textMeasureCache.has(key)) return;
-      const c = selected();
-      if (!c || (c.kind.type !== 'text' && c.kind.type !== 'caption')) return;
-      const content = c.kind.type === 'text' ? c.kind.content : c.kind.text;
-      void api()
-        .measureText(content, c.kind.style, canvasW(), canvasH())
-        .then((res) => {
-          if (!res) return;
-          if (textMeasureCache.size > 512) textMeasureCache.clear();
-          textMeasureCache.set(key, res);
-          setMeasureTick((n) => n + 1);
-        })
-        .catch(() => undefined);
-    }),
-  );
-
-  const box = (): Box | null => {
-    // Depend on measureTick so exact Rust text metrics update the gizmo immediately.
-    measureTick();
-    const d = drag();
-    if (d) return d;
-    const c = selected();
-    if (!c) return null;
-    const ph = playhead();
-    if (ph < c.start || ph >= c.start + c.duration) return null;
-    const vis = visual(c);
-    if (!vis) return null;
-    const v = view();
-    const cw = canvasW();
-    const ch = canvasH();
-    const k = v.rw / Math.max(1, cw);
-    const lt = localTime(c);
-    const pos = evalV(vis.position, lt);
-    const scale = evalV(vis.scale, lt);
-    const rot = evalF(vis.rotation, lt);
-    let bw: number;
-    let bh: number;
-    if (c.kind.type === 'media') {
-      const m = project.media[c.kind.media];
-      const rot90 = (c.kind.visual.rotate90 + Math.round((m?.info.rotation ?? 0) / 90)) % 2 === 1;
-      const sw = (m?.info.width || 16) * c.kind.visual.crop.rect.w;
-      const sh = (m?.info.height || 9) * c.kind.visual.crop.rect.h;
-      [bw, bh] = fit(rot90 ? sh : sw, rot90 ? sw : sh, cw, ch);
-    } else if (c.kind.type === 'sticker') {
-      bw = bh = Math.min(cw, ch) * 0.4;
-    } else if (c.kind.type === 'text' || c.kind.type === 'caption') {
-      const content = c.kind.type === 'text' ? c.kind.content : c.kind.text;
-      const st = c.kind.style;
-      const key = textMeasureKey(content, st, cw, ch);
-      const exact = textMeasureCache.get(key);
-      [bw, bh] = exact ?? textBaseFallback(content, st, cw, ch);
+  /** The colour shown at a point, display values 0..1. */
+  const readPixel = (e: PointerEvent): Color | null => {
+    const r = host.getBoundingClientRect();
+    const dpr = pixelRatio();
+    const px = Math.round((e.clientX - r.left) * dpr);
+    const py = Math.round((e.clientY - r.top) * dpr);
+    const inside = (v: number, n: number): number => Math.max(0, Math.min(n - 1, v));
+    let d: ArrayLike<number> | undefined;
+    if (frameKind() === 'canvas') {
+      d = canvas2d.getContext('2d')?.getImageData(inside(px, canvas2d.width), inside(py, canvas2d.height), 1, 1).data;
     } else {
-      [bw, bh] = [cw, ch];
+      // The buffer is gone after it was shown: draw it again, then read.
+      drawCurrent(view());
+      const gl = glCanvas.getContext('webgl2');
+      const buf = new Uint8Array(4);
+      gl?.readPixels(
+        inside(px, glCanvas.width),
+        inside(glCanvas.height - 1 - py, glCanvas.height),
+        1,
+        1,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        buf,
+      );
+      if (gl) d = buf;
     }
-    return {
-      cx: v.rx + v.rw * 0.5 * (1 + pos.x),
-      cy: v.ry + v.rh * 0.5 * (1 + pos.y),
-      w: Math.max(12, bw * Math.abs(scale.x) * k),
-      h: Math.max(12, bh * Math.abs(scale.y) * k),
-      rot,
-    };
+    return d ? { r: (d[0] ?? 0) / 255, g: (d[1] ?? 0) / 255, b: (d[2] ?? 0) / 255, a: 1 } : null;
   };
-
-  const visual = (c: Clip): { position: AnimV; scale: AnimV; rotation: AnimF } | null => {
-    const k = c.kind;
-    return k.type === 'media' ||
-      k.type === 'text' ||
-      k.type === 'sticker' ||
-      k.type === 'caption' ||
-      k.type === 'compound'
-      ? k.visual
-      : null;
-  };
-
-  const sendTransform = rafThrottle(
-    (c: Clip, pos: { x: number; y: number } | null, scale: number | null, rot: number | null) => {
-      const ops: Promise<void>[] = [];
-      if (pos) ops.push(setAnim(c, 'kind.visual.position', pos));
-      if (scale !== null) ops.push(setAnim(c, 'kind.visual.scale', { x: scale, y: scale }));
-      if (rot !== null) ops.push(setAnim(c, 'kind.visual.rotation', rot));
-      void Promise.all(ops);
-    },
-  );
-
-  const startDrag = (e: PointerEvent, mode: 'move' | 'scale' | 'rotate'): void => {
-    const c = selected();
-    const b0 = box();
-    const vis = c ? visual(c) : null;
-    if (!c || !b0 || !vis) return;
+  const picking = (): boolean => ui.eyedropperActive || !!colorRequest();
+  const samplePixel = (e: PointerEvent): boolean => {
+    if (!picking()) return false;
     e.preventDefault();
-    e.stopPropagation();
-    const targetEl = e.currentTarget as Element;
-    targetEl.setPointerCapture(e.pointerId);
-    void beginTxn(mode === 'move' ? 'Move' : mode === 'scale' ? 'Scale' : 'Rotate');
-    const v = view();
-    const rw = Math.max(1, v.rw);
-    const rh = Math.max(1, v.rh);
-    const t = localTime(c);
-    const pStart = evalV(vis.position, t);
-    const pos0 = { x: pStart.x, y: pStart.y };
-    const sStart = evalV(vis.scale, t);
-    const scale0 = { x: sStart.x, y: sStart.y };
-    const x0 = e.clientX;
-    const y0 = e.clientY;
-    const hostR = host.getBoundingClientRect();
-    const cxScreen = hostR.left + b0.cx;
-    const cyScreen = hostR.top + b0.cy;
-    const d0 = Math.hypot(x0 - cxScreen, y0 - cyScreen);
-    const a0 = Math.atan2(y0 - cyScreen, x0 - cxScreen);
-    let finished = false;
-    const move = (ev: PointerEvent): void => {
-      if (mode === 'move') {
-        let px = pos0.x + ((ev.clientX - x0) / rw) * 2;
-        let py = pos0.y + ((ev.clientY - y0) / rh) * 2;
-        const snap = !ev.ctrlKey;
-        const gv = snap && Math.abs(px) < 0.02;
-        const gh = snap && Math.abs(py) < 0.03;
-        if (gv) px = 0;
-        if (gh) py = 0;
-        setGuides({ v: gv, h: gh });
-        setDrag({ ...b0, cx: v.rx + rw * 0.5 * (1 + px), cy: v.ry + rh * 0.5 * (1 + py) });
-        sendTransform(c, { x: px, y: py }, null, null);
-      } else if (mode === 'scale') {
-        const d = Math.hypot(ev.clientX - cxScreen, ev.clientY - cyScreen);
-        const factor = Math.max(0.05 / Math.max(0.01, Math.abs(scale0.x)), d / Math.max(1, d0));
-        const sx = Math.max(0.05, Math.abs(scale0.x) * factor) * (scale0.x < 0 ? -1 : 1);
-        setDrag({
-          ...b0,
-          w: (b0.w * Math.abs(sx)) / Math.max(0.01, Math.abs(scale0.x)),
-          h: (b0.h * Math.abs(sx)) / Math.max(0.01, Math.abs(scale0.x)),
-        });
-        sendTransform(c, null, sx, null);
-      } else {
-        let deg = b0.rot + ((Math.atan2(ev.clientY - cyScreen, ev.clientX - cxScreen) - a0) * 180) / Math.PI;
-        if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
-        setDrag({ ...b0, rot: deg });
-        sendTransform(c, null, null, Math.round(deg * 10) / 10);
-      }
-    };
-    const up = (): void => {
-      if (finished) return;
-      finished = true;
-      targetEl.removeEventListener('pointermove', move as EventListener);
-      targetEl.removeEventListener('pointercancel', up);
-      targetEl.removeEventListener('lostpointercapture', up);
-      window.removeEventListener('pointerup', up);
-      sendTransform.flush();
-      setGuides({ v: false, h: false });
-      void commitTxn().then(() => {
-        setDrag(null);
-      });
-    };
-    targetEl.addEventListener('pointermove', move as EventListener);
-    targetEl.addEventListener('pointercancel', up);
-    targetEl.addEventListener('lostpointercapture', up);
-    window.addEventListener('pointerup', up);
-  };
-
-  const nudge = (e: KeyboardEvent): void => {
-    if (e.code === 'Space' && !e.repeat && document.activeElement === e.currentTarget) {
-      setSpaceDown(true);
-    }
-    const c = selected();
-    const vis = c ? visual(c) : null;
-    if (!c || !vis || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const step = (e.shiftKey ? 10 : 1) * 2;
-    const p = evalV(vis.position, localTime(c));
-    const dx = e.key === 'ArrowLeft' ? -step / canvasW() : e.key === 'ArrowRight' ? step / canvasW() : 0;
-    const dy = e.key === 'ArrowUp' ? -step / canvasH() : e.key === 'ArrowDown' ? step / canvasH() : 0;
-    void setAnim(c, 'kind.visual.position', { x: p.x + dx, y: p.y + dy });
-  };
-
-  const sampleEyedropper = (e: PointerEvent): boolean => {
-    if (!ui.eyedropperActive) return false;
-    const c = selected();
-    if (!c || c.kind.type !== 'media' || !c.kind.chromaKey) {
-      setUi('eyedropperActive', false);
+    const c = readPixel(e);
+    const answer = colorRequest();
+    if (answer) {
+      const at = toCanvas(ctx, e);
+      answer(c && { color: c, at: { x: at.x / canvasW(), y: at.y / canvasH() } });
       return true;
     }
-    const hostR = host.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const px = Math.round((e.clientX - hostR.left) * dpr);
-    const py = Math.round((e.clientY - hostR.top) * dpr);
-    let r = 0;
-    let g = 1;
-    let b = 0;
-    if (frameKind() === 'canvas') {
-      const ctx = canvas2d.getContext('2d');
-      const d = ctx?.getImageData(
-        Math.max(0, Math.min(canvas2d.width - 1, px)),
-        Math.max(0, Math.min(canvas2d.height - 1, py)),
-        1,
-        1,
-      ).data;
-      if (d) {
-        r = srgbToLinear((d[0] ?? 0) / 255);
-        g = srgbToLinear((d[1] ?? 0) / 255);
-        b = srgbToLinear((d[2] ?? 0) / 255);
-      }
-    } else {
-      const gl = glCanvas.getContext('webgl2');
-      if (gl) {
-        const buf = new Uint8Array(4);
-        const gx = Math.max(0, Math.min(glCanvas.width - 1, px));
-        const gy = Math.max(0, Math.min(glCanvas.height - 1, glCanvas.height - 1 - py));
-        gl.readPixels(gx, gy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-        r = srgbToLinear((buf[0] ?? 0) / 255);
-        g = srgbToLinear((buf[1] ?? 0) / 255);
-        b = srgbToLinear((buf[2] ?? 0) / 255);
-      }
-    }
-    void setProp(c, 'kind.chromaKey.color', { r, g, b, a: 1 });
     setUi('eyedropperActive', false);
+    const clip = project.clips[ui.selection[0] ?? ''];
+    if (clip?.kind.type !== 'media' || !clip.kind.chromaKey) return true;
+    // The clip's own colour: what is shown is already keyed and graded.
+    const p = toCanvas(ctx, e);
+    void api()
+      .sampleSourceColor(clip.id, playhead(), p.x / canvasW(), p.y / canvasH())
+      .catch(() => null)
+      .then((s) => {
+        const color = s ? { r: s[0], g: s[1], b: s[2], a: 1 } : c;
+        if (color) void setProp(clip, 'kind.chromaKey.color', color);
+      });
     return true;
   };
 
   const onStageWheel = (e: WheelEvent): void => {
-    if (!e.ctrlKey) return;
+    const r = host.getBoundingClientRect();
+    if (e.ctrlKey) {
+      e.preventDefault();
+      zoomTo(zoom() * Math.exp(-e.deltaY * 0.002), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    } else if (zoom() > 1) {
+      e.preventDefault();
+      const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+      const [lx, ly] = [view().rw / 2, view().rh / 2];
+      const p = pan();
+      setPan({ x: Math.max(-lx, Math.min(lx, p.x - dx)), y: Math.max(-ly, Math.min(ly, p.y - dy)) });
+    }
+  };
+
+  // ------------------------------------------------------------ pointer
+
+  const busy = (): boolean => ui.multicamView || !!ui.sourcePreviewId || !!cropping() || !!pen();
+  /** Grabbing distance around tiny pictures, canvas pixels. */
+  const reach = (): number => 12 / Math.max(1e-6, zoomOf(view()));
+  const under = (p: Vec2): SceneLayer[] => (busy() ? [] : hitLayers(sceneAt(playhead()), p, reach()));
+
+  const onStageMove = (e: PointerEvent): void => {
+    if (e.buttons || busy() || picking()) {
+      setHover(null);
+      return;
+    }
+    const p = toCanvas(ctx, e);
+    if (textSession()?.canvas() && overEditedText(ctx, p)) {
+      setHover(null);
+      setCursor('text');
+      return;
+    }
+    const hits = under(p);
+    const mine = hits.find((l) => ui.selection.includes(l.clip.id));
+    setHover(mine ? null : (hits[0] ?? null));
+    setCursor(hits.length ? 'move' : '');
+  };
+
+  let last = { x: 0, y: 0, t: 0, n: 0 };
+  const startPan = (e: PointerEvent): void => {
     e.preventDefault();
-    const next = Math.max(0.25, Math.min(8, zoom() * Math.exp(-e.deltaY * 0.002)));
-    setZoom(next);
+    const [x0, y0, p0] = [e.clientX, e.clientY, pan()];
+    dragPointer(host, e, {
+      move: (ev) => {
+        panned = true;
+        setPan({ x: p0.x + ev.clientX - x0, y: p0.y + ev.clientY - y0 });
+      },
+      up: () => undefined,
+      cancel: () => setPan(p0),
+    });
+  };
+  const startMarquee = (e: PointerEvent, add: boolean): void => {
+    const from = toCanvas(ctx, e);
+    const [x0, y0] = [e.clientX, e.clientY];
+    const before = add ? [...ui.selection] : [];
+    const scene = busy() ? [] : sceneAt(playhead()).filter((l) => !l.locked);
+    let moved = false;
+    const end = (): void => {
+      setMarquee(null);
+      if (!moved && !add) select([]);
+    };
+    dragPointer(host, e, {
+      move: (ev) => {
+        if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3) return;
+        moved = true;
+        const p = toCanvas(ctx, ev);
+        const b = {
+          x0: Math.min(from.x, p.x),
+          x1: Math.max(from.x, p.x),
+          y0: Math.min(from.y, p.y),
+          y1: Math.max(from.y, p.y),
+        };
+        setMarquee({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 });
+        const hit = scene
+          .filter((l) => {
+            const q = boundsOf([l]);
+            return q.x0 < b.x1 && q.x1 > b.x0 && q.y0 < b.y1 && q.y1 > b.y0;
+          })
+          .map((l) => l.clip.id);
+        const next = [...new Set([...before, ...hit])];
+        if (next.join() !== ui.selection.join()) select(next);
+      },
+      up: end,
+      cancel: end,
+    });
   };
 
   const onStagePointerDown = (e: PointerEvent): void => {
-    if (sampleEyedropper(e)) return;
-    if (spaceDown() || e.button === 1) {
+    if (samplePixel(e)) return;
+    setHover(null);
+    if (spaceDown() || e.button === 1) return startPan(e);
+    if (cropping()) return;
+    const near = Math.hypot(e.clientX - last.x, e.clientY - last.y) < 4;
+    const now = performance.now();
+    const clicks = near && now - last.t < 400 && e.button === 0 ? last.n + 1 : 1;
+    const again = near && now - last.t > 350;
+    last = { x: e.clientX, y: e.clientY, t: now, n: clicks };
+    if (e.button !== 0) return;
+
+    const p = toCanvas(ctx, e);
+    const editing = textSession();
+    if (editing?.canvas()) {
+      const own = selectedLayers()[0];
+      if (own && overEditedText(ctx, p)) {
+        // The rim around the text moves it, the inside belongs to the caret.
+        const rim = !hitLayers([own], p, 0).length;
+        if (rim || e.altKey) startMove(e, ctx, [own], false);
+        else startSelect(e, ctx, clicks);
+        return;
+      }
+      closeText();
+    }
+    root.focus({ preventScroll: true });
+    const add = e.shiftKey || e.ctrlKey;
+    const hits = under(p);
+    const mine = hits.find((l) => ui.selection.includes(l.clip.id));
+    const target = mine ?? hits[0];
+    if (!target) return startMarquee(e, add);
+    if (clicks === 2 && !add && isTextClip(target.clip)) {
       e.preventDefault();
-      host.setPointerCapture(e.pointerId);
-      const x0 = e.clientX;
-      const y0 = e.clientY;
-      const p0 = pan();
-      const move = (ev: PointerEvent): void => {
-        setPan({ x: p0.x + (ev.clientX - x0), y: p0.y + (ev.clientY - y0) });
-      };
-      const up = (): void => {
-        host.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-      };
-      host.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+      const at = offsetAt(target, p);
+      openText(target.clip.id, { canvas: true, ...(at === undefined ? {} : { at }) });
       return;
     }
-    pickLayer(e);
+    if (!mine) select(add ? [...ui.selection, target.clip.id] : [target.clip.id]);
+    startMove(e, ctx, selectedLayers(), e.altKey, () => {
+      if (add) {
+        if (mine) select(ui.selection.filter((id) => id !== target.clip.id));
+      } else if (e.altKey || (mine && again && hits.length > 1)) {
+        // The next picture below the one that is selected.
+        const next = hits[(hits.indexOf(target) + 1) % hits.length];
+        if (next) select([next.clip.id]);
+      } else if (ui.selection.length > 1) select([target.clip.id]);
+    });
   };
 
-  const startMaskDrag = (e: PointerEvent, mode: 'center' | 'size' | 'rotate' | 'feather'): void => {
-    const c = selected();
-    if (!c || c.kind.type !== 'media' || !c.kind.mask) return;
-    const mask = c.kind.mask;
+  const onContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+    if (busy()) return;
+    const hits = under(toCanvas(ctx, e));
+    const target = hits.find((l) => ui.selection.includes(l.clip.id)) ?? hits[0];
+    if (target && !ui.selection.includes(target.clip.id)) select([target.clip.id]);
+    setMenu({ x: e.clientX, y: e.clientY, items: canvasMenu(target, hits) });
+  };
+
+  // ------------------------------------------------------------ keyboard
+
+  // Arrow keys: one undo step per burst.
+  const nudgeKey = {};
+  let nudgeAt = 0;
+  let panned = false;
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.target !== root) return;
+    if (e.key === 'Escape' && pen()) {
+      e.stopPropagation();
+      setPen(null);
+      return;
+    }
+    if (e.key === 'Escape' && picking()) {
+      e.stopPropagation();
+      setUi('eyedropperActive', false);
+      colorRequest()?.(null);
+      return;
+    }
+    if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.shiftKey && (zoom() !== 1 || spaceDown())) {
+      // Held for panning; a short press still plays (see `onKeyUp`).
+      e.preventDefault();
+      if (!e.repeat) {
+        panned = false;
+        setSpaceDown(true);
+      }
+      return;
+    }
+    if (e.ctrlKey || e.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const layers = selectedLayers().filter((l) => !l.locked);
+    if (!layers.length) return;
     e.preventDefault();
     e.stopPropagation();
-    const targetEl = e.currentTarget as Element;
-    targetEl.setPointerCapture(e.pointerId);
-    void beginTxn(`Mask ${mode}`);
-    const t = localTime(c);
-    const v = view();
-    const rw = Math.max(1, v.rw);
-    const rh = Math.max(1, v.rh);
-    const cStart = evalV(mask.center, t);
-    const sStart = evalV(mask.size, t);
-    const c0 = { x: cStart.x, y: cStart.y };
-    const s0 = { x: sStart.x, y: sStart.y };
-    const r0 = evalF(mask.rotation, t);
-    const f0 = evalF(mask.feather, t);
-    const x0 = e.clientX;
-    const y0 = e.clientY;
-    const send = rafThrottle((dx: number, dy: number, shift: boolean) => {
-      if (mode === 'center') {
-        void setAnim(c, 'kind.mask.center', { x: c0.x + (dx / rw) * 2, y: c0.y + (dy / rh) * 2 });
-      } else if (mode === 'size') {
-        void setAnim(c, 'kind.mask.size', {
-          x: Math.max(0.02, Math.min(2, s0.x + (dx / rw) * 2)),
-          y: Math.max(0.02, Math.min(2, s0.y + (dy / rh) * 2)),
-        });
-      } else if (mode === 'rotate') {
-        let deg = r0 + dx * 0.6;
-        if (shift) deg = Math.round(deg / 15) * 15;
-        void setAnim(c, 'kind.mask.rotation', Math.round(deg * 10) / 10);
-      } else {
-        void setAnim(c, 'kind.mask.feather', Math.max(0, Math.min(100, f0 + dy * 0.4)));
-      }
-    });
-    let finished = false;
-    const move = (ev: PointerEvent): void => send(ev.clientX - x0, ev.clientY - y0, ev.shiftKey);
-    const up = (): void => {
-      if (finished) return;
-      finished = true;
-      targetEl.removeEventListener('pointermove', move as EventListener);
-      targetEl.removeEventListener('pointercancel', up);
-      targetEl.removeEventListener('lostpointercapture', up);
-      window.removeEventListener('pointerup', up);
-      send.flush();
-      void commitTxn();
-    };
-    targetEl.addEventListener('pointermove', move as EventListener);
-    targetEl.addEventListener('pointercancel', up);
-    targetEl.addEventListener('lostpointercapture', up);
-    window.addEventListener('pointerup', up);
+    const step = e.shiftKey ? 10 : 1;
+    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+    const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    const { edit, fresh } = burstLive(nudgeKey, t('Move'));
+    if (fresh) nudgeAt = playhead();
+    const s = mergeSteps(
+      ...layers.map((l) => animStep(l.clip, 'kind.visual.position', toPosition(l.cx + dx, l.cy + dy), nudgeAt)),
+    );
+    edit.update(s.commands, { overrides: s.overrides ?? {} });
   };
-
-  const maskOverlay = (): {
-    cx: number;
-    cy: number;
-    rx: number;
-    ry: number;
-    rot: number;
-    feather: number;
-    shape: string;
-  } | null => {
-    const c = selected();
-    if (!c || c.kind.type !== 'media' || !c.kind.mask) return null;
-    const m = c.kind.mask;
-    const t = localTime(c);
-    const ctr = evalV(m.center, t);
-    const sz = evalV(m.size, t);
-    const rot = evalF(m.rotation, t);
-    const feather = evalF(m.feather, t);
-    const v = view();
-    return {
-      cx: v.rx + v.rw * 0.5 * (1 + ctr.x),
-      cy: v.ry + v.rh * 0.5 * (1 + ctr.y),
-      rx: Math.max(8, (sz.x * v.rw) / 2),
-      ry: Math.max(8, (sz.y * v.rh) / 2),
-      rot,
-      feather,
-      shape: m.shape,
-    };
+  const onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code !== 'Space' || !spaceDown()) return;
+    setSpaceDown(false);
+    if (!panned) togglePlay();
   };
-
-  const motionPath = (): { id: string; t: number; x: number; y: number }[] => {
-    const c = selected();
-    const vis = c ? visual(c) : null;
-    if (!c || !vis || (vis.position.keyframes?.length ?? 0) < 2) return [];
-    const v = view();
-    return (vis.position.keyframes ?? []).map((kf) => ({
-      id: kf.id,
-      t: c.start + kf.t,
-      x: v.rx + v.rw * 0.5 * (1 + kf.value.x),
-      y: v.ry + v.rh * 0.5 * (1 + kf.value.y),
-    }));
-  };
-
-  const openInlineText = (): void => {
-    const c = selected();
-    if (!c || c.kind.type !== 'text' || playing()) return;
-    // The editor's placement is captured when it opens, so it stays put (and
-    // keeps the user's typing) even if the playhead or overlays change.
-    setTextEdit({ clipId: c.id, text: c.kind.content, style: inlineStyle() });
-  };
-
-  const commitInlineText = (): void => {
-    const ed = textEdit();
-    setTextEdit(null);
-    if (!ed) return;
-    const c = project.clips[ed.clipId];
-    if (c && c.kind.type === 'text' && c.kind.content !== ed.text) {
-      void setProp(c, 'kind.content', ed.text);
-    }
-  };
-  // Leaving the clip (selection change, playback) commits what was typed.
+  // A nudge belongs to its clips: selecting others ends it.
   createEffect(
-    on([() => ui.selection[0], playing], ([id, isPlaying]) => {
-      const ed = textEdit();
-      if (ed && (id !== ed.clipId || isPlaying)) commitInlineText();
-    }),
+    on(
+      () => ui.selection.join(),
+      () => endBurst(nudgeKey),
+      { defer: true },
+    ),
   );
-
-  const sourceAsset = () => (ui.sourcePreviewId ? project.media[ui.sourcePreviewId] : undefined);
-
-  const pickLayer = (e: MouseEvent): void => {
-    const v = view();
-    const hostR = host.getBoundingClientRect();
-    const x = ((e.clientX - hostR.left - v.rx) / v.rw) * 2 - 1;
-    const y = ((e.clientY - hostR.top - v.ry) / v.rh) * 2 - 1;
-    const selectFrom = (f: FrameEval): void => {
-      const visuals = f.layers.filter((l): l is { type: 'visual' } & VisualLayer => l.type === 'visual').reverse();
-      const hit = visuals.find(
-        (l) =>
-          Math.abs(x - l.transform.position.x) < Math.abs(l.transform.scale.x) &&
-          Math.abs(y - l.transform.position.y) < Math.abs(l.transform.scale.y),
-      );
-      if (hit) setUi('selection', [hit.clip]);
-    };
-    const ph = playhead();
-    const ver = project.version;
-    const cached = evaluated();
-    if (cached && cached.ver === ver && cached.t === ph) {
-      selectFrom(cached.frame);
-      return;
-    }
-    void api()
-      .evaluate(ph)
-      .then((frame) => {
-        setEvaluated({ ver, t: ph, frame });
-        selectFrom(frame);
-      });
-  };
-
-  const ratioMenu = (e: MouseEvent): void => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setMenu({
-      x: r.left - 60,
-      y: r.top - 340,
-      items: RATIOS.map((x) => ({
-        label: x.label,
-        checked: project.settings?.canvas.preset === x.id,
-        action: () => {
-          const s = project.settings;
-          if (!s) return;
-          const short = Math.min(s.canvas.width, s.canvas.height);
-          const rv = RATIO_VALUE[x.id];
-          const even = (n: number): number => Math.round(n / 2) * 2;
-          const size = rv
-            ? rv >= 1
-              ? { width: even(short * rv), height: short }
-              : { width: short, height: even(short / rv) }
-            : { width: s.canvas.width, height: s.canvas.height };
-          void run({ type: 'setProjectSettings', settings: { ...s, canvas: { ...size, preset: x.id } } });
-        },
-      })),
-    });
-  };
 
   const hamburger = (e: MouseEvent): void => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -764,21 +539,26 @@ export function Player(): JSX.Element {
       y: r.bottom + 4,
       items: [
         {
-          label: 'Preview quality',
+          label: t('Preview quality'),
           submenu: (['full', 'half', 'quarter'] as const).map((q) => ({
-            label: capitalize(q),
+            label: t(capitalize(q)),
             checked: ui.quality === q,
             action: () => setUi('quality', q),
           })),
         },
-        { label: 'Safe zones', checked: ui.safeZones, action: () => setUi('safeZones', !ui.safeZones) },
         {
-          label: 'Grid (rule of thirds)',
+          label: t('Compare before and after color'),
+          checked: ui.compare !== null,
+          action: () => setUi('compare', ui.compare === null ? 0.5 : null),
+        },
+        { label: t('Safe zones'), checked: ui.safeZones, action: () => setUi('safeZones', !ui.safeZones) },
+        {
+          label: t('Grid (rule of thirds)'),
           checked: ui.gridOverlay,
           action: () => setUi('gridOverlay', !ui.gridOverlay),
         },
         {
-          label: 'Performance overlay',
+          label: t('Performance overlay'),
           checked: ui.debugOverlay,
           action: () => setUi('debugOverlay', !ui.debugOverlay),
         },
@@ -786,149 +566,72 @@ export function Player(): JSX.Element {
     });
   };
 
-  const activeRatioLabel = (): string => {
-    const preset = project.settings?.canvas.preset ?? 'original';
-    return RATIOS.find((r) => r.id === preset)?.label ?? preset;
-  };
-
-  const totalDur = (): number => sourceAsset()?.info.duration ?? duration();
-  const scrubPct = (): number => {
-    const d = totalDur();
-    return d > 0 ? Math.max(0, Math.min(1, playhead() / d)) : 0;
-  };
-  const onScrubDown = (e: PointerEvent): void => {
-    const d = totalDur();
-    if (d <= 0) return;
-    const bar = e.currentTarget as HTMLElement;
-    bar.setPointerCapture(e.pointerId);
-    if (playing()) pause();
-    const update = (clientX: number, scrub: boolean): void => {
-      const r = bar.getBoundingClientRect();
-      const frac = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
-      seek(Math.round(frac * d), scrub);
-    };
-    update(e.clientX, true);
-    const move = (ev: PointerEvent): void => update(ev.clientX, true);
-    const up = (ev: PointerEvent): void => {
-      bar.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      update(ev.clientX, false);
-    };
-    bar.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-
-  const zoomMenu = (e: MouseEvent): void => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setMenu({
-      x: r.left,
-      y: r.top - 175,
-      items: [
-        { label: 'Fit', checked: zoom() === 1 && pan().x === 0 && pan().y === 0, action: resetView },
-        { label: '50%', checked: Math.abs(zoom() - 0.5) < 0.01, action: () => setZoom(0.5) },
-        { label: '100%', checked: Math.abs(zoom() - 1) < 0.01, action: () => setZoom(1) },
-        { label: '150%', checked: Math.abs(zoom() - 1.5) < 0.01, action: () => setZoom(1.5) },
-        { label: '200%', checked: Math.abs(zoom() - 2) < 0.01, action: () => setZoom(2) },
-      ],
-    });
-  };
-
-  const meterBars = (level: number): number => Math.min(5, Math.max(0, Math.round(Math.pow(level, 0.55) * 5)));
-
-  const inlineStyle = (): JSX.CSSProperties => {
-    const c = selected();
-    const b = box();
-    // Centered on the text box and slightly larger, so it fully covers the
-    // rendered text while editing; grows with the content.
-    const base: JSX.CSSProperties = {
-      left: `${b?.cx ?? 0}px`,
-      top: `${b?.cy ?? 0}px`,
-      'min-width': `${Math.max(120, (b?.w ?? 120) + 24)}px`,
-      'min-height': `${Math.max(32, (b?.h ?? 40) + 12)}px`,
-      'max-width': `${Math.max(200, view().rw - 16)}px`,
-      transform: `translate(-50%, -50%) rotate(${b?.rot ?? 0}deg)`,
-      display: 'flex',
-      'align-items': 'center',
-      'justify-content': 'center',
-    };
-    if (c && c.kind.type === 'text') {
-      const v = view();
-      const k = v.rw / Math.max(1, canvasW());
-      const ref = Math.min(canvasW(), canvasH()) / 1080;
-      const sc = evalV(c.kind.visual.scale, localTime(c)).x;
-      base['font-family'] = cssFontFamily(c.kind.style.fontFamily);
-      base['font-size'] = `${Math.max(12, Math.min(72, c.kind.style.fontSize * ref * k * Math.abs(sc)))}px`;
-      base['font-weight'] = c.kind.style.bold ? 700 : 400;
-      base['font-style'] = c.kind.style.italic ? 'italic' : 'normal';
-      base['text-align'] = c.kind.style.align;
-    }
-    return base;
-  };
-
   return (
     <div
+      ref={root}
       class={`player ${ui.fullscreen ? 'fullscreen' : ''}`}
       tabIndex={0}
-      onKeyDown={nudge}
-      onKeyUp={(e) => {
-        if (e.code === 'Space') setSpaceDown(false);
-      }}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
+      onBlur={() => setSpaceDown(false)}
     >
       <div class="panel-title">
-        <Show when={sourceAsset()} fallback={<>{t('player')}</>}>
+        <Show when={sourceAsset()} fallback={<>{t('Player')}</>}>
           {(asset) => (
             <span class="src-banner">
-              <span class="badge-src">Source</span>
+              <span class="badge-src">{t('Source')}</span>
               <span class="trunc">{asset().name}</span>
               <button
                 class="chip"
-                onClick={() => {
-                  const a = asset();
-                  setUi('sourcePreviewId', null);
-                  void addMedia(a);
-                }}
-              >
-                Insert
-              </button>
-              <button
-                class="chip"
-                title="Close preview and return to timeline"
+                title={t('Close preview and return to timeline')}
                 onClick={() => {
                   setUi('sourcePreviewId', null);
                   setUi('mediaSelection', []);
                 }}
               >
-                <Icon name="X" size={11} /> Close
+                <Icon name="X" size={11} /> {t('Close')}
               </button>
             </span>
           )}
         </Show>
-        <span class="dim-pill mono" title="Canvas dimensions and frame rate">
-          {canvasW()}×{canvasH()} · {Math.round(fpsValue(fps()) * 100) / 100}fps
+        <span class="dim-pill mono" title={t('Canvas dimensions and frame rate')}>
+          {t('{width}×{height} · {fps}fps', {
+            width: canvasW(),
+            height: canvasH(),
+            fps: Math.round(fpsValue(fps()) * 100) / 100,
+          })}
         </span>
         <Show when={zoom() !== 1}>
-          <span class="zoom-badge mono" onClick={resetView} title="Reset zoom (Alt+Shift+Z)">
+          <span class="zoom-badge mono" onClick={resetView} title={t('Reset zoom (Alt+Shift+Z)')}>
             {Math.round(zoom() * 100)}%
           </span>
         </Show>
-        <span style={{ 'margin-left': 'auto' }} />
+        <span style={{ 'margin-inline-start': 'auto' }} />
         <Show when={project.multicam.length > 0}>
           <button
             class={`chip angles-btn ${ui.multicamView ? 'on' : ''}`}
-            title="Angle viewer (Alt+Shift+V): show all camera angles, press 1–9 to cut"
+            title={t('Angle viewer (Alt+Shift+V): show all camera angles, press 1–9 to cut')}
             onClick={() => toggleMulticamView()}
           >
-            <Icon name="LayoutGrid" size={12} /> Angles
+            <Icon name="LayoutGrid" size={12} /> {t('Angles')}
           </button>
         </Show>
-        <button class="icon-btn" aria-label="Player menu" onClick={hamburger}>
+        <button class="icon-btn" aria-label={t('Player menu')} onClick={hamburger}>
           <Icon name="Menu" />
         </button>
       </div>
       <div
-        class={`stage ${ui.eyedropperActive ? 'eyedropper' : spaceDown() ? 'panning' : ''}`}
+        class={`stage ${picking() ? 'eyedropper' : spaceDown() ? 'panning' : ''}`}
         ref={host}
+        style={{ cursor: picking() || spaceDown() ? undefined : cursor() || undefined }}
         onPointerDown={onStagePointerDown}
+        onPointerMove={onStageMove}
+        onPointerLeave={() => setHover(null)}
+        onMouseDown={(e) => {
+          // The canvas text field keeps the keyboard; the stage never scrolls.
+          if (textSession()?.canvas() || e.button === 1) e.preventDefault();
+        }}
+        onContextMenu={onContextMenu}
         onWheel={onStageWheel}
       >
         <canvas ref={glCanvas} style={{ display: frameKind() === 'i420' ? 'block' : 'none' }} />
@@ -966,7 +669,7 @@ export function Player(): JSX.Element {
                         width: `${r()[2] * 100}%`,
                         height: `${r()[3] * 100}%`,
                       }}
-                      title={`Cut to ${ang.name} (${i() + 1})`}
+                      title={t('Cut to {name} ({i})', { name: ang.name, i: i() + 1 })}
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1029,189 +732,48 @@ export function Player(): JSX.Element {
               class="safe"
             />
           </Show>
-          <Show when={guides().v}>
-            <line
-              x1={view().rx + view().rw / 2}
-              y1={view().ry}
-              x2={view().rx + view().rw / 2}
-              y2={view().ry + view().rh}
-              class="guide"
-            />
+          {/* While the timeline shows another moment the handles would be in the wrong place. */}
+          <Show when={skim() === null}>
+            <Show when={!cropping()} fallback={<CropOverlay ctx={ctx} bar={host} />}>
+              <MotionPath ctx={ctx} />
+              <Show when={!pen()}>
+                <Gizmo ctx={ctx} hover={hover()} />
+                <CornerPins ctx={ctx} />
+              </Show>
+              <MaskOverlay ctx={ctx} />
+            </Show>
           </Show>
-          <Show when={guides().h}>
-            <line
-              x1={view().rx}
-              y1={view().ry + view().rh / 2}
-              x2={view().rx + view().rw}
-              y2={view().ry + view().rh / 2}
-              class="guide"
-            />
-          </Show>
-          <Show when={!playing() && motionPath().length >= 2}>
-            <polyline
-              points={motionPath()
-                .map((p) => `${p.x},${p.y}`)
-                .join(' ')}
-              class="motion-path"
-            />
-            <For each={motionPath()}>
-              {(p) => (
-                <circle
-                  cx={p.x}
-                  cy={p.y}
-                  r={4.5}
-                  class="motion-dot"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    seek(p.t);
-                  }}
-                />
-              )}
-            </For>
-          </Show>
-          <Show when={!playing() && !textEdit() && box()}>
-            {(b) => (
-              <g transform={`translate(${b().cx} ${b().cy}) rotate(${b().rot})`}>
+          <Show when={marquee()}>
+            {(m) => {
+              const a = (): Vec2 => toStage(view(), m());
+              return (
                 <rect
-                  x={-b().w / 2}
-                  y={-b().h / 2}
-                  width={b().w}
-                  height={b().h}
-                  class="bbox"
-                  onPointerDown={(e) => startDrag(e, 'move')}
-                  onDblClick={openInlineText}
+                  class="marquee"
+                  x={a().x}
+                  y={a().y}
+                  width={m().w * zoomOf(view())}
+                  height={m().h * zoomOf(view())}
                 />
-                <For
-                  each={
-                    [
-                      [-1, -1],
-                      [1, -1],
-                      [-1, 1],
-                      [1, 1],
-                    ] as const
-                  }
-                >
-                  {([sx, sy]) => (
-                    <circle
-                      cx={(sx * b().w) / 2}
-                      cy={(sy * b().h) / 2}
-                      r={5}
-                      class="handle"
-                      onPointerDown={(e) => startDrag(e, 'scale')}
-                    />
-                  )}
-                </For>
-                <g
-                  transform={`translate(0 ${b().h / 2 + 22})`}
-                  class="rotate"
-                  onPointerDown={(e) => startDrag(e, 'rotate')}
-                >
-                  <circle r={9} />
-                  <path d="M -4 -1 A 4 4 0 1 1 1 4" fill="none" stroke="#111" stroke-width="1.6" />
-                </g>
-              </g>
-            )}
-          </Show>
-          <Show when={!playing() && maskOverlay()}>
-            {(m) => (
-              <g transform={`translate(${m().cx} ${m().cy}) rotate(${m().rot})`}>
-                <Show
-                  when={m().shape === 'circle'}
-                  fallback={
-                    <rect
-                      x={-m().rx}
-                      y={-m().ry}
-                      width={m().rx * 2}
-                      height={m().ry * 2}
-                      class="mask-outline"
-                      onPointerDown={(e) => startMaskDrag(e, 'center')}
-                    />
-                  }
-                >
-                  <ellipse
-                    rx={m().rx}
-                    ry={m().ry}
-                    class="mask-outline"
-                    onPointerDown={(e) => startMaskDrag(e, 'center')}
-                  />
-                </Show>
-                <circle
-                  cx={m().rx}
-                  cy={m().ry}
-                  r={5}
-                  class="mask-handle"
-                  onPointerDown={(e) => startMaskDrag(e, 'size')}
-                />
-                <circle
-                  cx={0}
-                  cy={-m().ry - 16}
-                  r={5}
-                  class="mask-handle"
-                  onPointerDown={(e) => startMaskDrag(e, 'rotate')}
-                />
-                <polygon
-                  points={`0,${m().ry + 10 + m().feather * 0.4} -5,${m().ry + 18 + m().feather * 0.4} 5,${m().ry + 18 + m().feather * 0.4}`}
-                  class="mask-feather"
-                  onPointerDown={(e) => startMaskDrag(e, 'feather')}
-                />
-              </g>
-            )}
+              );
+            }}
           </Show>
         </svg>
-        <Show when={textEdit()?.clipId}>
-          <div
-            class="inline-text-edit"
-            dir="auto"
-            contentEditable="plaintext-only"
-            spellcheck={false}
-            role="textbox"
-            aria-multiline="true"
-            aria-label="Edit text"
-            ref={(el) => {
-              el.innerText = textEdit()?.text ?? '';
-              onCleanup(() => {
-                // Unmounted without a blur (WebKit): keep what was typed.
-                if (textEdit()) commitInlineText();
-              });
-              requestAnimationFrame(() => {
-                el.focus();
-                const r = document.createRange();
-                r.selectNodeContents(el);
-                const sel = window.getSelection();
-                sel?.removeAllRanges();
-                sel?.addRange(r);
-              });
-            }}
-            style={textEdit()?.style}
-            onInput={(e) => {
-              const ed = textEdit();
-              if (ed) setTextEdit({ ...ed, text: e.currentTarget.innerText.replace(/\n$/, '') });
-            }}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === 'Escape') setTextEdit(null);
-              else if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                commitInlineText();
-              }
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-            onBlur={commitInlineText}
-          />
-          <div
-            class="inline-text-hint"
-            style={{
-              left: textEdit()?.style.left,
-              top: `calc(${String(textEdit()?.style.top ?? '0px')} - ${String(textEdit()?.style['min-height'] ?? '32px')} / 2)`,
-            }}
-          >
-            Enter to apply · Shift+Enter new line · Esc to cancel
-          </div>
-        </Show>
+        <TextEditor ctx={ctx} />
+        <CompareLine ctx={ctx} />
         <Show when={ui.debugOverlay}>
           <div class="debug mono">
-            fps {stats().fps.toFixed(1)} · upload {stats().upload.toFixed(2)} ms · render {stats().render.toFixed(2)} ms
-            · ring {ring.length} · drop {stats().dropped} · xrun {stats().underruns}
+            {t(
+              'fps {stats} · upload {stats2} ms · render {stats3} ms · edit p95 {stats4} ms · ring {ring} · drop {dropped} · xrun {underruns}',
+              {
+                stats: stats().fps.toFixed(1),
+                stats2: stats().upload.toFixed(2),
+                stats3: stats().render.toFixed(2),
+                stats4: stats().edit.toFixed(0),
+                n: ring.length,
+                dropped: stats().dropped,
+                underruns: stats().underruns,
+              },
+            )}
           </div>
         </Show>
         <Show when={sourceAsset()?.kind === 'audio'}>
@@ -1221,11 +783,11 @@ export function Player(): JSX.Element {
             </div>
             <div class="audio-preview-name">{sourceAsset()?.name}</div>
             <div class="audio-preview-meta mono muted">
-              {formatTimecode(playhead(), fps())} / {formatTimecode(sourceAsset()?.info.duration ?? 0, fps())}
+              {formatTimecode(monitorTime(), fps())} / {formatTimecode(sourceAsset()?.info.duration ?? 0, fps())}
             </div>
             <div class="audio-preview-actions">
               <button class="btn primary sm" onClick={togglePlay}>
-                <Icon name={playing() ? 'Pause' : 'Play'} size={13} /> {playing() ? 'Pause' : 'Play'}
+                <Icon name={playing() ? 'Pause' : 'Play'} size={13} /> {playing() ? t('Pause') : t('Play')}
               </button>
               <button
                 class="btn sm"
@@ -1234,10 +796,10 @@ export function Player(): JSX.Element {
                   setUi('mediaSelection', []);
                 }}
               >
-                <Icon name="X" size={13} /> Close preview
+                <Icon name="X" size={13} /> {t('Close preview')}
               </button>
             </div>
-            <div class="audio-preview-hint muted">Tap the item again to hide preview</div>
+            <div class="audio-preview-hint muted">{t('Tap the item again to hide preview')}</div>
           </div>
         </Show>
         <Show when={!Object.keys(project.clips).length && !sourceAsset()}>
@@ -1245,118 +807,17 @@ export function Player(): JSX.Element {
             <span class="empty-dims mono">
               {canvasW()} × {canvasH()} ({activeRatioLabel()})
             </span>
-            <span>Import media and drag it to the timeline</span>
+            <span>{t('Import media and drag it to the timeline')}</span>
           </div>
         </Show>
       </div>
-      <div class="pscrub" onPointerDown={onScrubDown} title="Scrub playback">
-        <div class="pscrub-ticks" />
-        <div class="pscrub-fill" style={{ width: `${scrubPct() * 100}%` }} />
-        <div class="pscrub-head" style={{ left: `${scrubPct() * 100}%` }} />
-      </div>
-      <div class="pfooter">
-        <div class="pleft">
-          <Show
-            when={tcEdit()}
-            fallback={
-              <span class="tc cur mono" title="Click to type a timecode" onClick={() => setTcEdit(true)}>
-                {formatTimecode(playhead(), fps())}
-              </span>
-            }
-          >
-            <input
-              class="tc-input mono"
-              ref={(el) => setTimeout(() => el.select(), 0)}
-              value={formatTimecode(playhead(), fps())}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === 'Enter') {
-                  const v = parseTimecode(e.currentTarget.value, fps());
-                  if (v !== null) seek(v);
-                  setTcEdit(false);
-                } else if (e.key === 'Escape') setTcEdit(false);
-              }}
-              onBlur={() => setTcEdit(false)}
-            />
-          </Show>
-          <span class="tc-sep muted">/</span>
-          <span class="tc mono muted">{formatTimecode(totalDur(), fps())}</span>
-          <div class="pmeters" title="Audio output level">
-            <div class="pmeter-col">
-              <For each={[4, 3, 2, 1, 0]}>
-                {(idx) => (
-                  <span
-                    class={`seg ${idx < meterBars(meters().peakL) ? (idx >= 4 ? 'hot' : idx >= 3 ? 'warn' : 'on') : ''}`}
-                  />
-                )}
-              </For>
-            </div>
-            <div class="pmeter-col">
-              <For each={[4, 3, 2, 1, 0]}>
-                {(idx) => (
-                  <span
-                    class={`seg ${idx < meterBars(meters().peakR) ? (idx >= 4 ? 'hot' : idx >= 3 ? 'warn' : 'on') : ''}`}
-                  />
-                )}
-              </For>
-            </div>
-          </div>
-        </div>
-        <div class="pcenter">
-          <button
-            class="icon-btn"
-            aria-label="Previous frame"
-            title="Previous frame (Left)"
-            onClick={() => stepFrames(-1)}
-          >
-            <Icon name="SkipBack" size={14} />
-          </button>
-          <button
-            class="icon-btn play-btn"
-            aria-label={playing() ? 'Pause' : 'Play'}
-            title="Play / Pause (Space)"
-            onClick={togglePlay}
-          >
-            <Icon name={playing() ? 'Pause' : 'Play'} size={17} />
-          </button>
-          <button class="icon-btn" aria-label="Next frame" title="Next frame (Right)" onClick={() => stepFrames(1)}>
-            <Icon name="SkipForward" size={14} />
-          </button>
-        </div>
-        <div class="pright">
-          <button
-            class="chip"
-            title="Preview quality"
-            onClick={() =>
-              setUi('quality', ui.quality === 'full' ? 'half' : ui.quality === 'half' ? 'quarter' : 'full')
-            }
-          >
-            {ui.quality === 'full' ? 'Full' : ui.quality === 'half' ? 'Half' : '¼'}
-          </button>
-          <button class="chip mono" title="Preview zoom" onClick={zoomMenu}>
-            {zoom() === 1 ? 'Fit' : `${Math.round(zoom() * 100)}%`}
-          </button>
-          <button class="chip" title="Canvas aspect ratio" onClick={ratioMenu}>
-            {activeRatioLabel()}
-          </button>
-          <button
-            class={`icon-btn ${ui.gridOverlay ? 'active' : ''}`}
-            aria-label="Grid"
-            title="Grid (rule of thirds)"
-            onClick={() => setUi('gridOverlay', !ui.gridOverlay)}
-          >
-            <Icon name="Grid3x3" size={15} />
-          </button>
-          <button
-            class="icon-btn"
-            aria-label="Fullscreen"
-            title="Fullscreen (Ctrl+Shift+F)"
-            onClick={() => setUi('fullscreen', !ui.fullscreen)}
-          >
-            <Icon name={ui.fullscreen ? 'Minimize2' : 'Maximize2'} size={15} />
-          </button>
-        </div>
-      </div>
+      <TransportBar
+        source={sourceAsset()}
+        zoom={zoom()}
+        panned={pan().x !== 0 || pan().y !== 0}
+        onZoom={(z) => zoomTo(z)}
+        onFit={resetView}
+      />
       <Show when={menu()}>{(m) => <Menu x={m().x} y={m().y} items={m().items} onClose={() => setMenu(null)} />}</Show>
     </div>
   );

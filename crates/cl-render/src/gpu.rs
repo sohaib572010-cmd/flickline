@@ -31,6 +31,8 @@ pub enum AdapterPref {
     #[default]
     Auto,
     LowPower,
+    /// No graphics driver at all, if the system can do that.
+    Software,
     Named(String),
 }
 
@@ -39,6 +41,7 @@ impl AdapterPref {
         match s.trim().to_ascii_lowercase().as_str() {
             "" | "auto" => Self::Auto,
             "low-power" | "integrated" => Self::LowPower,
+            "software" => Self::Software,
             _ => Self::Named(s.to_owned()),
         }
     }
@@ -71,8 +74,9 @@ fn rank(a: &wgpu::Adapter, pref: &AdapterPref) -> i32 {
     let info = a.get_info();
     let backend = if info.backend == wgpu::Backend::Vulkan { 100 } else { 0 };
     let ty = match (pref, info.device_type) {
-        (AdapterPref::LowPower, wgpu::DeviceType::IntegratedGpu) => 50,
-        (AdapterPref::LowPower, wgpu::DeviceType::DiscreteGpu) => 40,
+        (AdapterPref::Software, wgpu::DeviceType::Cpu) => 200,
+        (AdapterPref::LowPower | AdapterPref::Software, wgpu::DeviceType::IntegratedGpu) => 50,
+        (AdapterPref::LowPower | AdapterPref::Software, wgpu::DeviceType::DiscreteGpu) => 40,
         (_, wgpu::DeviceType::DiscreteGpu) => 50,
         (_, wgpu::DeviceType::IntegratedGpu) => 40,
         (_, wgpu::DeviceType::VirtualGpu) => 20,

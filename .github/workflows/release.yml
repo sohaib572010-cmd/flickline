@@ -19,7 +19,7 @@ on:
       tag:
         description: "Release tag (e.g. v0.1.3)"
         required: true
-        default: "v0.1.4"
+        default: "v1.0.0"
       publish:
         description: "Publish the GitHub release (otherwise only build artifacts)"
         type: boolean
@@ -369,13 +369,25 @@ jobs:
 
           Fast, 100% offline multi-track video editor built with Rust + `wgpu` and SolidJS + Tauri 2. Includes video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, 51 GPU effects, 42 transitions, 39 3D LUT filters, full color grading, styled text & captions, light & dark themes, and hardware-accelerated export.
 
-          ### Highlights in v0.1.4
-          - **In-app updates.** When a new version is released, Flickline now offers **Update now**: it downloads the update, verifies its cryptographic signature, saves your project, installs it and restarts — no browser, no re-downloading the whole app by hand.
-            - Supported for the **Windows installer**, the **AppImage**, and the **.deb** / **.rpm** packages (the system packages ask for your password to install).
-            - Portable `.tar.gz` / `.zip` builds and Flatpak keep the previous behaviour (open the download page).
-          - Updates are signed; Flickline refuses any download whose signature does not match its built-in public key, or which was signed for a different version.
+          ### Highlights in v1.0.0
+          Editing, text, sound and export are rebuilt for speed and precision.
 
-          > **Upgrading from v0.1.3 or earlier:** download v0.1.4 once from the table below. From v0.1.4 on, future versions install from inside the app.
+          - **Instant editing.** Drags, sliders and typing show at once, and each is a single undo step.
+          - **Text on the canvas.** Write and style text directly on the picture, also when it is turned or right-to-left.
+          - **Timeline tools.** Ripple, roll, slip and slide, J and L cuts, solo, marker lists, compounds that open in place, and a source monitor with insert and overwrite.
+          - **Audio.** Mixer with equaliser, compressor, reverb, ducking and voice-over takes.
+          - **Visuals.** Mask lists, drawn masks, track mattes, corner pin, shapes, scopes, pan and zoom, smooth slow motion.
+          - **Export.** A background queue, more formats and more hardware encoders.
+          - **Workflow.** OpenTimelineIO, FCPXML and EDL, project packages, command palette, workspaces, second player window.
+          - **Language and accessibility.** Arabic interface, keyboard access to clips, interface size, safe mode and diagnostics.
+
+          ### Before you update
+          - **Projects saved by v1.0.0 cannot be opened by v0.1.5 or earlier.** The file from before is kept as `project.v1.json`.
+          - Some clips may look different: alignment of several text lines, speech bubbles, crop angles, image canvas backgrounds and curves per clip are now drawn, and text turned by 90 degrees is no longer squashed.
+          - Files with several sound tracks play the first one. Proxies are made automatically for heavy files (change this in the project settings).
+          - The interface follows the system language.
+
+          > **Updating:** v0.1.4 and later can install this version from inside the app (Windows installer, AppImage, .deb, .rpm). From v0.1.3 or earlier, and for the portable and Flatpak builds, download it from the table below.
 
           ### Direct One-Click Downloads
 

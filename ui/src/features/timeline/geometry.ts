@@ -15,8 +15,21 @@ export interface LayoutTrack {
   kind: TrackKind;
   isMain: boolean;
   y: number;
+  /** Height of the clips. */
   h: number;
+  /** Open keyframe lanes below the clips. */
+  lanes?: number;
+  /** A track that a running gesture would make: only a line until then. */
+  virtual?: boolean;
 }
+
+/** Height of one keyframe lane. */
+export const LANE_H = 18;
+export const MIN_TRACK_H = 24;
+export const MAX_TRACK_H = 160;
+
+/** Height of a row with its keyframe lanes. */
+export const rowH = (t: Pick<LayoutTrack, 'h' | 'lanes'>): number => t.h + (t.lanes ?? 0) * LANE_H;
 
 export interface LayoutClip {
   id: string;
@@ -42,7 +55,7 @@ export function trackHeight(kind: TrackKind, isMain: boolean): number {
  * (CapCut keeps the main track near the middle with room above).
  */
 export function layoutTracks(
-  tracks: { id: string; kind: TrackKind; isMain: boolean }[],
+  tracks: { id: string; kind: TrackKind; isMain: boolean; height?: number | null; lanes?: number }[],
   viewportH: number,
   scrollY: number,
 ): { tracks: LayoutTrack[]; contentH: number } {
@@ -50,10 +63,11 @@ export function layoutTracks(
   let y = 0;
   let mainY = 0;
   for (const t of tracks) {
-    const h = trackHeight(t.kind, t.isMain);
+    const h = t.height ? Math.max(MIN_TRACK_H, Math.min(MAX_TRACK_H, t.height)) : trackHeight(t.kind, t.isMain);
     if (t.isMain) mainY = y;
-    out.push({ id: t.id, kind: t.kind, isMain: t.isMain, y, h });
-    y += h + TRACK_GAP;
+    const row: LayoutTrack = { id: t.id, kind: t.kind, isMain: t.isMain, y, h, lanes: t.lanes ?? 0 };
+    out.push(row);
+    y += rowH(row) + TRACK_GAP;
   }
   const contentH = y;
   const avail = viewportH - RULER_H;
@@ -177,4 +191,13 @@ export function rulerStep(pxPerSec: number, fpsValue: number): { major: number; 
   const minorCandidates = steps.filter((s) => s < major && s * pxPerSec >= 9);
   const minor = minorCandidates.find((s) => Math.abs(major / s - Math.round(major / s)) < 1e-6) ?? major;
   return { major, minor };
+}
+
+/** Wheel movement in pixels, whatever unit the device reports it in. */
+export function wheelDelta(
+  e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'>,
+  page: { w: number; h: number },
+): { x: number; y: number } {
+  const [kx, ky] = e.deltaMode === 1 ? [16, 16] : e.deltaMode === 2 ? [page.w, page.h] : [1, 1];
+  return { x: e.deltaX * kx, y: e.deltaY * ky };
 }

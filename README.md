@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  Multi-track timeline with main-track magnet and linkage, keyframes, 51 GPU effects, 42 transitions, 39 LUT filters, color grading (Basic / HSL / Curves / Color Wheels), masks, chroma key, styled text &amp; captions (SRT/VTT/LRC), speed curves, voice effects, EBU R128 loudness normalization, video stabilization, multi-camera editing, scene-change splitting, silence removal, audio noise reduction, light &amp; dark themes, and hardware-accelerated export.<br />
+  Multi-track timeline with ripple, roll, slip and slide tools, linked sound, a source monitor, keyframes, 51 GPU effects, 42 transitions, 39 LUT filters, color grading with scopes, masks, mattes, chroma key, text written directly on the canvas, captions (SRT/VTT/LRC), speed curves, an audio mixer with effects and ducking, video stabilization, multi-camera editing, background export with hardware encoding, OpenTimelineIO / FCPXML / EDL, and an English and Arabic interface.<br />
   <strong>No account. No cloud. No AI bloat. No telemetry.</strong>
 </p>
 
@@ -139,12 +139,16 @@ Switch seamlessly between **Dark**, **Light**, and **Match system** themes from 
 
 ## Highlights
 
+- **Live Editing**: dragging, sliders and typing are drawn at once and rendered while you move; one gesture is one undo step.
+- **Text on the Canvas**: double-click and type, with styles per word, Arabic and other right-to-left scripts, and the exact line breaks of the export.
+- **Linked Timeline Editing**: ripple, roll, slip, slide, J and L cuts, markers, solo, compounds that open in place, and a source monitor for three-point editing.
+- **Mixer**: faders, equaliser, compressor, reverb and more per clip or track, ducking under speech, voice-over takes.
+- **Export Queue**: exports run in the background while you go on editing.
 - **Video Stabilization**: one-time camera-motion analysis per clip, smooth or tripod-lock modes with automatic edge cropping — applied live on the GPU in preview and export.
 - **Multi-Camera Editing**: sync angles by audio, timeline position or first frame; cut between angles with keys 1–9 (even during playback) in a live angle viewer, with one continuous master audio track.
 - **Smart Editing Tools**: split clips at scene changes, remove silences with ripple delete (jump cuts), and reduce hiss/hum/room noise on voice recordings.
-- **Light & Dark Themes**: follows the system or pick one in Settings / the top bar.
-
-- **Rust + `wgpu` Compositor**: Vulkan / OpenGL GPU rendering pipeline with WGSL shaders for effects, transitions, masks, chroma key, and color grading (`crates/cl-render`).
+- **Your Interface**: light and dark themes, size 80–150 %, English and Arabic, command palette, changeable shortcuts.
+- **Rust + `wgpu` Compositor**: Vulkan / OpenGL GPU rendering pipeline (DirectX 12 on Windows) with WGSL shaders for effects, transitions, masks, chroma key, and color grading (`crates/cl-render`).
 - **Precision Timeline**: Flick-based exact timing (no floating-point drift), main-track magnet & A/V linkage, ripple/roll/slip trimming, filmstrip thumbnails, real-time audio waveforms, markers, compound clips, and diff-based undo/redo (`crates/cl-model`).
 - **Real-Time Audio Engine**: Lock-free multi-track mixer, real-time device playback via `cpal` (PipeWire/ALSA), time-stretch with pitch preservation, voice FX, 36 bundled CC0 sound effects, beat detection, and EBU R128 loudness normalization (`crates/cl-audio`).
 - **Headless CLI**: Scriptable `flickline-cli` for probing media, assembling projects, rendering single GPU frames, proxy generation, benchmarking, and headless video export (`crates/cl-cli`).
@@ -159,7 +163,7 @@ Contributions of all kinds are warmly welcome! Whether you are testing packages 
 ### How You Can Help
 
 - **Test Across Linux & Windows:** Try the Linux AppImage, `.deb`, `.rpm`, and portable `.tar.gz`, or the Windows installer/portable zip on your machine (Ubuntu, Debian, Fedora, Arch, Manjaro, openSUSE, Linux Mint, Pop!_OS, NixOS, Void, Gentoo, Windows 10/11, etc.) and [open an Issue](https://github.com/sohaib572010-cmd/flickline/issues) if you encounter packaging, dependency, audio, or desktop-integration problems.
-- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / VAAPI) behave differently across vendors and graphics APIs (Vulkan / DirectX 12 / OpenGL, Wayland / X11). Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
+- **Test Across GPUs & Drivers (NVIDIA, AMD, Intel):** GPU compositing (`wgpu`) and hardware-accelerated export (NVENC / Quick Sync / AMF / VAAPI) behave differently across vendors and graphics APIs (Vulkan / DirectX 12 / OpenGL, Wayland / X11). Reports from **NVIDIA**, **AMD**, and **Intel** hardware are especially valuable — please include your OS/distro, GPU model, driver version, display server (if Linux), and the output of `flickline-cli adapters`.
 - **Submit Pull Requests:** Bug fixes, performance improvements, new WGSL effects or transitions, UI/UX polish, packaging recipes (e.g. AUR / Flatpak / Nix), and documentation improvements are all welcome via [Pull Requests](https://github.com/sohaib572010-cmd/flickline/pulls).
 
 Before opening a PR, please check that formatting, lints, and tests pass (see [Tests & Verification](#tests--verification) below).
@@ -238,6 +242,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo nextest run --workspace           # or: cargo test --workspace
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 scripts/e2e/run.sh                      # UI regression suite in offscreen WebKitGTK
+scripts/verify-export.py                # exports a 60 s showcase project in every format and measures the files
 
 # Tauri shell checks
 cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test

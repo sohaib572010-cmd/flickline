@@ -66,19 +66,42 @@ export function resolve(chord: string, active: Context[]): string | null {
   return best;
 }
 
+/** Input types that take typed text (a range or checkbox does not). */
+const TEXT_INPUTS = new Set(['text', 'search', 'number', 'email', 'url', 'password', 'tel', '']);
+
+/** Whether typing goes into this element. */
+export function isTextField(el: Element | null): boolean {
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable) return true;
+  return el.tagName === 'INPUT' && TEXT_INPUTS.has((el.getAttribute('type') ?? '').toLowerCase());
+}
+
+/** Chords a text field handles itself: clipboard, undo, selection, word movement. */
+const FIELD_CHORDS = /^Ctrl\+(Shift\+)?(A|C|V|X|Z|Y|Left|Right|Up|Down|Home|End|Backspace|Delete)$/;
+/** Keys that operate a focused slider, list or tab. */
+const WIDGET_KEYS = /^(Shift\+|Ctrl\+)?(Left|Right|Up|Down|Home|End|PageUp|PageDown)$/;
+const WIDGET =
+  'input[type=range], select, [role=slider], [role=listbox], [role=menu], [role=tablist], [role=spinbutton]';
+
 /** Global keydown handler. `contexts` returns the currently active contexts. */
 export function installKeyHandler(contexts: () => Context[]): () => void {
   const onKey = (e: KeyboardEvent): void => {
-    const target = e.target as HTMLElement | null;
-    const typing =
-      !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    if (e.defaultPrevented || e.isComposing) return;
+    const target = e.target instanceof Element ? e.target : null;
     const chord = chordOf(e);
     if (!chord) return;
-    const active = contexts();
-    if (typing && !chord.startsWith('Ctrl') && chord !== 'Esc') return;
-    if (active.includes('dialog') && chord !== 'Esc' && !chord.startsWith('Ctrl')) return;
+    let active = contexts();
+    if (isTextField(target)) {
+      if (chord !== 'Esc' && (!chord.startsWith('Ctrl') || FIELD_CHORDS.test(chord))) return;
+      // Ctrl+S, Ctrl+E… still work; clip commands never fire from a text field.
+      if (chord !== 'Esc') active = active.filter((c) => c === 'global' || c === 'dialog');
+    } else if (WIDGET_KEYS.test(chord) && target?.closest(WIDGET)) return;
+    // Enter presses the focused button.
+    if (chord === 'Enter' && target?.closest('button, a[href]')) return;
     const id = resolve(chord, active);
     if (!id) return;
+    // Nothing behind an open dialog is edited.
+    if (active.includes('dialog') && chord !== 'Esc' && id !== 'file.save') return;
     const c = commands.get(id);
     if (!c || (c.enabled && !c.enabled())) return;
     e.preventDefault();

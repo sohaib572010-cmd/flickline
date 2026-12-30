@@ -4,7 +4,7 @@ use crate::cli::{ffprobe, run};
 use crate::{MediaError, Result};
 use cl_core::color::{ColorRange, Transfer, YuvMatrix};
 use cl_core::{Rational, Time};
-use cl_model::{MediaKind, ProbeInfo, VideoColor};
+use cl_model::{AudioStream, MediaKind, ProbeInfo, VideoColor};
 use serde_json::Value;
 use std::path::Path;
 
@@ -14,6 +14,19 @@ const IMAGE_EXT: [&str; 21] = [
 ];
 const STILL_FAST_EXT: [&str; 12] =
     ["png", "jpg", "jpeg", "jfif", "bmp", "tif", "tiff", "ico", "qoi", "tga", "ppm", "pgm"];
+
+const AV_EXT: [&str; 44] = [
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "mpg", "mpeg", "m2v", "mts", "m2ts", "ts", "mxf", "wmv", "asf", "flv",
+    "f4v", "3gp", "3g2", "ogv", "vob", "dv", "y4m", "mjpeg", "mjpg", "rm", "rmvb", "divx", "mp3", "wav", "flac", "aac",
+    "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3", "amr", "caf", "mka", "weba",
+];
+
+/// Whether the file's name says it is a picture, a sound or a video. Used
+/// when a whole folder is imported.
+pub fn looks_like_media(path: &Path) -> bool {
+    let ext = path.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
+    IMAGE_EXT.contains(&ext.as_str()) || AV_EXT.contains(&ext.as_str())
+}
 
 fn probe_image_fast(path: &Path, ext: &str, file_size: u64) -> Option<(MediaKind, ProbeInfo)> {
     let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
@@ -144,6 +157,16 @@ pub fn probe(path: &Path) -> Result<(MediaKind, ProbeInfo)> {
     }
     if let Some(s) = audio {
         info.has_audio = true;
+        info.audio_streams = streams
+            .iter()
+            .filter(|s| s["codec_type"] == "audio")
+            .map(|s| AudioStream {
+                codec: s["codec_name"].as_str().unwrap_or_default().to_owned(),
+                channels: s["channels"].as_u64().unwrap_or(2) as u16,
+                language: s["tags"]["language"].as_str().map(str::to_owned),
+                title: s["tags"]["title"].as_str().map(str::to_owned),
+            })
+            .collect();
         info.audio_codec = s["codec_name"].as_str().map(str::to_owned);
         info.sample_rate = s["sample_rate"].as_str().and_then(|r| r.parse().ok()).unwrap_or(48_000);
         info.channels = s["channels"].as_u64().unwrap_or(2) as u16;

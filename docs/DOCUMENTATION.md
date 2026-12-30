@@ -13,17 +13,18 @@ Flickline is a fast, offline, GPU-accelerated non-linear video editor for Linux 
 1. [Design Principles](#1-design-principles)
 2. [Installation & Platform Support](#2-installation--platform-support)
 3. [Features & User Guide](#3-features--user-guide)
-   - [Project Hub, Themes, Autosave & Crash Recovery](#31-project-hub-themes-autosave--crash-recovery)
-   - [Multi-Track Timeline & Smart Editing](#32-multi-track-timeline--smart-editing)
-   - [Video Stabilization & Multi-Camera Editing](#33-video-stabilization--multi-camera-editing)
-   - [GPU Effects & Transitions](#34-gpu-effects--transitions)
-   - [Color Grading & 3D LUT Filters](#35-color-grading--3d-lut-filters)
-   - [Typography, Multilingual Text, Stickers & Captions](#36-typography-multilingual-text-stickers--captions)
-   - [Masks, Chroma Key & Compositing](#37-masks-chroma-key--compositing)
-   - [Keyframes, Motion Paths, Motion Blur & Animations](#38-keyframes-motion-paths-motion-blur--animations)
-   - [Speed Controls & Time Manipulation](#39-speed-controls--time-manipulation)
-   - [Real-Time Audio Engine, Noise Reduction, Voiceover & Sound Effects](#310-real-time-audio-engine-noise-reduction-voiceover--sound-effects)
-   - [Export & Hardware Acceleration](#311-export--hardware-acceleration)
+   - [Projects, Themes, Language & Safety](#31-projects-themes-language--safety)
+   - [Timeline & Editing](#32-timeline--editing)
+   - [Source Monitor & Media](#33-source-monitor--media)
+   - [Stabilization & Multi-Camera](#34-stabilization--multi-camera)
+   - [Effects, Transitions & Clip Animations](#35-effects-transitions--clip-animations)
+   - [Colour](#36-colour)
+   - [Text, Stickers, Shapes & Captions](#37-text-stickers-shapes--captions)
+   - [Compositing](#38-compositing)
+   - [Speed](#39-speed)
+   - [Sound](#310-sound)
+   - [Export & Interchange](#311-export--interchange)
+   - [Help & Diagnostics](#312-help--diagnostics)
 4. [System Architecture](#4-system-architecture)
    - [High-Level Data Flow](#41-high-level-data-flow)
    - [Workspace & Crate Map](#42-workspace--crate-map)
@@ -41,7 +42,7 @@ Flickline is a fast, offline, GPU-accelerated non-linear video editor for Linux 
 
 ## 1. Design Principles
 
-- **100% Offline & Privacy-First:** Every project, media file, cache, autosave, and export remains strictly on local storage. Flickline makes zero network calls during editing or export.
+- **100% Offline & Privacy-First:** Every project, media file, cache, autosave, and export remains strictly on local storage. Flickline makes no network calls during editing or export; the only one it makes is the update check, which can be switched off in Settings.
 - **Frame-Exact Timing:** All timeline positions, durations, and keyframes are stored as integer **flicks** ($1\text{ second} = 705{,}600{,}000\text{ flicks}$), cleanly dividing every standard video frame rate (23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120 fps) and audio sample rate (44.1 kHz, 48 kHz, 96 kHz) with zero floating-point drift.
 - **Rust Owns the Heavy Lifting:** Decoding, frame caching, GPU compositing, audio mixing, persistence, and export execute entirely in native Rust threads; the SolidJS frontend acts as a thin, responsive view over an authoritative Rust model.
 - **Predictable Performance:** Bounded caches, automatic hardware decoding for heavy sources, off-main-thread I/O, virtualized Canvas2D timeline rendering, lock-free real-time audio ring buffers, and explicit latency budgets keep scrubbing and playback fluid even on large timelines.
@@ -87,104 +88,92 @@ Prebuilt on Ubuntu 22.04 LTS (`glibc 2.35`) for broad compatibility across moder
 
 ## 3. Features & User Guide
 
-### 3.1 Project Hub, Themes, Autosave & Crash Recovery
+### 3.1 Projects, Themes, Language & Safety
 
-- **Clean Project Hub:** Single streamlined toolbar with search, sorting, grid/list view toggle, quick media import, and **New project** with aspect/canvas presets (16:9, 9:16, 1:1, 4:3, custom). Drag and drop media files directly onto the hub to create a project immediately.
-- **Light & Dark Themes:** Full tokenized **Dark**, **Light**, and **Match system** themes — switchable from the top bar toggle or **Settings → General**, with the virtualized timeline canvas, controls, and dialogs all adapting seamlessly.
-- **Atomic Persistence:** Projects are stored as versioned JSON with schema migration support, written atomically via temp-file rename so interrupted writes never corrupt project files.
-- **Autosave & Rotating Backups:** Periodic background autosaves and rotating snapshots protect work in progress; unclean shutdowns offer one-click crash recovery on reopen.
-- **Missing Media Relinking:** If source files move or are renamed, the Relink dialog automatically searches candidate directories and restores references cleanly.
-- **Cover Picker:** Capture any timeline frame or select a custom image as the project cover thumbnail.
+- **Project hub:** search, sorting, grid/list view, canvas presets (16:9, 9:16, 1:1, 4:3, 21:9, 4K), a trash for deleted projects, and a tutorial project. Drop media files on the hub to create a project.
+- **Themes and size:** dark, light or following the system; interface size 80–150 %.
+- **Language:** English and Arabic. Arabic mirrors the window; the timeline, player and timecodes keep running from left to right. By default the language follows the system (**Settings → General → Language**).
+- **Command palette (`Ctrl+K`):** find any command, clip, media file, effect, filter, transition or sticker by name.
+- **Autosave and backups:** projects are versioned JSON, written by temp-file rename. Backups rotate and can be opened from the menu. After a crash the newest intact state is opened.
+- **Missing media:** the Relink dialog searches folders for moved files. Export refuses with a list of what is missing.
+- **Packaging:** copy a project with its media, fonts, LUTs and stickers to a folder or a single archive.
+- **Notes, history, workspaces:** notes per project, an edit history to step through, saved panel layouts, and the player in a window of its own for a second screen.
 
-### 3.2 Multi-Track Timeline & Smart Editing
+### 3.2 Timeline & Editing
 
-- **Virtualized Canvas2D Renderer:** 3-layer composited timeline canvas (`background`, `content`, `overlay`) with vertical track culling, transition culling, ruler glyph atlas caching, and clip label sprite caching — maintaining smooth 60+ fps interaction even at 1,000 clips across 20 tracks.
-- **Main-Track Magnet & A/V Linkage:** Toggleable magnetic primary storyline (`P`), snapping (`N`), linked audio/video clip movement (`` ` ``), and playhead axis locking (`S`).
-- **Precision Trimming & Clip Tools:** Split (`Ctrl+B`), split across all tracks (`Ctrl+Shift+B`), delete left/right of playhead (`Q` / `W`), ripple delete (`Shift+Delete`), ripple/roll/slip trims, clip enable/disable (`V`), grouping (`Ctrl+G`), and nested compound clips (`Alt+G` / `Alt+Shift+G`).
-- **Smart Editing Tools:**
-  - **Split at Scene Changes:** Analyzes visual cut points on a downscaled video stream and splits the clip at every detected scene boundary in a single undoable transaction.
-  - **Remove Silences:** Detects quiet spans via audio silence analysis and ripple-deletes dead air with configurable padding in one undo step — ideal for fast jump-cut editing of talking-head videos and podcasts.
-- **Visual Media Aids:** Filmstrip video thumbnails, real-time audio waveforms, playhead scrub grains, timeline markers (`M`), and source media preview before inserting onto the timeline.
-- **Copy/Paste Attributes & Presets:** Copy visual, color, audio, or effect parameters between clips (`Ctrl+Shift+C` / `Ctrl+Shift+V`), apply adjustments across clips, and save reusable custom presets.
-- **Diff-Based Undo/Redo:** Every mutation emits an inverse patch (`ADR-0013`), supporting transaction grouping for continuous slider drags and instant undo/redo (`Ctrl+Z` / `Ctrl+Shift+Z`).
+- **Tools:** select (`A`), split (`B`), ripple (`R`), roll (`T`), slip (`Y`), slide (`U`) and hand (`H`). Every drag shows its result while dragging and is one undo step; `Esc` cancels it.
+- **Linked sound:** picture and separated sound stay in sync through every timing edit. Hold `Alt` to edit one alone (J and L cuts). Clips out of sync show by how many frames.
+- **Main-track magnet (`P`), snapping (`N`), linkage (`` ` ``)** and the time axis under the pointer (`S`).
+- **Tracks:** reorder by dragging, rename, resize, lock, hide, mute, solo.
+- **Range edits:** lift (`;`) and extract (`'`) the in/out range, delete left/right of the playhead (`Q` / `W`), close gaps, fit a clip to the range.
+- **Compounds (`Alt+G`):** double-click one to edit inside it; the path above the timeline leads back.
+- **Markers:** on the timeline and on clips, with name, colour, note and length; list and export as chapters.
+- **Smart editing:** split at scene changes, remove silences, and cut to the beat, each in one undo step.
+- **Attributes:** choose which attributes to paste (`Ctrl+Alt+V`) or remove (`Ctrl+Alt+X`).
 
-### 3.3 Video Stabilization & Multi-Camera Editing
+### 3.3 Source Monitor & Media
 
-- **Video Stabilization:**
-  - Enable **Stabilize** under the **Video → Basic** Inspector panel to run a one-time, cached camera-motion analysis per source file (block matching with robust similarity transform estimation).
-  - Choose between **Smooth** (Gaussian camera-path smoothing with adjustable smoothness 0–100%) and **Lock camera (tripod)** modes, with **Auto crop edges** to eliminate black borders automatically.
-  - Stabilization runs live as a GPU source pre-transform in `cl-render`, applying identically in both real-time preview and final export.
-- **Multi-Camera Editing:**
-  - Select two or more video clips on the timeline or in the media bin and create a **Multicam clip**, synced automatically by **audio** (FFT cross-correlation of onset envelopes), **timeline position**, or **first frame**.
-  - Open the live **Angle viewer** (`Alt+Shift+V`) to monitor all camera angles simultaneously in a grid.
-  - Cut between angles at the playhead using number keys **`1`–`9`** — even live during playback — while preserving one continuous master audio track.
+- Double-click a file in the bin to open it in the source monitor. Mark in and out (`I` / `O`), then insert (`,`), overwrite (`.`) or append (`Shift+E`). The marked part is what gets added, also by dragging. Marked parts can be kept as subclips.
+- Folders, labels, sorting and search in the bin; import of whole folders and numbered picture sequences.
+- **Proxies:** made automatically for heavy files, always, or never (project settings). Export always uses the originals.
 
-### 3.4 GPU Effects & Transitions
+### 3.4 Stabilization & Multi-Camera
 
-All visual effects and transitions are authored as modular **WGSL shaders + JSON parameter manifests** (`ADR-0010`) and execute directly on the GPU inside the `wgpu` compositor:
+- **Stabilize** (*Video → Basic*): one motion analysis per file, then smooth or tripod mode with automatic edge cropping, live on the GPU.
+- **Multicam:** sync angles by sound, timeline position or first frame, watch them in the angle viewer (`Alt+Shift+V`) and cut with `1`–`9`, also during playback.
 
-- **Real Compositor Thumbnails:** Effect, transition, and filter browser previews are rendered by the actual `wgpu` compositor using a frame from the open project's own footage (or a procedural sample scene when empty) and cached on disk — what you see in the browser matches what renders on the timeline.
-- **51 Built-in Video Effects** organized into categories: *Blur, Distortion, Glitch, Lens, Light, Nature, Party,* and *Retro*. Every parameter supports live preview sliders and keyframe animation.
-- **42 Built-in Transitions** across *3D, Blur, Camera, Wipe, Slide,* and *Light* categories, applied cleanly at clip boundaries with adjustable duration.
-- **Adjustment & Effect Tracks:** Apply effects and color grades non-destructively across multiple underlying tracks.
+### 3.5 Effects, Transitions & Clip Animations
 
-### 3.5 Color Grading & 3D LUT Filters
+- **51 effects** and **42 transitions** as WGSL shaders with JSON manifests (`ADR-0010`). Thumbnails are rendered with your own footage. Effects apply to video, stickers, compounds, and to everything below on an effect track.
+- Transitions have a length, an easing and a position at the cut, and can cross-fade the sound. `Ctrl+Shift+D` adds the default one.
+- **62 clip animations** (*In*, *Out*, *Combo*), **pan and zoom** with start and end frame, and motion blur per clip.
 
-Color processing runs in linear **`Rgba16Float`** precision with HDR highlight knee tone-mapping:
+### 3.6 Colour
 
-- **Basic Tone Controls:** Exposure, contrast, brightness, highlights, shadows, whites, blacks, temperature, tint, saturation, vibrance, sharpness, fade, and vignette.
-- **8-Band HSL:** Independent hue, saturation, and luminance controls across eight color ranges.
-- **RGB & Luma Curves:** Interactive spline curve editor for master luminance and individual Red, Green, and Blue channels.
-- **Color Wheels:** 4-way **Lift / Gamma / Gain / Offset** color wheels for cinematic balance.
-- **39 Built-in Procedural 3D LUT Filters** (`33×33×33` trilinear interpolation) across *Featured, Life, Food, Film, Retro, B&W,* and *Cinematic* categories, plus **custom `.cube` LUT import** with intensity control.
+- Exposure to vignette, 8-band HSL, RGB and luma curves, lift/gamma/gain/offset wheels, 39 built-in filters, custom `.cube` LUTs.
+- **Scopes:** waveform, RGB parade, vectorscope and histogram beside the player.
+- **Grading:** compare before and after with a wipe (`Alt+C`), copy and paste a grade, keep versions, switch or reset each section, and adjustment layers.
 
-### 3.6 Typography, Multilingual Text, Stickers & Captions
+### 3.7 Text, Stickers, Shapes & Captions
 
-- **Native Text Shaping (`cosmic-text` + `swash`):** Full Unicode layout with bidirectional (BiDi) and complex script shaping (`Shaping::Advanced`) supporting Latin, Arabic, Hebrew, Cyrillic, Greek, Devanagari, Thai, CJK, Japanese, and Korean.
-- **Rich Text Styling:** Euclidean Distance Transform (EDT) crisp outlines/strokes, outer glow, drop shadows, background boxes, gradients, **44 style presets**, **40 per-glyph/block text animations**, **12 text templates**, and **12 speech bubbles**.
-- **Font Management:** 14 bundled open-source font families (`assets/fonts/`, including Inter, Montserrat, Roboto, Cairo, and Noto Color Emoji COLRv1) plus full system font discovery, script filtering, favorites, recents, live font reload, and custom `.ttf` / `.otf` / `.ttc` import. Bundled faces take precedence over same-family system fonts for consistent rendering across machines.
-- **Inline On-Canvas Editing:** Double-click any text layer directly inside the player canvas to edit text in place, alongside interactive transform gizmos.
-- **Stickers:** 297 built-in color emoji & vector stickers (rendered consistently with bundled COLRv1 Noto Color Emoji on all platforms) plus custom image/SVG/GIF/WebP sticker import.
-- **Timed Captions:** Dedicated captions track, searchable list editor with find & replace, automatic legacy character encoding detection (`chardetng`), and **SRT / VTT / LRC** import and native save-dialog export.
+- **Write on the canvas:** double-click text and type. Caret, selection and line breaks come from the renderer, so the picture does not change when you finish. Works on turned text, with right-to-left scripts and input methods.
+- **Style any part of a text:** font, size, colour, bold and more per selection. Wrap width, line and letter spacing, alignment, curve, stroke, glow, shadow, background, 12 bubbles, 44 styles, 40 animations, 12 templates.
+- **Fonts:** 14 bundled families, system fonts, and import of `.ttf`, `.otf`, `.ttc`, with filters per script.
+- **Stickers:** 297 built in, or your own PNG, SVG, GIF, WebP. Drag them where they should go; guides and snapping help align them. Move, scale, turn, group, and keyframe a path.
+- **Shapes and generators:** rectangle, ellipse, triangle, polygon, star, heart, line, arrow and full backgrounds, with solid or gradient fill.
+- **Captions:** a list editor with search and replace, splitting and merging, shared style, and SRT / VTT / LRC import and export.
 
-### 3.7 Masks, Chroma Key & Compositing
+### 3.8 Compositing
 
-- **17 Blend Modes:** Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge, Color Burn, Hard Light, Soft Light, Difference, Exclusion, Hue, Saturation, Color, Luminosity, and Add.
-- **6 SDF Masks:** Split/Linear, Mirror, Circle/Ellipse, Rectangle, Heart, and Star masks with feathering, inversion, corner radius, rotation, and **draggable on-canvas handles** directly in the player.
-- **Chroma Key:** GPU green/blue/custom-color keying with an interactive **on-canvas eyedropper**, strength, spill suppression, and shadow preservation.
-- **Player Tools:** Zoom (`Ctrl`+wheel), pan (`Space`+drag), interactive transform/crop gizmos, safe-zone guides, alignment grids, aspect ratio presets, preview quality selector, and fullscreen playback (`Ctrl+Shift+F`).
+- 17 blend modes, a list of masks per clip (split, mirror, circle, rectangle, heart, star, drawn path) that add, subtract or intersect, track mattes, chroma key with eyedropper, corner pin, crop with straightening, and a canvas background per clip.
+- **Keyframes** for position, scale, rotation, opacity, crop, colour, volume and effects, with an easing editor, a keyframe panel (`Alt+K`) and motion paths on the canvas.
 
-### 3.8 Keyframes, Motion Paths, Motion Blur & Animations
+### 3.9 Speed
 
-- **Full Property Keyframing:** Animate position, scale, rotation, opacity, crop, color parameters, audio volume, and effect parameters with Linear, Hold, Ease In/Out, and Cubic Bézier interpolation.
-- **Keyframe Graph Panel (`Alt+K`):** Inspect and fine-tune timing curves and jump between keyframes (`Alt+J` / `Alt+L`).
-- **On-Canvas Spatial Motion Paths:** Visualize and manipulate clip trajectories directly in the preview viewport.
-- **Per-Clip Motion Blur:** Configurable shutter angle (`0°–720°`) using 9-sample additive accumulation in `Rgba16Float` across keyframed transforms and clip animations.
-- **62 Clip Animations:** Ready-to-use *In*, *Out*, and *Combo* entrance/exit presets.
+- Constant speed with or without pitch, speed curves that may be split, reverse, freeze frames.
+- Slow motion by repeating, blending, or **smooth** in-between pictures computed once per clip.
+- **Rendered ranges:** render a heavy part of the timeline in advance for playing.
 
-### 3.9 Speed Controls & Time Manipulation
+### 3.10 Sound
 
-- **Constant Speed:** Adjust playback rate with automatic optional pitch preservation via WSOLA time-stretching.
-- **Speed Curves:** Interactive variable-speed ramp editor for smooth slow-motion and speed-up transitions.
-- **Reverse, Freeze Frame & Frame Blending:** Reverse clips, insert freeze frames at the playhead, and enable optical/frame blending for smoother slow motion.
+- **Mixer:** faders, pan, meters, mute and solo per track, and a master bus.
+- **Effects:** equaliser, compressor, limiter, gate, de-esser, reverb, delay, pitch, noise reduction, 10 voice presets. **Ducking** lowers music under speech.
+- Volume lines with keyframes on the clip, fades with shapes, cross-fades at cuts, choice of the sound track inside a file, stereo waveforms.
+- **Voice-over:** records while the timeline plays, places the take exactly, and keeps several takes.
+- Loudness measuring and normalising (EBU R128), beat detection, 36 CC0 sound effects.
 
-### 3.10 Real-Time Audio Engine, Noise Reduction, Voiceover & Sound Effects
+### 3.11 Export & Interchange
 
-- **Lock-Free Multi-Track Mixer (`cl-audio`):** Real-time audio rendering fed to `cpal` (PipeWire/ALSA on Linux, WASAPI on Windows) via a lock-free `rtrb` ring buffer with runtime output device switching and 30 Hz live stereo VU metering.
-- **Audio Noise Reduction:** Built-in STFT spectral-gating denoiser with minimum-statistics noise-floor estimation, upward-only frequency smoothing, and attack/release gain smoothing — reduces hiss, hum, fan, and room noise in real time during both preview and export (adjustable 0–100% strength in the Audio Inspector).
-- **Audio DSP:** Keyframed volume automation, equal-power fades, stereo pan, soft limiter, WSOLA pitch-preserving time-stretch (active up to 2× shuttle speed), and **10 Voice Changer presets**.
-- **Analysis Tools:** One-click **EBU R128 loudness measurement & normalization** (`ebur128`) and **spectral-flux beat detection** (`realfft`) for rhythmic cut alignment.
-- **Audio Extraction & Separation:** Detach audio from video clips (`Ctrl+Shift+S`) or export standalone WAV audio tracks.
-- **Voiceover Recorder:** Built-in microphone recording (`cpal` input) with device selection, 3-second countdown, and live input level monitoring.
-- **36 Built-in Sound Effects:** Studio-mastered 48 kHz 16-bit PCM WAV effects (*Transitions, Impacts, UI & Clicks, Alerts, Foley, Celebration, Playful*), embedded directly in the binary under **CC0 1.0**.
+- **Video:** H.264, HEVC, AV1, VP9, ProRes (also with transparency) in MP4, MOV, WebM and MKV. **Others:** GIF and moving WebP, picture sequences, sound only, a single frame as PNG/JPEG.
+- **Hardware encoding:** NVENC, Quick Sync, AMF, VAAPI and Media Foundation. Each is tried on this computer first; if one fails, software takes over.
+- Quality by level, bit rate or target file size; presets for common platforms, and your own.
+- **Export queue:** exports run in the background while you go on editing, one after another, and survive a restart. A finished file replaces an old one only at the end, so cancelling never harms it.
+- **Interchange:** save and open OpenTimelineIO, save FCPXML and EDL. What a format cannot hold is listed.
 
-### 3.11 Export & Hardware Acceleration
+### 3.12 Help & Diagnostics
 
-- **Video Codecs & Containers:** H.264, H.265/HEVC, AV1, VP9, Apple ProRes, and animated GIF across `.mp4`, `.mov`, `.webm`, and `.gif`.
-- **Resolutions & Frame Rates:** Presets from 480p through 4K (plus custom dimensions), standard frame rates (24–60 fps), bitrate presets and custom CBR/VBR control.
-- **Hardware Encoding & Decoding:** Automatic runtime probing for **NVIDIA NVENC** (`h264_nvenc`, `hevc_nvenc`, `av1_nvenc`) and Linux **VAAPI** (`h264_vaapi`, `hevc_vaapi`, `av1_vaapi`) with seamless software encoder fallback (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `prores_ks`). Hardware video decoding is applied automatically for heavy sources (e.g. 4K / 10-bit HEVC).
-- **Export Ranges & Still Frames:** Export the full timeline, In/Out range, selected clips only, or capture lossless PNG / JPEG still frames.
-- **Live Feedback:** Real-time file size estimation, bounded 8-frame async encoder writer queue, progress bar with cancel support, and post-export *Open Folder* / *Play* actions.
+- **Help → Diagnostics** shows versions, graphics card, encoders and the log, and copies them without file paths.
+- **Safe mode** starts after two crashes in a row: software rendering and default settings, your own settings stay untouched.
 
 ---
 
@@ -255,6 +244,9 @@ All major architectural decisions are recorded as Architecture Decision Records 
 - **Custom Binary Preview Transport (`ADR-0007`):** Rendered frames are converted on the GPU to I420 (1.5 bytes/pixel vs. 4 bytes/pixel RGBA) and streamed via `cl-frame://localhost/next?after=<seq>` (or `http://cl-frame.localhost/...` on Windows WebView2) directly into a WebGL2 YUV presenter, avoiding Base64/JSON serialization overhead and achieving 440 MB/s (142 fps at 1080p) inside WebKitGTK.
 - **Authoritative Model & Diff-Based Undo (`ADR-0005`, `ADR-0013`):** The Rust model validates every edit and returns compact forward/inverse patches; the UI mirrors state reactively without duplicating domain logic.
 - **FFmpeg Subprocess & Optional Native Backend (`ADR-0004`):** Uses external `ffmpeg`/`ffprobe` binaries over pipes (system FFmpeg on Linux; bundled shared FFmpeg next to `flickline.exe` on Windows), with an optional `--features native` flag for in-process `libav*` linking.
+- **Live Edits (`ADR-0018`):** Gestures and typing are drawn from an overlay in the same frame and committed as one command on release.
+- **Text Pipeline (`ADR-0019`):** The renderer owns text layout; the canvas editor draws caret and selection from it.
+- **Linked Editing (`ADR-0020`) and Schema 2 (`ADR-0021`):** Linked clips are kept in sync by the model; projects have a new schema number.
 - **Typed IPC Contract (`ADR-0012`, `ADR-0017`):** Specta generates TypeScript definitions from Rust structs; CI enforces zero drift via `cargo run -q -p cl-bindings -- --check`.
 
 ---
@@ -263,69 +255,149 @@ All major architectural decisions are recorded as Architecture Decision Records 
 
 Flickline ships with a customizable keymap supporting **Flickline Default**, **Premiere-like**, and **Final Cut-like** presets (configurable in **Shortcuts**, `Ctrl+/`).
 
-### General & File
+### General & Editing
 
 | Action | Shortcut |
 |---|---|
 | New project | `Ctrl+N` |
 | Import media | `Ctrl+I` |
-| Save project | `Ctrl+S` |
-| Export video | `Ctrl+E` |
-| Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y` |
-| Cut / Copy / Paste / Duplicate | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Ctrl+D` |
-| Copy / Paste clip attributes | `Ctrl+Shift+C` / `Ctrl+Shift+V` |
-| Select all / Deselect | `Ctrl+A` / `Esc` or `Alt+X` |
-| Settings / Shortcuts | `Ctrl+,` / `Ctrl+/` |
-| Return to Home / Quit | `Ctrl+Alt+Q` / `Ctrl+Q` |
+| Save | `Ctrl+S` |
+| Export | `Ctrl+E` |
+| Undo | `Ctrl+Z` |
+| Redo | `Ctrl+Shift+Z` or `Ctrl+Y` |
+| Cut | `Ctrl+X` |
+| Copy | `Ctrl+C` |
+| Paste | `Ctrl+V` |
+| Duplicate | `Ctrl+D` |
+| Select all | `Ctrl+A` |
+| Deselect | `Esc` or `Alt+X` |
+| Copy attributes | `Ctrl+Shift+C` |
+| Paste attributes | `Ctrl+Shift+V` |
+| Paste attributes… | `Ctrl+Alt+V` |
+| Remove attributes… | `Ctrl+Alt+X` |
+| Command palette | `Ctrl+K` or `Ctrl+Shift+P` |
+| Settings | `Ctrl+,` |
+| Shortcuts | `Ctrl+/` |
+| Back to home | `Ctrl+Alt+Q` |
+| Quit | `Ctrl+Q` |
 
-### Playback & Navigation
+### Playback & Player
 
 | Action | Shortcut |
 |---|---|
 | Play / Pause | `Space` |
-| Play In–Out range | `Shift+Space` |
-| Shuttle reverse / stop / forward | `J` / `K` / `L` |
-| Step previous / next frame | `Left` / `Right` |
-| Jump back / forward 5 frames | `Shift+Left` / `Shift+Right` |
-| Jump previous / next edit point | `Up` / `Down` |
-| Go to start / end | `Home` / `End` |
-| Set In / Out point | `I` / `O` |
-| Fullscreen preview / Fit preview | `Ctrl+Shift+F` / `Alt+Shift+Z` |
+| Play range | `Shift+Space` |
+| Shuttle reverse | `J` |
+| Shuttle stop | `K` |
+| Shuttle forward | `L` |
+| Previous frame | `Left` |
+| Next frame | `Right` |
+| Back 5 frames | `Shift+Left` |
+| Forward 5 frames | `Shift+Right` |
+| Previous edit point | `Up` |
+| Next edit point | `Down` |
+| Go to start | `Home` |
+| Go to end | `End` |
+| Set in point | `I` |
+| Set out point | `O` |
+| Fullscreen preview | `Ctrl+Shift+F` |
+| Fit preview to window | `Alt+Shift+Z` |
 
-### Timeline & Clip Editing
-
-| Action | Shortcut |
-|---|---|
-| Select tool / Blade (split) tool | `A` / `B` |
-| Split clip / Split all tracks | `Ctrl+B` / `Ctrl+Shift+B` |
-| Trim & delete left / right of playhead | `Q` / `W` |
-| Delete / Ripple delete | `Delete` or `Backspace` / `Shift+Delete` |
-| Toggle clip enabled | `V` |
-| Group / Ungroup clips | `Ctrl+G` / `Ctrl+Shift+G` |
-| Create / Explode compound clip | `Alt+G` / `Alt+Shift+G` |
-| Separate audio from video | `Ctrl+Shift+S` |
-| Add text clip | `Ctrl+T` |
-| Speed panel / Speed curve | `Ctrl+R` / `Shift+B` |
-| Volume up / down | `Ctrl+Alt+.` / `Ctrl+Alt+,` |
-| Nudge clip left / right | `Alt+Left` / `Alt+Right` |
-| Move clip track up / down | `Alt+Up` / `Alt+Down` |
-| Select clips left / right / under playhead | `[` / `]` / `Shift+X` |
-
-### Timeline Modes, Zoom, Markers & Keyframes
+### Tools
 
 | Action | Shortcut |
 |---|---|
-| Toggle main-track magnet / snapping | `P` / `N` |
-| Toggle A/V linkage / playhead axis | `` ` `` / `S` |
-| Zoom in / Zoom out / Fit timeline | `Ctrl+=` / `Ctrl+-` / `Shift+Z` |
-| Add marker / Add & edit marker | `M` / `Alt+M` |
-| Next / Previous marker | `Shift+M` / `Alt+Shift+M` |
-| Toggle Multicam angle viewer | `Alt+Shift+V` |
-| Switch multicam angle 1–9 | `1` – `9` |
-| Toggle Keyframe graph panel | `Alt+K` |
-| Add keyframe | `Shift+=` |
-| Previous / Next keyframe | `Alt+J` / `Alt+L` |
-| Performance debug overlay | `Ctrl+Alt+Shift+D` |
+| Select tool | `A` |
+| Split tool | `B` |
+| Ripple tool | `R` |
+| Roll tool | `T` |
+| Slip tool | `Y` |
+| Slide tool | `U` |
+| Hand tool | `H` |
+
+### Clips, Text & Colour
+
+| Action | Shortcut |
+|---|---|
+| Split | `Ctrl+B` |
+| Split all tracks | `Ctrl+Shift+B` |
+| Delete left | `Q` |
+| Delete right | `W` |
+| Delete | `Delete` or `Backspace` |
+| Ripple delete | `Shift+Delete` |
+| Rename clip / edit text | `F2` |
+| Lift range (leave a gap) | `;` |
+| Extract range (close the gap) | `'` |
+| Deactivate clip | `V` |
+| Group | `Ctrl+G` |
+| Ungroup | `Ctrl+Shift+G` |
+| Create compound clip | `Alt+G` |
+| Undo compound clip | `Alt+Shift+G` |
+| Separate audio | `Ctrl+Shift+S` |
+| Add default transition | `Ctrl+Shift+D` |
+| Compare before and after color | `Alt+C` |
+| Speed panel | `Ctrl+R` |
+| Curve speed | `Shift+B` |
+| Volume +1 dB | `Ctrl+Alt+.` |
+| Volume −1 dB | `Ctrl+Alt+,` |
+| Next clip on the track | `Ctrl+Right` |
+| Previous clip on the track | `Ctrl+Left` |
+| Clip on the track above | `Ctrl+Up` |
+| Clip on the track below | `Ctrl+Down` |
+| Nudge left 1 frame | `Alt+Left` |
+| Nudge right 1 frame | `Alt+Right` |
+| Move clip to track above | `Alt+Up` |
+| Move clip to track below | `Alt+Down` |
+| Select clips left of playhead | `[` |
+| Select clips right of playhead | `]` |
+| Select clip under playhead | `Shift+X` |
+| Add text | `Ctrl+T` |
+| Edit text on canvas | `Enter` |
+| Add caption | `Ctrl+Shift+T` |
+| Bring forward | `Ctrl+]` |
+| Send backward | `Ctrl+[` |
+
+### Source Monitor & Media Bin
+
+| Action | Shortcut |
+|---|---|
+| Remove selected media | `Delete` or `Backspace` |
+| Select all media | `Ctrl+A` |
+| Add selected media to timeline | `Enter` |
+| Insert source at the playhead | `,` |
+| Overwrite with source | `.` |
+| Append source to the timeline | `Shift+E` |
+
+### Timeline, Markers, Multicam & Keyframes
+
+| Action | Shortcut |
+|---|---|
+| Leave compound clip | `Alt+Home` |
+| Main track magnet | `P` |
+| Auto snapping | `N` |
+| Linkage | `` ` `` |
+| Preview axis | `S` |
+| Zoom in | `Ctrl+=` |
+| Zoom out | `Ctrl+-` |
+| Fit timeline | `Shift+Z` |
+| Zoom to selection | `Shift+F` |
+| Add marker | `M` |
+| Add marker and edit | `Alt+M` |
+| Add clip marker | `Ctrl+M` |
+| Next marker | `Shift+M` |
+| Previous marker | `Alt+Shift+M` |
+| Angle viewer | `Alt+Shift+V` |
+| Switch to angle 1–9 | `1` – `9` |
+| Keyframe graph panel | `Alt+K` |
+| Add keyframe (transform) | `Shift+=` |
+| Previous keyframe | `Alt+J` |
+| Next keyframe | `Alt+L` |
+| Delete selected keyframe | `Delete` or `Backspace` |
+| Move keyframes 1 frame left | `Alt+,` |
+| Move keyframes 1 frame right | `Alt+.` |
+| Performance overlay | `Ctrl+Alt+Shift+D` |
+
+The **Shortcuts** dialog lists every command, also those without a key, and lets you change them.
 
 ---
 
@@ -387,7 +459,7 @@ Linux follows the XDG Base Directory Specification; Windows uses standard per-us
 | `FLICKLINE_ADAPTER` | Override `wgpu` GPU adapter selection (e.g. `vulkan`, `dx12`, `gl`, `high`, `low`, or adapter substring) |
 | `FLICKLINE_FFMPEG` / `FLICKLINE_FFPROBE` | Custom paths to `ffmpeg` and `ffprobe` executables (by default on Windows, Flickline checks `<exe dir>\ffmpeg\ffmpeg.exe` before `PATH`) |
 | `FLICKLINE_ASSETS` | Override directory searched for bundled runtime assets (e.g. `fonts/`) |
-| `WEBKIT_DISABLE_DMABUF_RENDERER` | Linux only: set to `1` to force WebKitGTK compatibility rendering (auto-enabled on NVIDIA + Wayland) |
+| `WEBKIT_DISABLE_DMABUF_RENDERER` | Linux only: set to `1` to force WebKitGTK compatibility rendering or `0` to force normal rendering (compatibility rendering is chosen automatically when an NVIDIA card drives a Wayland display) |
 | `RUST_LOG` | Configure tracing log verbosity (default: `info,wgpu_core=warn,wgpu_hal=warn,naga=warn`) |
 
 ---
@@ -481,6 +553,7 @@ cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test
 
 # End-to-end UI regression tests (offscreen WebKitGTK)
 scripts/e2e/run.sh
+scripts/verify-export.py                # exports a 60 s showcase project in every format and measures the files
 ```
 
 ---
@@ -497,10 +570,12 @@ Flickline is community-driven and welcomes Issues and Pull Requests from everyon
 
 ## 11. Troubleshooting
 
-- **Blank or flickering window on NVIDIA + Wayland (Linux):** Flickline automatically sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` when `/proc/driver/nvidia` and `WAYLAND_DISPLAY` are detected. You can also toggle *Compatibility rendering* under **Settings → Performance** or export `WEBKIT_DISABLE_DMABUF_RENDERER=1` manually.
+- **Blank or flickering window on NVIDIA + Wayland (Linux):** Flickline automatically sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` on Wayland when a display is connected to an NVIDIA card. It makes every repaint slower, so laptops whose screen is driven by the integrated GPU keep normal rendering. You can also toggle *Compatibility rendering* under **Settings → Performance** or export `WEBKIT_DISABLE_DMABUF_RENDERER=1` manually.
 - **Wrong GPU selected on dual-GPU laptops:** Run `flickline-cli adapters` to list available Vulkan/DX12/GL devices and set `FLICKLINE_ADAPTER=<name>` (or `high` for discrete GPU).
-- **Hardware export unavailable:** Verify `ffmpeg -encoders | grep -E "nvenc|vaapi"` (or `ffmpeg.exe -encoders` on Windows) lists a working hardware encoder. Flickline automatically falls back to software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `prores_ks`) if hardware acceleration is unavailable.
-- **Long-GOP 4K scrubbing feels slow:** Enable proxy generation from the Media panel right-click menu to generate fast intra-frame `.cljpg` editing proxies.
+- **Hardware export unavailable:** Verify `ffmpeg -encoders | grep -E "nvenc|qsv|amf|vaapi|_mf"` (or `ffmpeg.exe -encoders` on Windows) lists a working hardware encoder. Flickline automatically falls back to software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `prores_ks`) if hardware acceleration is unavailable.
+- **Long-GOP 4K scrubbing feels slow:** Set proxies to *Always* in the project settings, or make them for single files from their right-click menu.
+- **The app closes or hangs at the start:** after two crashes in a row Flickline starts in safe mode. **Help → Diagnostics** shows the log and copies a report without file paths.
+- **An older version cannot open my project:** projects saved by this version have schema 2. The file as it was before the first save is kept beside it as `project.v1.json`.
 - **Audio device not listed or no sound:** Open **Settings → Audio** to select your active PipeWire/ALSA (Linux) or WASAPI (Windows) output and input devices without restarting Flickline.
 
 ---

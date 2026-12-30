@@ -13,7 +13,7 @@ use cl_media::thumbs::{LEVELS_SECS, PER_SHEET, THUMB_H};
 use cl_model::{MediaAsset, MediaKind, MediaStatus};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// Decodes percent-encoded bytes in a `file://` URI path (handles spaces & UTF-8).
 pub(crate) fn percent_decode(s: &str) -> String {
@@ -48,23 +48,38 @@ pub fn normalize_import_path(path: &Path) -> PathBuf {
     }
 }
 
-/// Expands dropped paths: normalizes `file://` URIs and expands directories one level.
-pub fn expand_import_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
+/// Folders deeper than this are not looked into.
+const MAX_DEPTH: usize = 8;
+
+/// Files to import, each with the folder it goes into. Of a folder, everything
+/// that looks like media is taken, and the folder's name comes along (`a/b`
+/// for nested ones).
+pub fn expand_import_paths(paths: &[PathBuf]) -> Vec<(PathBuf, Option<String>)> {
+    fn walk(dir: &Path, name: &str, depth: usize, out: &mut Vec<(PathBuf, Option<String>)>) {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
+            .collect();
+        entries.sort();
+        for p in entries.iter().filter(|p| p.is_file() && cl_media::looks_like_media(p)) {
+            out.push((p.clone(), Some(name.to_owned())));
+        }
+        for p in entries.iter().filter(|p| p.is_dir() && !p.is_symlink() && depth < MAX_DEPTH) {
+            let sub = p.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
+            walk(p, &format!("{name}/{sub}"), depth + 1, out);
+        }
+    }
     let mut out = Vec::new();
     for raw in paths {
         let p = normalize_import_path(raw);
         if p.is_dir() {
-            if let Ok(rd) = std::fs::read_dir(&p) {
-                let mut entries: Vec<PathBuf> = rd
-                    .flatten()
-                    .map(|e| e.path())
-                    .filter(|c| c.is_file() && !c.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
-                    .collect();
-                entries.sort();
-                out.extend(entries);
-            }
+            let name = p.file_name().map_or_else(|| "Folder".into(), |n| n.to_string_lossy().into_owned());
+            walk(&p, &name, 0, &mut out);
         } else {
-            out.push(p);
+            out.push((p, None));
         }
     }
     out
@@ -78,13 +93,17 @@ pub fn asset_for(path: &Path) -> Result<MediaAsset> {
     Ok(MediaAsset {
         id: MediaId::new(),
         name: abs.file_name().map_or_default(|n| n.to_string_lossy().into_owned()),
-        path: abs.display().to_string(),
+        path: cl_core::plain_path(&abs.to_string_lossy()),
         rel_path: None,
         kind,
         info,
         content_hash: cl_project_io::hash::content_hash(&abs).unwrap_or_default(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     })
 }
 
@@ -115,6 +134,24 @@ pub fn thumb_width(a: &MediaAsset) -> u32 {
 pub(crate) struct Derived {
     root: PathBuf,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// Generators running now: a new project full of videos must not start one
+    /// ffmpeg per file.
+    running: Mutex<usize>,
+    freed: Condvar,
+}
+
+/// Generators that run at the same time.
+const GENERATORS: usize = 3;
+
+struct Slot<'a>(&'a Derived);
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut n) = self.0.running.lock() {
+            *n -= 1;
+        }
+        self.0.freed.notify_one();
+    }
 }
 
 fn key_of(a: &MediaAsset) -> String {
@@ -123,7 +160,7 @@ fn key_of(a: &MediaAsset) -> String {
 
 impl Derived {
     pub(crate) fn new(root: PathBuf) -> Self {
-        Self { root, locks: Mutex::default() }
+        Self { root, locks: Mutex::default(), running: Mutex::new(0), freed: Condvar::new() }
     }
 
     fn lock_for(&self, p: &Path) -> Arc<Mutex<()>> {
@@ -142,7 +179,18 @@ impl Derived {
         if marker.exists() {
             return Ok(());
         }
+        let _slot = self.slot()?;
         make()
+    }
+
+    fn slot(&self) -> Result<Slot<'_>> {
+        let poisoned = |_| AppError::Internal("derived cache lock poisoned".into());
+        let mut n = self.running.lock().map_err(poisoned)?;
+        while *n >= GENERATORS {
+            n = self.freed.wait(n).map_err(|_| AppError::Internal("derived cache lock poisoned".into()))?;
+        }
+        *n += 1;
+        Ok(Slot(self))
     }
 
     pub(crate) fn poster(&self, a: &MediaAsset) -> Result<MediaResource> {
@@ -201,19 +249,14 @@ impl Derived {
         read(&self.sheet_dir(a, level).join(format!("sheet_{:03}.jpg", index + 1)), "image/jpeg")
     }
 
-    /// Waveform peaks (`i8` min/max pairs) at pyramid `level`.
-    pub(crate) fn waveform(&self, a: &MediaAsset, level: usize) -> Result<MediaResource> {
+    /// Waveform of both sides, see [`cl_media::waveform`].
+    pub(crate) fn waveform(&self, a: &MediaAsset) -> Result<MediaResource> {
         if !a.info.has_audio {
             return Err(AppError::NotFound("media has no audio".into()));
         }
-        let dir = self.root.join("waveforms").join(key_of(a));
-        let done = dir.join(".done");
-        self.once(&done, || {
-            let peaks = cl_media::waveform::generate(Path::new(&a.path))?;
-            cl_media::waveform::write(&dir, &peaks)?;
-            std::fs::write(&done, b"").map_err(|e| AppError::Internal(e.to_string()))
-        })?;
-        read(&dir.join(format!("level{level}.bin")), "application/octet-stream")
+        let file = self.root.join("waveforms").join(key_of(a)).join("stereo.bin");
+        self.once(&file, || write_atomic(&file, &cl_media::waveform::generate(Path::new(&a.path))?))?;
+        read(&file, "application/octet-stream")
     }
 }
 
@@ -255,6 +298,10 @@ mod tests {
             content_hash: String::new(),
             status: MediaStatus::Ok,
             proxy: Default::default(),
+            bin: None,
+            label: None,
+            marks: None,
+            subclips: Vec::new(),
         };
         assert_eq!(thumb_width(&a), 228);
         a.info.rotation = 90;

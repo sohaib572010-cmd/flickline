@@ -10,6 +10,47 @@ pub fn integrated_lufs(samples: &[f32]) -> Option<f64> {
     l.is_finite().then_some(l)
 }
 
+/// Loudness of a running signal, in LUFS (`None`: silence so far).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Loudness {
+    pub momentary: Option<f32>,
+    pub short_term: Option<f32>,
+    pub integrated: Option<f32>,
+}
+
+/// Measures the master while it plays.
+pub struct LiveLoudness(Option<ebur128::EbuR128>);
+
+impl std::fmt::Debug for LiveLoudness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LiveLoudness")
+    }
+}
+
+impl Default for LiveLoudness {
+    fn default() -> Self {
+        use ebur128::Mode;
+        Self(ebur128::EbuR128::new(CHANNELS as u32, RATE, Mode::I | Mode::S | Mode::M | Mode::HISTOGRAM).ok())
+    }
+}
+
+impl LiveLoudness {
+    pub fn add(&mut self, samples: &[f32]) {
+        if let Some(m) = &mut self.0 {
+            let _ = m.add_frames_f32(samples);
+        }
+    }
+
+    pub fn read(&self) -> Loudness {
+        let v = |r: Result<f64, ebur128::Error>| r.ok().filter(|l| l.is_finite() && *l > -70.0).map(|l| l as f32);
+        self.0.as_ref().map_or_else(Loudness::default, |m| Loudness {
+            momentary: v(m.loudness_momentary()),
+            short_term: v(m.loudness_shortterm()),
+            integrated: v(m.loudness_global()),
+        })
+    }
+}
+
 /// Gain in dB that brings `measured` to `target` (clamped to ±24 dB).
 pub fn normalize_gain_db(measured: f64, target: f64) -> f64 {
     (target - measured).clamp(-24.0, 24.0)
@@ -37,6 +78,13 @@ mod tests {
         let l = integrated_lufs(&s).unwrap_or(f64::NAN);
         assert!((l + 20.0).abs() < 0.5, "{l}");
         assert!((normalize_gain_db(l, -14.0) - (-14.0 - l)).abs() < 1e-9);
+        let mut live = LiveLoudness::default();
+        assert_eq!(live.read(), Loudness::default());
+        s.chunks(1024).for_each(|c| live.add(c));
+        let r = live.read();
+        for v in [r.momentary, r.short_term, r.integrated] {
+            assert!((v.unwrap_or(f32::NAN) - l as f32).abs() < 0.2, "{r:?} {l}");
+        }
         assert!(integrated_lufs(&vec![0.0; 48_000 * 2]).is_none());
     }
 }

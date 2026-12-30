@@ -12,17 +12,31 @@
 //! Tauri/WebKitGTK makes it buildable and testable without the GUI stack.
 
 mod app;
+mod archive;
+mod cache;
+pub mod diag;
 mod engine;
+mod exports;
 mod fxthumb;
+mod grade;
+mod jobs;
+mod library;
 mod media;
+mod queue;
+mod rendered;
 mod smart;
 
 pub use app::{
-    App, AppPaths, AutosaveState, BeatResult, ClockSync, CustomAsset, Filmstrip, JobProgress, MulticamRequest,
-    MulticamSync, RelinkCandidate,
+    App, AppFolders, AppPaths, AutosaveState, BeatResult, ClockSync, CustomAsset, ExportTarget, Filmstrip, JobProgress,
+    MulticamRequest, MulticamSync, RelinkCandidate, StillOptions,
 };
+pub use archive::{PackageOptions, PackageReport, TimelineFile, TimelineProject};
 pub use cl_engine::{MeterLevels, PlaybackStats};
+pub use exports::{ExportAction, ExportJob, ExportJobState};
+pub use grade::{FittedGrade, GradeGoal};
 pub use media::{MediaResource, asset_for};
+pub use queue::EditQueue;
+pub use rendered::RenderedRange;
 
 /// Errors surfaced to the UI (serialized as their message).
 #[derive(Debug, thiserror::Error)]
@@ -39,14 +53,18 @@ pub enum AppError {
     Export(#[from] cl_export::ExportError),
     #[error("{0}")]
     Engine(#[from] cl_engine::EngineError),
+    #[error("{0}")]
+    Render(#[from] cl_render::RenderError),
+    #[error("{0}")]
+    Invalid(String),
     #[error("media {0} not found")]
     MediaNotFound(String),
     #[error("not found: {0}")]
     NotFound(String),
     #[error("audio error: {0}")]
     Audio(#[from] cl_audio::record::RecordError),
-    #[error("an export is already running")]
-    Busy,
+    #[error("the folder must be a full path, not \"{0}\"")]
+    RelativeFolder(String),
     #[error("GPU renderer unavailable: {0}")]
     NoRenderer(String),
     #[error("internal error: {0}")]
@@ -70,7 +88,10 @@ pub enum AppEvent {
     MediaUpdated(cl_model::MediaAsset),
     ClockSync(ClockSync),
     AudioMeters(MeterLevels),
-    ExportProgress(cl_export::pipeline::Progress),
+    /// The whole export queue, after every change.
+    ExportJobs(Vec<ExportJob>),
+    /// The parts of the timeline that were drawn ahead of time.
+    RenderedRanges(Vec<RenderedRange>),
     AutosaveStatus(AutosaveState),
     ErrorToast(String),
 }
@@ -83,7 +104,8 @@ impl AppEvent {
             Self::MediaUpdated(_) => "media_updated",
             Self::ClockSync(_) => "clock_sync",
             Self::AudioMeters(_) => "audio_meters",
-            Self::ExportProgress(_) => "export_progress",
+            Self::ExportJobs(_) => "export_jobs",
+            Self::RenderedRanges(_) => "rendered_ranges",
             Self::AutosaveStatus(_) => "autosave_status",
             Self::ErrorToast(_) => "error_toast",
         }
@@ -97,7 +119,8 @@ impl AppEvent {
             Self::MediaUpdated(a) => serde_json::to_value(a),
             Self::ClockSync(c) => serde_json::to_value(c),
             Self::AudioMeters(m) => serde_json::to_value(m),
-            Self::ExportProgress(p) => serde_json::to_value(p),
+            Self::ExportJobs(p) => serde_json::to_value(p),
+            Self::RenderedRanges(r) => serde_json::to_value(r),
             Self::AutosaveStatus(s) => serde_json::to_value(s),
             Self::ErrorToast(m) => serde_json::to_value(m),
         };

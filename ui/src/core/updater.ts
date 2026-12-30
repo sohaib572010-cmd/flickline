@@ -3,6 +3,8 @@ import { createSignal } from 'solid-js';
 import { api } from './ipc';
 import type { UpdateInfo, UpdateInstallKind, UpdateProgress } from './ipc/backend';
 import { setUi, toast } from './store/ui';
+import { t, tMessage } from './i18n';
+import { UI_VERSION } from './version';
 
 const LS_SKIPPED = 'flickline.update.skippedVersion';
 const STARTUP_DELAY_MS = 1500;
@@ -10,7 +12,7 @@ const STARTUP_DELAY_MS = 1500;
 const [checking, setChecking] = createSignal(false);
 const [updateInfo, setUpdateInfo] = createSignal<UpdateInfo | null>(null);
 const [updateError, setUpdateError] = createSignal<string | null>(null);
-const [currentVersion, setCurrentVersion] = createSignal('0.1.4');
+const [currentVersion, setCurrentVersion] = createSignal(UI_VERSION);
 const [skippedVersion, setSkippedVersion] = createSignal<string | null>(readSkipped());
 const [installKind, setInstallKind] = createSignal<UpdateInstallKind>('manual');
 const [installing, setInstalling] = createSignal(false);
@@ -88,14 +90,14 @@ export async function checkForUpdates(options: { silent?: boolean } = {}): Promi
         setUi('dialog', 'update');
       }
     } else if (!silent) {
-      toast(`Flickline v${info.currentVersion} is up to date`);
+      toast(t('Flickline v{currentVersion} is up to date', { currentVersion: info.currentVersion }));
     }
     return info;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = tMessage(e);
     setUpdateError(msg);
     if (!silent) {
-      toast(`Update check failed: ${msg}`, 'error');
+      toast(t('Update check failed: {msg}', { msg }), 'error');
     }
     return null;
   } finally {
@@ -148,7 +150,7 @@ export async function installUpdate(): Promise<void> {
   try {
     await api().installUpdate((p) => setInstallProgress(p));
   } catch (e) {
-    setInstallError(e instanceof Error ? e.message : String(e));
+    setInstallError(tMessage(e));
     setInstallProgress(null);
   } finally {
     setInstalling(false);
@@ -160,7 +162,7 @@ export async function openUpdateDownload(url: string): Promise<void> {
   try {
     await api().openUrl(url);
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), 'error');
+    toast(tMessage(e), 'error');
   }
 }
 
@@ -203,7 +205,7 @@ export function resetUpdaterStateForTest(): void {
   setChecking(false);
   setUpdateInfo(null);
   setUpdateError(null);
-  setCurrentVersion('0.1.4');
+  setCurrentVersion(UI_VERSION);
   clearSkippedUpdateVersion();
   setInstallKind('manual');
   setInstalling(false);

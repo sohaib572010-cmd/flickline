@@ -11,7 +11,8 @@
 //! playback can never make video race ahead on the previous run's clock.
 
 use crate::clock::Clock;
-use cl_audio::mixer::{Mixer, PcmSource};
+use cl_audio::loudness::{LiveLoudness, Loudness};
+use cl_audio::mixer::{Mixer, PcmSource, TrackLevel};
 use cl_audio::output::{AudioClock, Output, RingProducer, open_output};
 use cl_audio::{CHANNELS, RATE};
 use cl_core::Time;
@@ -21,14 +22,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// Stereo master meter levels (linear 0..1+).
-#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize)]
+/// Master levels (linear 0..1+), loudness (LUFS) and the levels of the tracks.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeterLevels {
     pub peak_l: f32,
     pub peak_r: f32,
     pub rms_l: f32,
     pub rms_r: f32,
+    pub momentary: Option<f32>,
+    pub short_term: Option<f32>,
+    pub integrated: Option<f32>,
+    pub tracks: Vec<TrackLevel>,
 }
 
 /// Mixer block (frames).
@@ -84,28 +89,16 @@ struct Shared {
     peak_r: AtomicU32,
     rms_l: AtomicU32,
     rms_r: AtomicU32,
+    tracks: std::sync::Mutex<(Loudness, Vec<TrackLevel>)>,
 }
 
 impl Shared {
     fn store_meters(&self, buf: &[f32]) {
-        let mut pl = 0.0f32;
-        let mut pr = 0.0f32;
-        let mut sl = 0.0f32;
-        let mut sr = 0.0f32;
-        let frames = buf.len() / CHANNELS;
-        for f in buf.as_chunks::<CHANNELS>().0 {
-            let l = f[0].abs();
-            let r = f[1].abs();
-            pl = pl.max(l);
-            pr = pr.max(r);
-            sl += l * l;
-            sr += r * r;
-        }
-        let n = frames.max(1) as f32;
+        let ([pl, pr], [rl, rr]) = cl_audio::mixer::levels(buf);
         self.peak_l.store(pl.to_bits(), Ordering::Relaxed);
         self.peak_r.store(pr.to_bits(), Ordering::Relaxed);
-        self.rms_l.store((sl / n).sqrt().to_bits(), Ordering::Relaxed);
-        self.rms_r.store((sr / n).sqrt().to_bits(), Ordering::Relaxed);
+        self.rms_l.store(rl.to_bits(), Ordering::Relaxed);
+        self.rms_r.store(rr.to_bits(), Ordering::Relaxed);
     }
 
     fn clear_meters(&self) {
@@ -113,10 +106,18 @@ impl Shared {
         self.peak_r.store(0, Ordering::Relaxed);
         self.rms_l.store(0, Ordering::Relaxed);
         self.rms_r.store(0, Ordering::Relaxed);
+        if let Ok(mut t) = self.tracks.lock() {
+            t.1.clear();
+        }
     }
 
     fn meters(&self) -> MeterLevels {
+        let (loud, tracks) = self.tracks.lock().map_or_default(|t| t.clone());
         MeterLevels {
+            momentary: loud.momentary,
+            short_term: loud.short_term,
+            integrated: loud.integrated,
+            tracks,
             peak_l: f32::from_bits(self.peak_l.load(Ordering::Relaxed)),
             peak_r: f32::from_bits(self.peak_r.load(Ordering::Relaxed)),
             rms_l: f32::from_bits(self.rms_l.load(Ordering::Relaxed)),
@@ -182,6 +183,8 @@ struct Worker {
     /// only invalidated when it changes.
     media_sig: u64,
     last_prefetch: Option<Instant>,
+    loudness: LiveLoudness,
+    blocks: u32,
 }
 
 fn media_signature(p: &Project) -> u64 {
@@ -226,6 +229,7 @@ impl Worker {
                 self.shuttle_pos = 0;
                 let pos = at.to_samples(RATE);
                 self.playing = Some((pos, rate));
+                self.loudness = LiveLoudness::default();
                 self.prefetch(pos);
                 // Pre-roll: render the first ~100 ms *before* the epoch clock
                 // starts, so a slow first PCM decode delays the start of both
@@ -346,6 +350,14 @@ impl Worker {
                 vec![0.0; block]
             };
             self.shared.store_meters(&buf);
+            self.loudness.add(&buf);
+            self.blocks = self.blocks.wrapping_add(1);
+            // About 30 times a second.
+            if self.blocks.is_multiple_of(3)
+                && let Ok(mut t) = self.shared.tracks.lock()
+            {
+                *t = (self.loudness.read(), self.mixer.track_levels());
+            }
             self.playing = Some((pos, rate));
             buf
         }
@@ -428,6 +440,8 @@ impl AudioPlayer {
             grain_until: None,
             media_sig: 0,
             last_prefetch: None,
+            loudness: LiveLoudness::default(),
+            blocks: 0,
         };
         let handle = std::thread::Builder::new().name("audio-mixer".into()).spawn(move || worker.run()).ok();
         Self { tx, shared, clock: clock_slot, device_name, handle }
@@ -561,11 +575,23 @@ mod tests {
             content_hash: "t".into(),
             status: MediaStatus::Ok,
             proxy: Default::default(),
+            bin: None,
+            label: None,
+            marks: None,
+            subclips: Vec::new(),
         };
         apply(&mut p, &Command::ImportMedia { assets: vec![asset.clone()] }).expect("import");
         let clip = Clip::from_media(&asset, Time::ZERO);
-        apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![clip] })
-            .expect("insert");
+        apply(
+            &mut p,
+            &Command::InsertClips {
+                at: Time::ZERO,
+                track: TrackTarget::Auto,
+                clips: vec![clip],
+                mode: Default::default(),
+            },
+        )
+        .expect("insert");
         let mut pcm = MemoryPcm::default();
         let n = 48_000 * 5;
         pcm.data.insert(media, (0..n * 2).map(|i| ((i / 2) as f32 * 0.05).sin() * 0.5).collect());

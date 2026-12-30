@@ -9,7 +9,8 @@ fn env_dir(var: &str) -> Option<PathBuf> {
     std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-fn home() -> PathBuf {
+/// The user's home directory.
+pub fn home() -> PathBuf {
     env_dir("HOME").or_else(|| env_dir("USERPROFILE")).unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -37,6 +38,15 @@ pub fn default_projects_root() -> PathBuf {
     #[cfg(not(windows))]
     let videos = xdg("XDG_VIDEOS_DIR", "Videos");
     videos.join("Flickline").join("Projects")
+}
+
+/// Expands a leading `~` (`~`, `~/x`, `~\\x`) to the home directory.
+pub fn expand_home(path: &str) -> PathBuf {
+    let p = path.trim();
+    if p == "~" {
+        return home();
+    }
+    p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")).map_or_else(|| PathBuf::from(p), |rest| home().join(rest))
 }
 
 /// Disposable caches: `$XDG_CACHE_HOME/flickline`, `%LOCALAPPDATA%\\Flickline\\cache`.

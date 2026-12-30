@@ -3,8 +3,8 @@
 //! `ui/tests/vectors/*.json`; otherwise the files must match.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use cl_core::Vec2;
-use cl_model::{EasePreset, Interp};
+use cl_core::{MediaId, Time, Vec2};
+use cl_model::{EasePreset, Interp, MediaClip, Speed, SpeedPoint, speed::CURVE_PRESETS, speed::curve_preset};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -73,8 +73,21 @@ fn placement_vectors() {
     c2.id = ClipId::from_u128(2);
     let id1 = c1.id;
     let id2 = c2.id;
-    apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![c1] }).unwrap();
-    apply(&mut p, &Command::InsertClips { at: Time::from_secs(1), track: TrackTarget::Auto, clips: vec![c2] }).unwrap();
+    apply(
+        &mut p,
+        &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![c1], mode: Default::default() },
+    )
+    .unwrap();
+    apply(
+        &mut p,
+        &Command::InsertClips {
+            at: Time::from_secs(1),
+            track: TrackTarget::Auto,
+            clips: vec![c2],
+            mode: Default::default(),
+        },
+    )
+    .unwrap();
     let tracks: Vec<_> = p
         .timeline
         .tracks
@@ -109,9 +122,21 @@ fn placement_vectors() {
     d2.id = ClipId::from_u128(4);
     let did1 = d1.id;
     let did2 = d2.id;
-    apply(&mut p2, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![d1] }).unwrap();
-    apply(&mut p2, &Command::InsertClips { at: Time::from_secs(3), track: TrackTarget::Auto, clips: vec![d2] })
-        .unwrap();
+    apply(
+        &mut p2,
+        &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![d1], mode: Default::default() },
+    )
+    .unwrap();
+    apply(
+        &mut p2,
+        &Command::InsertClips {
+            at: Time::from_secs(3),
+            track: TrackTarget::Auto,
+            clips: vec![d2],
+            mode: Default::default(),
+        },
+    )
+    .unwrap();
     let tracks2: Vec<_> = p2
         .timeline
         .tracks
@@ -139,4 +164,29 @@ fn placement_vectors() {
     }));
 
     check("placement.json", &json!({ "cases": cases }));
+}
+
+#[test]
+fn speed_vectors() {
+    let dur = Time::from_secs(4);
+    let mut speeds = vec![Speed::constant(1.0), Speed::constant(2.5), Speed::constant(0.3)];
+    speeds.extend(CURVE_PRESETS.iter().map(|n| Speed::curve(curve_preset(n).unwrap(), Some((*n).to_owned()))));
+    // Unsorted and repeated points; parts of a curve, also beyond its ends.
+    let p = |x, y| SpeedPoint { x, y };
+    speeds.push(Speed::curve(vec![p(0.7, 5.0), p(0.2, 0.05), p(0.7, 2.0), p(0.4, 20.0)], None));
+    let hero = Speed::curve(curve_preset("hero").unwrap(), None);
+    speeds.push(hero.part(Time::from_secs(1), Time::from_secs(3), dur));
+    speeds.push(hero.part(Time::from_secs(-1), Time::from_secs(5), dur));
+    let cases: Vec<_> = speeds
+        .into_iter()
+        .flat_map(|speed| [(speed.clone(), false, None), (speed, true, None)])
+        .chain([(Speed::constant(2.0), false, Some(Time::from_secs(7)))])
+        .map(|(speed, reversed, freeze)| {
+            let m =
+                MediaClip { source_in: Time::from_secs(10), speed, reversed, freeze, ..MediaClip::new(MediaId::new()) };
+            let at: Vec<i64> = (0..=16).map(|i| m.source_time_at(Time(dur.0 * i / 16), dur).0).collect();
+            json!({ "speed": m.speed, "reversed": reversed, "freeze": freeze, "mean": m.speed.mean_rate(), "at": at })
+        })
+        .collect();
+    check("speed.json", &json!({ "duration": dur, "sourceIn": Time::from_secs(10), "cases": cases }));
 }

@@ -2,8 +2,10 @@
 // It evaluates frames with the real WASM model and draws media via browser
 // elements; effects are approximated with canvas filters. The real renderer
 // (cl-render, wgpu) runs in the Tauri app.
-import type { FrameEval, Layer, LayerSource, VisualLayer, TextStyle, Color } from './model';
+import type { FrameEval, Layer, LayerSource, VisualLayer, Color } from './model';
 import { flicksToSeconds } from '../time';
+import { toUtf16 } from '../textEditModel';
+import { mockCase, mockFont, mockLayout } from './mockText';
 
 export interface MediaElements {
   get(id: string): HTMLVideoElement | HTMLImageElement | undefined;
@@ -61,18 +63,6 @@ function filterFor(l: VisualLayer): string {
   return parts.filter(Boolean).join(' ') || 'none';
 }
 
-function textMetrics(
-  ctx: CanvasRenderingContext2D,
-  content: string,
-  style: TextStyle,
-  px: number,
-): { lines: string[]; w: number; h: number } {
-  ctx.font = `${style.italic ? 'italic ' : ''}${style.bold ? '700 ' : ''}${px}px ${style.fontFamily === 'Sans' ? 'sans-serif' : style.fontFamily}`;
-  const lines = content.split('\n');
-  const w = Math.max(...lines.map((l) => ctx.measureText(l).width), px * 0.3);
-  return { lines, w, h: lines.length * px * style.lineSpacing };
-}
-
 export class MockCompositor {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
@@ -117,6 +107,46 @@ export class MockCompositor {
     }
   }
 
+  private drawShape(
+    ctx: CanvasRenderingContext2D,
+    s: Extract<LayerSource, { type: 'shape' }>,
+    f: FrameEval,
+    k: number,
+  ): void {
+    const px = (Math.min(f.width, f.height) / 1080) * k;
+    const [w, h] = s.shape === 'background' ? [f.width * k, f.height * k] : [s.size.x * px, s.size.y * px];
+    const [x, y] = [w / 2, h / 2];
+    ctx.beginPath();
+    if (s.shape === 'ellipse') ctx.ellipse(0, 0, x, y, 0, 0, Math.PI * 2);
+    else if (s.shape === 'triangle' || s.shape === 'polygon' || s.shape === 'star') {
+      const n = s.shape === 'triangle' ? 3 : s.points * (s.shape === 'star' ? 2 : 1);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+        const r = s.shape === 'star' && i % 2 ? s.inner : 1;
+        ctx.lineTo(Math.cos(a) * x * r, Math.sin(a) * y * r);
+      }
+      ctx.closePath();
+    } else if (s.shape === 'line') ctx.rect(-x, -y * 0.2, w, h * 0.2);
+    else if (s.shape === 'arrow') {
+      ctx.rect(-x, -y * 0.35, w - h / 2, h * 0.35);
+      ctx.moveTo(x - h / 2, -y);
+      ctx.lineTo(x, 0);
+      ctx.lineTo(x - h / 2, y);
+    } else ctx.roundRect(-x, -y, w, h, s.corner * Math.min(x, y));
+    if (s.fill?.type === 'solid') ctx.fillStyle = css(s.fill.color);
+    else if (s.fill) {
+      const g = ctx.createLinearGradient(-x, 0, x, 0);
+      for (const c of s.fill.stops) g.addColorStop(c.pos, css(c.color));
+      ctx.fillStyle = g;
+    }
+    if (s.fill) ctx.fill();
+    if (s.stroke.enabled) {
+      ctx.strokeStyle = css(s.stroke.color);
+      ctx.lineWidth = s.stroke.width * px;
+      ctx.stroke();
+    }
+  }
+
   private sourceSize(src: LayerSource): [number, number, CanvasImageSource | null] {
     if (src.type === 'media') {
       const el = this.media.get(src.media);
@@ -153,12 +183,13 @@ export class MockCompositor {
         ch,
       );
       const [dw, dh] = rot ? [bh, bw] : [bw, bh];
-      if (l.mask) {
+      const mask = l.masks?.[0];
+      if (mask) {
         ctx.beginPath();
-        const mw = l.mask.size.x * Math.min(dw, dh);
-        const mh = l.mask.size.y * Math.min(dw, dh);
-        ctx.ellipse((l.mask.center.x * dw) / 2, (l.mask.center.y * dh) / 2, mw / 2, mh / 2, 0, 0, Math.PI * 2);
-        if (!l.mask.invert) ctx.clip();
+        const mw = mask.size.x * Math.min(dw, dh);
+        const mh = mask.size.y * Math.min(dw, dh);
+        ctx.ellipse((mask.center.x * dw) / 2, (mask.center.y * dh) / 2, mw / 2, mh / 2, 0, 0, Math.PI * 2);
+        if (!mask.invert) ctx.clip();
       }
       if (img)
         ctx.drawImage(
@@ -177,42 +208,75 @@ export class MockCompositor {
         ctx.fillRect(-dw / 2, -dh / 2, dw, dh);
       }
     } else if (src.type === 'text') {
-      const refK = (Math.min(f.width, f.height) / 1080) * k;
-      const px = src.style.fontSize * refK;
-      const m = textMetrics(ctx, src.content, src.style, px);
+      // In canvas pixels, from the same layout the editor uses.
+      const st = src.style;
+      const refK = Math.min(f.width, f.height) / 1080;
+      const px = st.fontSize * refK;
+      const m = mockLayout(src, f.width, f.height);
+      const text = mockCase(src.content, st.case);
       const reveal = src.anim.glyph === 'typewriter' ? src.anim.reveal : 1;
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = src.style.align === 'left' ? 'left' : src.style.align === 'right' ? 'right' : 'center';
-      const x0 = src.style.align === 'left' ? -m.w / 2 : src.style.align === 'right' ? m.w / 2 : 0;
-      if (src.style.background.enabled) {
-        const b = src.style.background;
+      ctx.scale(k, k);
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      if (st.background.enabled) {
+        const b = st.background;
         ctx.fillStyle = css(b.color, b.opacity);
-        const px2 = b.paddingX * refK;
-        const py2 = b.paddingY * refK;
+        const bx = b.paddingX * refK;
+        const by = b.paddingY * refK;
         ctx.beginPath();
-        ctx.roundRect(-m.w / 2 - px2, -m.h / 2 - py2, m.w + 2 * px2, m.h + 2 * py2, b.roundness * (m.h / 2 + py2));
+        ctx.roundRect(
+          -m.width / 2 - bx,
+          -m.height / 2 - by,
+          m.width + 2 * bx,
+          m.height + 2 * by,
+          b.roundness * (m.height / 2 + by),
+        );
         ctx.fill();
       }
-      m.lines.forEach((line, i) => {
-        const shown = reveal < 1 ? line.slice(0, Math.floor(line.length * reveal)) : line;
-        const y = -m.h / 2 + (i + 0.5) * px * src.style.lineSpacing;
-        if (src.style.shadow.enabled) {
-          ctx.shadowColor = css(src.style.shadow.color, src.style.shadow.opacity);
-          ctx.shadowBlur = src.style.shadow.blur * refK;
-          const a = (src.style.shadow.angle * Math.PI) / 180;
-          ctx.shadowOffsetX = Math.cos(a) * src.style.shadow.distance * refK;
-          ctx.shadowOffsetY = Math.sin(a) * src.style.shadow.distance * refK;
+      const limit = Math.floor(text.length * reveal);
+      const spans = src.spans.map((s) => ({
+        a: toUtf16(src.content, s.start),
+        b: toUtf16(src.content, s.end),
+        style: s.style,
+      }));
+      for (const line of m.lines) {
+        // One piece per span style, in logical order.
+        const cuts = [line.start, line.end, ...spans.flatMap((s) => [s.a, s.b])]
+          .filter((c) => c >= line.start && c <= line.end)
+          .sort((a, b) => a - b);
+        for (let i = 0; i + 1 < cuts.length; i++) {
+          const a = cuts[i] ?? 0;
+          const b = Math.min(cuts[i + 1] ?? 0, limit);
+          if (b <= a) continue;
+          const own = line.clusters.filter((c) => c.start >= a && c.end <= b);
+          const x = Math.min(...own.map((c) => c.x));
+          const style = spans.find((s) => s.a <= a && s.b > a)?.style;
+          ctx.font = mockFont(st, px, style?.bold ?? st.bold, style?.italic ?? st.italic);
+          const piece = text.slice(a, b);
+          if (style?.background) {
+            ctx.fillStyle = css(style.background);
+            ctx.fillRect(x, line.y, Math.max(...own.map((c) => c.x + c.w)) - x, line.h);
+          }
+          if (st.shadow.enabled) {
+            const ang = (st.shadow.angle * Math.PI) / 180;
+            ctx.shadowColor = css(st.shadow.color, st.shadow.opacity);
+            ctx.shadowBlur = st.shadow.blur * refK * k;
+            ctx.shadowOffsetX = Math.cos(ang) * st.shadow.distance * refK * k;
+            ctx.shadowOffsetY = Math.sin(ang) * st.shadow.distance * refK * k;
+          }
+          if (st.stroke.enabled) {
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = st.stroke.width * refK * 2;
+            ctx.strokeStyle = css(st.stroke.color);
+            ctx.strokeText(piece, x, line.baseline);
+          }
+          ctx.shadowColor = 'transparent';
+          ctx.fillStyle = css(style?.color ?? st.color, st.textOpacity);
+          ctx.fillText(piece, x, line.baseline);
         }
-        if (src.style.stroke.enabled) {
-          ctx.lineJoin = 'round';
-          ctx.lineWidth = src.style.stroke.width * refK * 2;
-          ctx.strokeStyle = css(src.style.stroke.color);
-          ctx.strokeText(shown, x0, y);
-        }
-        ctx.shadowColor = 'transparent';
-        ctx.fillStyle = css(src.style.color);
-        ctx.fillText(shown, x0, y);
-      });
+      }
+    } else if (src.type === 'shape') {
+      this.drawShape(ctx, src, f, k);
     } else if (src.type === 'sticker') {
       const px = 0.4 * Math.min(cw, ch);
       ctx.font = `${px}px "Noto Color Emoji", sans-serif`;

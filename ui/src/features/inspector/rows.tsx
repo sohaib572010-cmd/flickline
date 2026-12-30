@@ -1,45 +1,85 @@
 // Generic inspector rows bound to clip property paths (PLAN §16.4).
 //
-// Continuous edits (slider drags, scrub-drags, colour picking) are wrapped in a
-// model transaction so that one gesture is one undo step (PLAN §15). Commands
-// are serialized by `core/actions`, so `commitTxn()` always runs after the last
-// throttled update of the gesture has been applied.
-import { Show, createSignal, type JSX } from 'solid-js';
+// Continuous edits (slider drags, scrub-drags, colour picking) are live edits
+// (`core/live`): shown at once, one undo step when they end.
+import { Show, onCleanup, type JSX } from 'solid-js';
 import { Slider } from '../../components/Slider';
 import { NumberField } from '../../components/NumberField';
 import { PropertyRow } from '../../components/PropertyRow';
-import { ColorField, Select, Toggle } from '../../components/Controls';
+import { ColorPicker } from '../../components/ColorPicker';
+import { Select, Toggle } from '../../components/Controls';
 import type { Clip, Color } from '../../core/ipc/model';
-import { beginTxn, commitTxn, seek } from '../../core/actions';
+import { seek } from '../../core/actions';
+import { beginLive, burstLive, endBurst, liveValue, type LiveEdit, type LiveStep } from '../../core/live';
 import {
   adjacentKeyframe,
-  evalF,
   evalV,
+  animStepAll,
   getPath,
   kfState,
   localTime,
-  setAnim,
-  setProp,
+  mixed,
+  propStepAll,
+  setAnimAll,
+  setPropAll,
+  shownF,
+  shownV,
   toggleKeyframe,
+  vecStepAll,
   type AnimF,
   type AnimV,
 } from '../../core/props';
-import { rafThrottle } from '../../core/util';
-import { playhead } from '../../core/store/playback';
+import { panelTime, playhead } from '../../core/store/playback';
+import { t } from '../../core/i18n';
+import { rowMenu } from './rowMenu';
 
-/** A throttled setter plus gesture start/end handlers that bracket a transaction. */
+export interface Gesture<A extends unknown[]> {
+  send: (...args: A) => void;
+  start: () => void;
+  end: () => void;
+}
+
+/**
+ * Handlers for a control that edits continuously. `step` turns the control's
+ * value into the whole gesture so far; `at` is the playhead when it began, so
+ * a keyframed value stays on its frame. Values sent outside start/end (arrow
+ * keys) form a burst that is committed half a second after the last one.
+ */
 export function gesture<A extends unknown[]>(
   label: () => string,
-  apply: (...args: A) => void,
-): { send: ((...args: A) => void) & { flush: () => void }; start: () => void; end: () => void } {
-  const send = rafThrottle(apply);
+  step: (at: number, ...args: A) => LiveStep | null,
+  kind: 'drag' | 'text' = 'drag',
+): Gesture<A> {
+  const key = {};
+  let edit: LiveEdit | null = null;
+  let at = 0;
+  const show = (e: LiveEdit, args: A): void => {
+    const s = step(at, ...args);
+    if (s) e.update(s.commands, { overrides: s.overrides ?? {} });
+  };
+  const end = (): void => {
+    const e = edit;
+    edit = null;
+    void e?.commit();
+    endBurst(key);
+  };
+  onCleanup(end);
   return {
-    send,
-    start: () => void beginTxn(label()),
-    end: () => {
-      send.flush();
-      void commitTxn();
+    start: () => {
+      at = playhead();
+      edit = beginLive(label(), { kind });
     },
+    send: (...args) => {
+      // Cancelled with Esc while the pointer is still down: ignore the rest.
+      if (edit) {
+        show(edit, args);
+        return;
+      }
+      const b = burstLive(key, label());
+      if (b.fresh) at = playhead();
+      show(b.edit, args);
+    },
+    end,
   };
 }
 
@@ -68,36 +108,32 @@ export function AnimRow(props: {
   log?: boolean;
   decimals?: number;
 }): JSX.Element {
-  const [live, setLive] = createSignal<number | null>(null);
   const k = (): number => props.k ?? 1;
   const anim = (): AnimF | undefined => getPath(props.clip, props.path) as AnimF | undefined;
-  const stored = (): number => {
-    void playhead();
-    const a = anim();
-    // Effect params are materialized lazily: show the manifest default until edited.
-    return a ? evalF(a, localTime(props.clip)) * k() : (props.def ?? 0);
-  };
-  const shown = (): number => live() ?? stored();
+  // Effect params are materialized lazily: show the manifest default until edited.
+  const shown = (): number =>
+    anim() || liveValue(props.clip, props.path) !== undefined ? shownF(props.clip, props.path) * k() : (props.def ?? 0);
   const g = gesture(
     () => props.label,
-    (v: number) => void setAnim(props.clip, props.path, v / k()),
+    (at, v: number, delta?: number) =>
+      animStepAll(props.clip, props.path, v / k(), at, delta === undefined ? undefined : delta / k()),
   );
-  const onInput = (v: number): void => {
-    setLive(v);
-    g.send(v);
-  };
-  const onEnd = (): void => {
-    g.end();
-    setLive(null);
-  };
+  const reset = (): void => void setAnimAll(props.clip, props.path, (props.def ?? 0) / k());
   return (
     <PropertyRow
       label={props.label}
-      onReset={() => {
-        setLive(null);
-        void setAnim(props.clip, props.path, (props.def ?? 0) / k());
+      onReset={reset}
+      menu={() => rowMenu(props.clip, props.path, reset)}
+      scrub={{
+        value: shown(),
+        min: props.min,
+        max: props.max,
+        step: props.step,
+        onInput: g.send,
+        onStart: g.start,
+        onEnd: g.end,
       }}
-      keyframe={kfState(anim(), localTime(props.clip))}
+      keyframe={kfState(anim(), localTime(props.clip, panelTime()))}
       {...kfNav(
         () => props.clip,
         () => props.path,
@@ -109,21 +145,24 @@ export function AnimRow(props: {
         max={props.max}
         step={props.step}
         log={props.log}
-        onInput={onInput}
+        onInput={g.send}
         onStart={g.start}
-        onEnd={onEnd}
+        onEnd={g.end}
+        onReset={reset}
         aria-label={props.label}
       />
       <NumberField
+        aria-label={t('{name} value', { name: props.label })}
         value={shown()}
         min={props.min}
         max={props.max}
         step={props.step ?? 1}
         unit={props.unit}
         decimals={props.decimals}
-        onInput={onInput}
+        mixed={mixed(props.clip, props.path)}
+        onInput={g.send}
         onStart={g.start}
-        onEnd={onEnd}
+        onEnd={g.end}
       />
     </PropertyRow>
   );
@@ -138,49 +177,48 @@ function ScaleSliderRow(props: {
   onStart: () => void;
   onEnd: () => void;
 }): JSX.Element {
-  const [live, setLive] = createSignal<number | null>(null);
   const anim = (): AnimV | undefined => getPath(props.clip, props.path) as AnimV | undefined;
-  const shown = (): number => live() ?? props.value;
-  const onInput = (pct: number): void => {
-    setLive(pct);
-    props.onSend(pct);
-  };
-  const onEnd = (): void => {
-    props.onEnd();
-    setLive(null);
-  };
+  const reset = (): void => void setAnimAll(props.clip, props.path, { x: 1, y: 1 });
   return (
     <PropertyRow
       label={props.label}
-      onReset={() => {
-        setLive(null);
-        void setAnim(props.clip, props.path, { x: 1, y: 1 });
+      onReset={reset}
+      menu={() => rowMenu(props.clip, props.path, reset)}
+      scrub={{
+        value: props.value,
+        min: 1,
+        max: 2000,
+        onInput: props.onSend,
+        onStart: props.onStart,
+        onEnd: props.onEnd,
       }}
-      keyframe={kfState(anim(), localTime(props.clip))}
+      keyframe={kfState(anim(), localTime(props.clip, panelTime()))}
       {...kfNav(
         () => props.clip,
         () => props.path,
       )}
     >
       <Slider
-        value={shown()}
+        value={props.value}
         min={1}
         max={500}
         step={1}
-        onInput={onInput}
+        onInput={props.onSend}
         onStart={props.onStart}
-        onEnd={onEnd}
+        onEnd={props.onEnd}
+        onReset={reset}
         aria-label={props.label}
       />
       <NumberField
-        value={shown()}
+        aria-label={t('{name} value', { name: props.label })}
+        value={props.value}
         min={1}
         max={2000}
         step={1}
         unit="%"
-        onInput={onInput}
+        onInput={props.onSend}
         onStart={props.onStart}
-        onEnd={onEnd}
+        onEnd={props.onEnd}
       />
     </PropertyRow>
   );
@@ -191,27 +229,28 @@ function ScaleSliderRow(props: {
  * both axes (keeping their ratio); otherwise X and Y get their own sliders.
  */
 export function ScaleRow(props: { clip: Clip; path: string; uniform: boolean }): JSX.Element {
-  const anim = (): AnimV | undefined => getPath(props.clip, props.path) as AnimV | undefined;
-  const v = (): { x: number; y: number } => {
-    void playhead();
-    return evalV(anim(), localTime(props.clip));
-  };
+  const v = (): { x: number; y: number } => shownV(props.clip, props.path);
   const uniformG = gesture(
-    () => 'Scale',
-    (pct: number) => {
-      const cur = v();
+    () => t('Scale'),
+    (at, pct: number) => {
       const s = Math.max(0.01, pct / 100);
-      // Keep the X:Y ratio when the axes were scaled independently before.
-      const ratio = Math.abs(cur.x) > 1e-6 ? cur.y / cur.x : 1;
-      void setAnim(props.clip, props.path, { x: s, y: s * ratio });
+      return vecStepAll(
+        props.clip,
+        props.path,
+        (c) => {
+          // Keep the X:Y ratio when the axes were scaled independently before.
+          const cur = shownV(c, props.path);
+          return { x: s, y: s * (Math.abs(cur.x) > 1e-6 ? cur.y / cur.x : 1) };
+        },
+        at,
+      );
     },
   );
   const axisG = gesture(
-    () => 'Scale',
-    (axis: 'x' | 'y', pct: number) => {
-      const cur = v();
+    () => t('Scale'),
+    (at, axis: 'x' | 'y', pct: number) => {
       const s = Math.max(0.01, pct / 100);
-      void setAnim(props.clip, props.path, axis === 'x' ? { x: s, y: cur.y } : { x: cur.x, y: s });
+      return vecStepAll(props.clip, props.path, (c) => ({ ...shownV(c, props.path), [axis]: s }), at);
     },
   );
   return (
@@ -222,7 +261,7 @@ export function ScaleRow(props: { clip: Clip; path: string; uniform: boolean }):
           <ScaleSliderRow
             clip={props.clip}
             path={props.path}
-            label="Scale X"
+            label={t('Scale X')}
             value={Math.round(v().x * 100)}
             onSend={(p) => axisG.send('x', p)}
             onStart={axisG.start}
@@ -231,7 +270,7 @@ export function ScaleRow(props: { clip: Clip; path: string; uniform: boolean }):
           <ScaleSliderRow
             clip={props.clip}
             path={props.path}
-            label="Scale Y"
+            label={t('Scale Y')}
             value={Math.round(v().y * 100)}
             onSend={(p) => axisG.send('y', p)}
             onStart={axisG.start}
@@ -243,7 +282,7 @@ export function ScaleRow(props: { clip: Clip; path: string; uniform: boolean }):
       <ScaleSliderRow
         clip={props.clip}
         path={props.path}
-        label="Scale"
+        label={t('Scale')}
         value={Math.round(v().x * 100)}
         onSend={uniformG.send}
         onStart={uniformG.start}
@@ -265,20 +304,29 @@ export function Vec2Row(props: {
   unit?: string;
 }): JSX.Element {
   const anim = (): AnimV | undefined => getPath(props.clip, props.path) as AnimV | undefined;
-  const v = (): { x: number; y: number } => {
-    void playhead();
-    return evalV(anim(), localTime(props.clip));
-  };
+  const v = (): { x: number; y: number } => shownV(props.clip, props.path);
   const g = gesture(
     () => props.label,
-    (x: number, y: number) => void setAnim(props.clip, props.path, { x, y }),
+    (at, axis: 'x' | 'y', n: number, delta?: number) =>
+      vecStepAll(
+        props.clip,
+        props.path,
+        (c) => {
+          const cur = shownV(c, props.path);
+          const own = evalV(getPath(c, props.path) as AnimV | undefined, localTime(c, at));
+          return { ...cur, [axis]: delta === undefined || c.id === props.clip.id ? n : own[axis] + delta };
+        },
+        at,
+      ),
   );
+  const differs = (): boolean => mixed(props.clip, props.path);
   const def = (): { x: number; y: number } => props.def ?? { x: 0, y: 0 };
   return (
     <PropertyRow
       label={props.label}
-      onReset={() => void setAnim(props.clip, props.path, def())}
-      keyframe={kfState(anim(), localTime(props.clip))}
+      onReset={() => void setAnimAll(props.clip, props.path, def())}
+      menu={() => rowMenu(props.clip, props.path, () => void setAnimAll(props.clip, props.path, def()))}
+      keyframe={kfState(anim(), localTime(props.clip, panelTime()))}
       {...kfNav(
         () => props.clip,
         () => props.path,
@@ -286,21 +334,25 @@ export function Vec2Row(props: {
     >
       <NumberField
         label={props.labels?.[0] ?? 'X'}
+        aria-label={`${props.label} ${props.labels?.[0] ?? 'X'}`}
         value={Math.round(v().x * props.kx)}
         step={1}
         width={96}
         unit={props.unit}
-        onInput={(n) => g.send(n / props.kx, v().y)}
+        mixed={differs()}
+        onInput={(n, d) => g.send('x', n / props.kx, d === undefined ? undefined : d / props.kx)}
         onStart={g.start}
         onEnd={g.end}
       />
       <NumberField
         label={props.labels?.[1] ?? 'Y'}
+        aria-label={`${props.label} ${props.labels?.[1] ?? 'Y'}`}
         value={Math.round(v().y * props.ky)}
         step={1}
         width={96}
         unit={props.unit}
-        onInput={(n) => g.send(v().x, n / props.ky)}
+        mixed={differs()}
+        onInput={(n, d) => g.send('y', n / props.ky, d === undefined ? undefined : d / props.ky)}
         onStart={g.start}
         onEnd={g.end}
       />
@@ -322,33 +374,29 @@ export function NumRow(props: {
   decimals?: number;
   def?: number;
 }): JSX.Element {
-  const [live, setLive] = createSignal<number | null>(null);
   const k = (): number => props.k ?? 1;
-  const stored = (): number => ((getPath(props.clip, props.path) as number | undefined) ?? props.def ?? 0) * k();
-  const shown = (): number => live() ?? stored();
+  const shown = (): number => (liveValue<number>(props.clip, props.path) ?? props.def ?? 0) * k();
   const g = gesture(
     () => props.label,
-    (v: number) => void setProp(props.clip, props.path, v / k()),
+    (_at, v: number, delta?: number) =>
+      propStepAll(props.clip, props.path, v / k(), delta === undefined ? undefined : delta / k()),
   );
-  const onInput = (v: number): void => {
-    setLive(v);
-    g.send(v);
-  };
-  const onEnd = (): void => {
-    g.end();
-    setLive(null);
-  };
+  const reset = (): (() => void) | undefined =>
+    props.def === undefined ? undefined : () => void setPropAll(props.clip, props.path, props.def);
   return (
     <PropertyRow
       label={props.label}
-      {...(props.def !== undefined
-        ? {
-            onReset: () => {
-              setLive(null);
-              void setProp(props.clip, props.path, props.def);
-            },
-          }
-        : {})}
+      {...(props.def === undefined ? {} : { onReset: () => reset()?.() })}
+      menu={() => rowMenu(props.clip, props.path, reset())}
+      scrub={{
+        value: shown(),
+        min: props.min,
+        max: props.max,
+        step: props.step,
+        onInput: g.send,
+        onStart: g.start,
+        onEnd: g.end,
+      }}
     >
       <Show when={props.slider !== false}>
         <Slider
@@ -356,22 +404,25 @@ export function NumRow(props: {
           min={props.min}
           max={props.max}
           step={props.step}
-          onInput={onInput}
+          onInput={g.send}
           onStart={g.start}
-          onEnd={onEnd}
+          onEnd={g.end}
+          onReset={reset()}
           aria-label={props.label}
         />
       </Show>
       <NumberField
+        aria-label={t('{name} value', { name: props.label })}
         value={shown()}
         min={props.min}
         max={props.max}
         step={props.step ?? 1}
         unit={props.unit}
         decimals={props.decimals}
-        onInput={onInput}
+        mixed={mixed(props.clip, props.path)}
+        onInput={g.send}
         onStart={g.start}
-        onEnd={onEnd}
+        onEnd={g.end}
       />
     </PropertyRow>
   );
@@ -379,41 +430,34 @@ export function NumRow(props: {
 
 export function BoolRow(props: { clip: Clip; path: string; label: string }): JSX.Element {
   return (
-    <PropertyRow label={props.label} inline>
+    <PropertyRow label={props.label} inline menu={() => rowMenu(props.clip, props.path)}>
       <span style={{ flex: 1 }} />
       <Toggle
         value={!!getPath(props.clip, props.path)}
-        onChange={(v) => void setProp(props.clip, props.path, v)}
+        onChange={(v) => void setPropAll(props.clip, props.path, v)}
         aria-label={props.label}
       />
     </PropertyRow>
   );
 }
 
-export const hexOf = (c: Color | undefined): string => {
-  if (!c) return '#ffffff';
-  const q = (v: number): string =>
-    Math.round(Math.max(0, Math.min(1, v)) * 255)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${q(c.r)}${q(c.g)}${q(c.b)}`;
-};
-export const colorOf = (hex: string, a = 1): Color => ({
-  r: parseInt(hex.slice(1, 3), 16) / 255,
-  g: parseInt(hex.slice(3, 5), 16) / 255,
-  b: parseInt(hex.slice(5, 7), 16) / 255,
-  a,
-});
-
-export function ColorRow(props: { clip: Clip; path: string; label: string }): JSX.Element {
-  const c = (): Color | undefined => getPath(props.clip, props.path) as Color | undefined;
+export function ColorRow(props: { clip: Clip; path: string; label: string; alpha?: boolean }): JSX.Element {
+  const c = (): Color => liveValue<Color>(props.clip, props.path) ?? { r: 1, g: 1, b: 1, a: 1 };
   const g = gesture(
     () => props.label,
-    (hex: string) => void setProp(props.clip, props.path, colorOf(hex, c()?.a ?? 1)),
+    (_at, v: Color) => propStepAll(props.clip, props.path, v),
   );
   return (
-    <PropertyRow label={props.label} inline>
-      <ColorField value={hexOf(c())} onChange={g.send} onStart={g.start} onEnd={g.end} />
+    <PropertyRow label={props.label} inline menu={() => rowMenu(props.clip, props.path)}>
+      <ColorPicker
+        value={c()}
+        mixed={mixed(props.clip, props.path)}
+        alpha={props.alpha}
+        label={props.label}
+        onInput={g.send}
+        onStart={g.start}
+        onEnd={g.end}
+      />
     </PropertyRow>
   );
 }
@@ -429,8 +473,79 @@ export function SelectRow(props: { clip: Clip; path: string; label: string; opti
     return typeof v === 'string' || typeof v === 'number' ? v : (props.options[0]?.value ?? '');
   };
   return (
-    <PropertyRow label={props.label} inline>
-      <Select value={value()} options={props.options} onChange={(v) => void setProp(props.clip, props.path, v)} />
+    <PropertyRow label={props.label} inline menu={() => rowMenu(props.clip, props.path)}>
+      <Select
+        value={value()}
+        options={props.options}
+        mixed={mixed(props.clip, props.path)}
+        aria-label={props.label}
+        onChange={(v) => void setPropAll(props.clip, props.path, v)}
+      />
+    </PropertyRow>
+  );
+}
+
+/** Slider + number for a value that is not a clip property; `step` is the whole gesture. */
+export function StepRow(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  decimals?: number;
+  def?: number;
+  log?: boolean;
+  onStep: (v: number) => LiveStep | null;
+}): JSX.Element {
+  const g = gesture(
+    () => props.label,
+    (_at, v: number) => props.onStep(v),
+  );
+  const reset = (): void => {
+    if (props.def === undefined) return;
+    g.start();
+    g.send(props.def);
+    g.end();
+  };
+  return (
+    <PropertyRow
+      label={props.label}
+      {...(props.def === undefined ? {} : { onReset: reset })}
+      scrub={{
+        value: props.value,
+        min: props.min,
+        max: props.max,
+        step: props.step,
+        onInput: g.send,
+        onStart: g.start,
+        onEnd: g.end,
+      }}
+    >
+      <Slider
+        value={props.value}
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        log={props.log}
+        onInput={g.send}
+        onStart={g.start}
+        onEnd={g.end}
+        onReset={reset}
+        aria-label={props.label}
+      />
+      <NumberField
+        aria-label={t('{name} value', { name: props.label })}
+        value={props.value}
+        min={props.min}
+        max={props.max}
+        step={props.step ?? 1}
+        unit={props.unit}
+        decimals={props.decimals}
+        onInput={g.send}
+        onStart={g.start}
+        onEnd={g.end}
+      />
     </PropertyRow>
   );
 }

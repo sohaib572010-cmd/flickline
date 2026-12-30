@@ -115,6 +115,147 @@ export class WasmEditor {
         return WasmEditor.__wrap(ret[0]);
     }
     /**
+     * The project with its revision and undo labels (JSON `ProjectSnapshot`).
+     * @returns {string}
+     */
+    fullSnapshot() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.wasmeditor_fullSnapshot(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * @param {number} applied
+     * @returns {string}
+     */
+    historyJump(applied) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.wasmeditor_historyJump(this.__wbg_ptr, applied);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * The steps that can be undone and redone (JSON `History`).
+     * @returns {string}
+     */
+    history() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.wasmeditor_history(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * @param {number} id
+     */
+    liveCancel(id) {
+        wasm.wasmeditor_liveCancel(this.__wbg_ptr, id);
+    }
+    /**
+     * Ends a gesture as one undo step (JSON `ApplyResult`).
+     * @param {number} id
+     * @param {string} label
+     * @param {string} commands
+     * @returns {string}
+     */
+    liveCommit(id, label, commands) {
+        let deferred5_0;
+        let deferred5_1;
+        try {
+            const val3 = +id;
+            let ptr0, len0, ptr1, len1;
+            try {
+                ptr0 = passStringToWasm0(label, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passStringToWasm0(commands, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len1 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            const ret = wasm.wasmeditor_liveCommit(this.__wbg_ptr, val3, ptr0, len0, ptr1, len1);
+            var ptr4 = ret[0];
+            var len4 = ret[1];
+            if (ret[3]) {
+                ptr4 = 0; len4 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred5_0 = ptr4;
+            deferred5_1 = len4;
+            return getStringFromWasm0(ptr4, len4);
+        } finally {
+            wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+        }
+    }
+    /**
+     * Shows a running gesture; same rules as `cl_app::App::live_update`.
+     * Returns a `LiveReply` (JSON).
+     * @param {number} id
+     * @param {number} seq
+     * @param {string} commands
+     * @param {boolean} want_layout
+     * @returns {string}
+     */
+    liveUpdate(id, seq, commands, want_layout) {
+        let deferred6_0;
+        let deferred6_1;
+        try {
+            const val2 = +id;
+            const val3 = +seq;
+            const val4 = +want_layout;
+            const ptr0 = passStringToWasm0(commands, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.wasmeditor_liveUpdate(this.__wbg_ptr, val2, val3, ptr0, len0, val4);
+            var ptr5 = ret[0];
+            var len5 = ret[1];
+            if (ret[3]) {
+                ptr5 = 0; len5 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred6_0 = ptr5;
+            deferred6_1 = len5;
+            return getStringFromWasm0(ptr5, len5);
+        } finally {
+            wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+        }
+    }
+    /**
      * Creates an editor for a new empty project.
      * @param {string} name
      * @returns {WasmEditor}
@@ -124,6 +265,23 @@ export class WasmEditor {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.wasmeditor_newProject(ptr0, len0);
         return WasmEditor.__wrap(ret);
+    }
+    /**
+     * Opens a compound clip (JSON list of clip ids; empty = the project).
+     * Returns `t` as a time there.
+     * @param {string} path
+     * @param {number} t
+     * @returns {number}
+     */
+    openScope(path, t) {
+        const val2 = +t;
+        const ptr0 = passStringToWasm0(path, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmeditor_openScope(this.__wbg_ptr, ptr0, len0, val2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0];
     }
     /**
      * @returns {string}
@@ -239,6 +397,78 @@ export function animPresets() {
         return getStringFromWasm0(ptr1, len1);
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Writes cues (JSON `Cue[]`) as a caption file.
+ * @param {string} cues
+ * @param {string} ext
+ * @returns {string}
+ */
+export function formatCaptions(cues, ext) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(cues, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(ext, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.formatCaptions(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Reads a caption file (JSON `Captions`).
+ * @param {string} text
+ * @param {string} ext
+ * @returns {string}
+ */
+export function parseCaptions(text, ext) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(ext, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.parseCaptions(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
 

@@ -21,9 +21,9 @@
       <li>Multi-track timeline with main-track magnet, A/V linkage, keyframes, compound clips, and markers</li>
       <li>51 real-time WGSL GPU effects, 42 transitions, 39 procedural 3D LUT filters, and custom .cube LUT import</li>
       <li>Color grading with Lift/Gamma/Gain/Offset wheels, RGB and Luma curves, and 8-band HSL</li>
-      <li>Masks, chroma key, styled typography, SRT/VTT/LRC captions, and speed curves</li>
+      <li>Masks, mattes, chroma key, text written on the canvas, SRT/VTT/LRC captions, and speed curves</li>
       <li>Video stabilization, multi-camera editing, scene-change splitting, silence removal, and audio noise reduction</li>
-      <li>Hardware-accelerated export (H.264, H.265, AV1, VP9, ProRes, GIF) with VAAPI and NVENC support</li>
+      <li>Hardware-accelerated export (H.264, H.265, AV1, VP9, ProRes, GIF) with NVENC, VAAPI, Quick Sync and AMF support</li>
     </ul>
   </description>
 
@@ -37,19 +37,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Multi-track editing workspace in dark mode</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/editor-workspace.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v1.0.0/docs/screenshots/editor-workspace.png</image>
     </screenshot>
     <screenshot>
       <caption>Real-time GPU video effects and transitions</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/effects-transitions.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v1.0.0/docs/screenshots/effects-transitions.png</image>
     </screenshot>
     <screenshot>
       <caption>Color grading wheels, curves, HSL, and 3D LUT filters</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/color-grading.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v1.0.0/docs/screenshots/color-grading.png</image>
     </screenshot>
     <screenshot>
       <caption>Light mode editing workspace</caption>
-      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v0.1.5/docs/screenshots/editor-workspace-light.png</image>
+      <image>https://raw.githubusercontent.com/sohaib572010-cmd/flickline/v1.0.0/docs/screenshots/editor-workspace-light.png</image>
     </screenshot>
   </screenshots>
 
@@ -79,6 +79,32 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.0" date="2026-12-30">
+      <description>
+        <p>Editing, text, sound and export are rebuilt for speed and precision.</p>
+        <p>New:</p>
+        <ul>
+          <li>Drags, sliders and typing are shown at once and are one undo step each</li>
+          <li>Text is written and styled directly on the canvas, also when it is turned or right-to-left</li>
+          <li>Ripple, roll, slip and slide tools, J and L cuts, solo, marker lists, compounds that open in place</li>
+          <li>Source monitor with in and out points, insert and overwrite</li>
+          <li>Mixer with equaliser, compressor, reverb, ducking and voice-over takes</li>
+          <li>Mask lists, drawn masks, track mattes, corner pin, shapes, scopes, pan and zoom, smooth slow motion</li>
+          <li>Exports run in a queue in the background; more formats and hardware encoders</li>
+          <li>OpenTimelineIO, FCPXML and EDL, project packages, command palette, workspaces, second player window</li>
+          <li>Arabic interface, keyboard access to clips, interface size, safe mode and diagnostics</li>
+        </ul>
+        <p>Changes to know about:</p>
+        <ul>
+          <li>Projects saved by this version cannot be opened by 0.1.5; the file from before is kept as project.v1.json</li>
+          <li>Alignment of several text lines, stored speech bubbles, crop angles, image canvas backgrounds and curves per clip are now drawn, and text turned by 90 degrees is no longer squashed, so such clips may look different</li>
+          <li>Cuts no longer click, and transitions can cross-fade the sound; files with several sound tracks play the first one</li>
+          <li>Proxies are made automatically for heavy files; choose Always or Never in the project settings</li>
+          <li>The interface follows the system language; Ctrl+K opens the command palette; Ctrl+arrow keys go from clip to clip</li>
+          <li>With a part of a file marked, only that part is added to the timeline</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.5" date="2026-12-16">
       <description>
         <p>Caption import now recovers cues missing a blank separator and warns with the source line numbers.</p>

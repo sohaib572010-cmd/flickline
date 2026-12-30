@@ -1,3 +1,4 @@
+import { rtl } from '../core/i18n';
 import { Show, onCleanup, onMount, type JSX } from 'solid-js';
 import { TopBar } from './TopBar';
 import { setUi, ui } from '../core/store/ui';
@@ -6,6 +7,7 @@ import { Player } from '../features/player/Player';
 import { Inspector } from '../features/inspector/Inspector';
 import { Timeline } from '../features/timeline/Timeline';
 import { KeyframePanel } from '../features/keyframes/KeyframePanel';
+import { DockPanel } from './Dock';
 import { clamp } from '../core/util';
 
 function dragSplit(e: PointerEvent, axis: 'x' | 'y', apply: (delta: number, total: number) => void): void {
@@ -14,7 +16,10 @@ function dragSplit(e: PointerEvent, axis: 'x' | 'y', apply: (delta: number, tota
   el.setPointerCapture(e.pointerId);
   const start = axis === 'x' ? e.clientX : e.clientY;
   const total = axis === 'x' ? window.innerWidth : window.innerHeight;
-  const move = (ev: PointerEvent): void => apply(((axis === 'x' ? ev.clientX : ev.clientY) - start) / total, total);
+  // The panels stand the other way round in a right-to-left language.
+  const sign = axis === 'x' && rtl ? -1 : 1;
+  const move = (ev: PointerEvent): void =>
+    apply((sign * ((axis === 'x' ? ev.clientX : ev.clientY) - start)) / total, total);
   const up = (): void => {
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);
@@ -40,6 +45,7 @@ export function Editor(): JSX.Element {
         <div class="row-top" style={{ height: `${ui.sizes.top * 100}%` }}>
           <div
             class="card"
+            data-tour="assets"
             style={{ width: `${ui.sizes.left * 100}%` }}
             onFocusIn={() => setUi('focus', 'panel')}
             onPointerDown={() => setUi('focus', 'panel')}
@@ -53,7 +59,7 @@ export function Editor(): JSX.Element {
               dragSplit(e, 'x', (d) => setUi('sizes', 'left', clamp(startSizes.left + d, 0.18, 0.6)));
             }}
           />
-          <div class="card" style={{ flex: 1 }} onPointerDown={() => setUi('focus', 'player')}>
+          <div class="card" data-tour="player" style={{ flex: 1 }} onPointerDown={() => setUi('focus', 'player')}>
             <Player />
           </div>
           <div
@@ -65,6 +71,7 @@ export function Editor(): JSX.Element {
           />
           <div
             class="card"
+            data-tour="inspector"
             style={{ width: `${ui.sizes.right * 100}%` }}
             onFocusIn={() => setUi('focus', 'inspector')}
             onPointerDown={() => setUi('focus', 'inspector')}
@@ -88,7 +95,10 @@ export function Editor(): JSX.Element {
             <KeyframePanel />
           </div>
         </Show>
-        <div class="card" style={{ flex: 1 }} onPointerDown={() => setUi('focus', 'timeline')}>
+        <Show when={ui.dock}>
+          <DockPanel />
+        </Show>
+        <div class="card timeline-card" data-tour="timeline" onPointerDown={() => setUi('focus', 'timeline')}>
           <Timeline />
         </div>
       </div>

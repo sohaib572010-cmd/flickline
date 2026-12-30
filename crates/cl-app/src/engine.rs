@@ -43,20 +43,12 @@ impl Engine {
         // Register media paths before either thread sees the project: the
         // audio mixer must never read PCM for a clip whose file is unknown.
         self.services.sync_project(p);
-        self.playback.set_project(p.clone());
+        self.playback.set_project(p.clone(), 0);
         self.audio.set_project(p.clone());
-    }
-
-    /// Video-only project update for pure visual property edits (sliders, text,
-    /// transforms, filters): avoids waking or re-cueing the audio thread on
-    /// every drag frame.
-    pub fn set_project_video_only(&self, p: &Arc<Project>) {
-        self.services.sync_project(p);
-        self.playback.set_project(p.clone());
     }
 }
 
-fn load_custom_luts(media: &cl_media::MediaPool, dir: &std::path::Path) {
+pub(crate) fn load_custom_luts(media: &cl_media::MediaPool, dir: &std::path::Path) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for entry in rd.flatten() {
         let path = entry.path();

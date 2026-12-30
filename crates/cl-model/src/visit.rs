@@ -1,7 +1,7 @@
 //! Typed traversal of every animatable property of a clip.
 
 use crate::anim::Animatable;
-use crate::props::{ColorAdjust, VisualProps};
+use crate::props::{ColorAdjust, EffectInstance, Mask, VisualProps};
 use crate::timeline::{Clip, ClipKind};
 use cl_core::{Time, Vec2};
 
@@ -11,88 +11,139 @@ pub trait AnimVisitor {
     fn vec2(&mut self, a: &mut Animatable<Vec2>);
 }
 
-fn visual(v: &mut VisualProps, f: &mut dyn AnimVisitor) {
-    f.vec2(&mut v.position);
-    f.vec2(&mut v.scale);
-    f.f32(&mut v.rotation);
-    f.f32(&mut v.opacity);
+/// Read-only visitor over animatable properties.
+pub trait AnimReader {
+    fn f32(&mut self, a: &Animatable<f32>);
+    fn vec2(&mut self, a: &Animatable<Vec2>);
 }
 
-fn adjust(a: &mut ColorAdjust, f: &mut dyn AnimVisitor) {
-    if let Some(l) = &mut a.lut {
-        f.f32(&mut l.intensity);
-    }
-    for x in [
-        &mut a.temperature,
-        &mut a.tint,
-        &mut a.saturation,
-        &mut a.exposure,
-        &mut a.contrast,
-        &mut a.highlights,
-        &mut a.shadows,
-        &mut a.whites,
-        &mut a.blacks,
-        &mut a.brilliance,
-        &mut a.sharpen,
-        &mut a.clarity,
-        &mut a.vignette,
-        &mut a.fade,
-        &mut a.grain,
-    ] {
-        f.f32(x);
-    }
-}
+/// The traversal is written once and expanded for shared and exclusive access.
+macro_rules! traversal {
+    ($visitor:ident, $visit:ident, $visual:ident, $adjust:ident, $mask:ident, $effects:ident, $values:ident $(, $m:tt)?) => {
+        fn $visual(v: &$($m)? VisualProps, f: &mut dyn $visitor) {
+            f.vec2(&$($m)? v.position);
+            f.vec2(&$($m)? v.scale);
+            f.f32(&$($m)? v.rotation);
+            f.f32(&$($m)? v.opacity);
+            if let Some(c) = &$($m)? v.corner_pin {
+                f.vec2(&$($m)? c.tl);
+                f.vec2(&$($m)? c.tr);
+                f.vec2(&$($m)? c.bl);
+                f.vec2(&$($m)? c.br);
+            }
+        }
 
-impl Clip {
-    /// Visits every animatable property.
-    pub fn visit_animatables(&mut self, f: &mut dyn AnimVisitor) {
-        match &mut self.kind {
-            ClipKind::Media(m) => {
-                visual(&mut m.visual, f);
-                f.f32(&mut m.audio.volume_db);
-                f.f32(&mut m.audio.pan);
-                for e in &mut m.effects {
-                    for p in e.params.values_mut() {
-                        f.f32(p);
-                    }
-                }
-                if let Some(fi) = &mut m.filter {
-                    f.f32(&mut fi.intensity);
-                }
-                adjust(&mut m.adjustment, f);
-                if let Some(mask) = &mut m.mask {
-                    f.vec2(&mut mask.center);
-                    f.vec2(&mut mask.size);
-                    f.f32(&mut mask.rotation);
-                    f.f32(&mut mask.feather);
-                    f.f32(&mut mask.roundness);
-                }
-            }
-            ClipKind::Text(t) => {
-                visual(&mut t.visual, f);
-                for e in &mut t.effects {
-                    for p in e.params.values_mut() {
-                        f.f32(p);
-                    }
-                }
-            }
-            ClipKind::Sticker(s) => visual(&mut s.visual, f),
-            ClipKind::Compound(c) => {
-                visual(&mut c.visual, f);
-                f.f32(&mut c.audio.volume_db);
-                f.f32(&mut c.audio.pan);
-            }
-            ClipKind::Caption(c) => visual(&mut c.visual, f),
-            ClipKind::Effect(e) => {
-                for p in e.effect.params.values_mut() {
+        fn $mask(m: &$($m)? Mask, f: &mut dyn $visitor) {
+            f.vec2(&$($m)? m.center);
+            f.vec2(&$($m)? m.size);
+            f.f32(&$($m)? m.rotation);
+            f.f32(&$($m)? m.feather);
+            f.f32(&$($m)? m.roundness);
+            f.f32(&$($m)? m.expand);
+        }
+
+        fn $effects(l: &$($m)? [EffectInstance], f: &mut dyn $visitor) {
+            for e in l {
+                for p in e.params.$values() {
                     f.f32(p);
                 }
             }
-            ClipKind::Filter(fc) => f.f32(&mut fc.filter.intensity),
-            ClipKind::Adjustment(a) => adjust(&mut a.adjustment, f),
         }
-    }
 
+        fn $adjust(a: &$($m)? ColorAdjust, f: &mut dyn $visitor) {
+            if let Some(l) = &$($m)? a.lut {
+                f.f32(&$($m)? l.intensity);
+            }
+            for x in [
+                &$($m)? a.temperature,
+                &$($m)? a.tint,
+                &$($m)? a.saturation,
+                &$($m)? a.exposure,
+                &$($m)? a.contrast,
+                &$($m)? a.highlights,
+                &$($m)? a.shadows,
+                &$($m)? a.whites,
+                &$($m)? a.blacks,
+                &$($m)? a.brilliance,
+                &$($m)? a.sharpen,
+                &$($m)? a.clarity,
+                &$($m)? a.vignette,
+                &$($m)? a.fade,
+                &$($m)? a.grain,
+            ] {
+                f.f32(x);
+            }
+        }
+
+        impl Clip {
+            /// Visits every animatable property.
+            pub fn $visit(&$($m)? self, f: &mut dyn $visitor) {
+                match &$($m)? self.kind {
+                    ClipKind::Media(m) => {
+                        $visual(&$($m)? m.visual, f);
+                        f.f32(&$($m)? m.audio.volume_db);
+                        f.f32(&$($m)? m.audio.pan);
+                        $effects(&$($m)? m.effects, f);
+                        if let Some(fi) = &$($m)? m.filter {
+                            f.f32(&$($m)? fi.intensity);
+                        }
+                        $adjust(&$($m)? m.adjustment, f);
+                        for mask in (&$($m)? m.mask).into_iter().chain(&$($m)? m.more_masks) {
+                            $mask(mask, f);
+                        }
+                    }
+                    ClipKind::Text(t) => {
+                        $visual(&$($m)? t.visual, f);
+                        $effects(&$($m)? t.effects, f);
+                    }
+                    ClipKind::Sticker(s) => {
+                        $visual(&$($m)? s.visual, f);
+                        $effects(&$($m)? s.effects, f);
+                    }
+                    ClipKind::Shape(s) => {
+                        $visual(&$($m)? s.visual, f);
+                        $effects(&$($m)? s.effects, f);
+                        if let Some(mask) = &$($m)? s.mask {
+                            $mask(mask, f);
+                        }
+                    }
+                    ClipKind::Compound(c) => {
+                        $visual(&$($m)? c.visual, f);
+                        f.f32(&$($m)? c.audio.volume_db);
+                        f.f32(&$($m)? c.audio.pan);
+                        $effects(&$($m)? c.effects, f);
+                        if let Some(fi) = &$($m)? c.filter {
+                            f.f32(&$($m)? fi.intensity);
+                        }
+                        $adjust(&$($m)? c.adjustment, f);
+                        if let Some(mask) = &$($m)? c.mask {
+                            $mask(mask, f);
+                        }
+                    }
+                    ClipKind::Caption(c) => $visual(&$($m)? c.visual, f),
+                    ClipKind::Effect(e) => {
+                        for p in e.effect.params.$values() {
+                            f.f32(p);
+                        }
+                    }
+                    ClipKind::Filter(fc) => f.f32(&$($m)? fc.filter.intensity),
+                    ClipKind::Adjustment(a) => {
+                        $adjust(&$($m)? a.adjustment, f);
+                        $effects(&$($m)? a.effects, f);
+                        if let Some(mask) = &$($m)? a.mask {
+                            $mask(mask, f);
+                        }
+                    }
+                }
+            }
+        }
+    };
+}
+
+traversal!(AnimVisitor, visit_animatables, visual_mut, adjust_mut, mask_mut, effects_mut, values_mut, mut);
+traversal!(AnimReader, read_animatables, visual_ref, adjust_ref, mask_ref, effects_ref, values);
+
+impl Clip {
     /// Shifts all clip-relative keyframes and beats by `delta` (after start trims).
     pub fn shift_keyframes(&mut self, delta: Time) {
         struct S(Time);
@@ -105,6 +156,11 @@ impl Clip {
             }
         }
         self.visit_animatables(&mut S(delta));
+        let len = self.duration;
+        for m in &mut self.markers {
+            m.time += delta;
+        }
+        self.markers.retain(|m| m.time >= Time::ZERO && m.time <= len);
         if let ClipKind::Media(m) = &mut self.kind {
             for b in &mut m.audio.beats {
                 *b += delta;
@@ -125,6 +181,9 @@ impl Clip {
             }
         }
         self.visit_animatables(&mut S(k));
+        for m in &mut self.markers {
+            m.time = m.time.scale_f64(k);
+        }
         if let ClipKind::Media(m) = &mut self.kind {
             for b in &mut m.audio.beats {
                 *b = b.scale_f64(k);
@@ -144,12 +203,9 @@ impl Clip {
             if a.keyframes.is_empty() {
                 return;
             }
-            let v_from = a.eval(from);
-            let v_to = a.eval(to);
-            let interp = crate::anim::Interp::Linear;
+            a.insert_on_curve(from);
+            a.insert_on_curve(to);
             a.keyframes.retain(|k| k.t >= from && k.t <= to);
-            a.set_keyframe(from, v_from, interp);
-            a.set_keyframe(to, v_to, interp);
             a.shift(-from);
         }
         impl AnimVisitor for C {
@@ -161,6 +217,10 @@ impl Clip {
             }
         }
         self.visit_animatables(&mut C { from, to });
+        self.markers.retain(|m| m.time >= from && m.time < to);
+        for m in &mut self.markers {
+            m.time -= from;
+        }
         if let ClipKind::Media(m) = &mut self.kind {
             m.audio.beats.retain(|b| *b >= from && *b < to);
             for b in &mut m.audio.beats {
@@ -170,18 +230,18 @@ impl Clip {
     }
 
     /// True if any property is keyframed.
-    pub fn has_keyframes(&mut self) -> bool {
+    pub fn has_keyframes(&self) -> bool {
         struct H(bool);
-        impl AnimVisitor for H {
-            fn f32(&mut self, a: &mut Animatable<f32>) {
+        impl AnimReader for H {
+            fn f32(&mut self, a: &Animatable<f32>) {
                 self.0 |= a.is_animated();
             }
-            fn vec2(&mut self, a: &mut Animatable<Vec2>) {
+            fn vec2(&mut self, a: &Animatable<Vec2>) {
                 self.0 |= a.is_animated();
             }
         }
         let mut h = H(false);
-        self.visit_animatables(&mut h);
+        self.read_animatables(&mut h);
         h.0
     }
 }

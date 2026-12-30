@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MockBackend } from '../src/core/ipc/mock';
-import { defaultTextKind } from '../src/core/actions';
+import { defaultTextKind } from '../src/core/clips';
 
 interface PlacementVec {
   cases: {
@@ -49,7 +49,7 @@ describe('placement vectors (Rust <-> TS)', () => {
           ],
         });
       }
-      const snap = await b.snapshot();
+      const snap = (await b.snapshot()).project;
       const got = snap.timeline.tracks.map((tr) => ({
         kind: tr.kind,
         isMain: tr.isMain,

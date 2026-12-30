@@ -24,7 +24,8 @@ const CHUNK: i64 = 48_000 * CHUNK_SECS;
 /// Chunks decoded ahead in the background after a miss.
 pub const READ_AHEAD: i64 = 3;
 
-type Key = (MediaId, i64);
+/// Media, audio stream, chunk.
+type Key = (MediaId, u32, i64);
 type ChunkCache = lru::LruCache<Key, Arc<Vec<f32>>>;
 
 #[derive(Debug)]
@@ -71,7 +72,7 @@ impl Inner {
     fn decode(&self, k: Key) -> Option<Arc<Vec<f32>>> {
         let path = self.paths.read().ok().and_then(|p| p.get(&k.0).cloned());
         let data = path.and_then(|path| {
-            decode_range(&path, Time::from_secs(k.1 * CHUNK_SECS), Some(Time::from_secs(CHUNK_SECS)), 48_000)
+            decode_range(&path, k.1, Time::from_secs(k.2 * CHUNK_SECS), Some(Time::from_secs(CHUNK_SECS)), 48_000)
                 .map_err(|e| tracing::warn!(%e, "pcm decode failed"))
                 .ok()
         });
@@ -153,18 +154,18 @@ impl PcmPool {
         }
     }
 
-    fn read_ahead(&self, media: MediaId, idx: i64) {
+    fn read_ahead(&self, media: MediaId, stream: u32, idx: i64) {
         let last = self.inner.lengths.read().ok().and_then(|l| l.get(&media).copied()).unwrap_or(idx + READ_AHEAD + 1);
-        self.spawn_decodes(media, idx + 1..=(idx + READ_AHEAD).min(last - 1));
+        self.spawn_decodes(media, stream, idx + 1..=(idx + READ_AHEAD).min(last - 1));
     }
 
     /// Starts background decodes of chunks `range` that are neither cached nor in flight.
-    fn spawn_decodes(&self, media: MediaId, range: std::ops::RangeInclusive<i64>) {
+    fn spawn_decodes(&self, media: MediaId, stream: u32, range: std::ops::RangeInclusive<i64>) {
         if !self.inner.paths.read().is_ok_and(|p| p.contains_key(&media)) {
             return;
         }
         for i in range {
-            let k = (media, i);
+            let k = (media, stream, i);
             if !self.inner.claim(k) {
                 continue;
             }
@@ -181,13 +182,13 @@ impl PcmPool {
         }
     }
 
-    fn chunk(&self, media: MediaId, idx: i64) -> Option<Arc<Vec<f32>>> {
-        let k = (media, idx);
+    fn chunk(&self, media: MediaId, stream: u32, idx: i64) -> Option<Arc<Vec<f32>>> {
+        let k = (media, stream, idx);
         if let Some(c) = self.inner.cached(k) {
             return Some(c);
         }
         let c = if self.inner.claim(k) {
-            self.read_ahead(media, idx);
+            self.read_ahead(media, stream, idx);
             self.inner.decode(k)
         } else {
             self.inner.wait(k)
@@ -197,13 +198,13 @@ impl PcmPool {
 }
 
 impl PcmSource for PcmPool {
-    fn prefetch(&self, media: MediaId, start: i64) {
+    fn prefetch(&self, media: MediaId, stream: u32, start: i64) {
         let idx = start.max(0) / CHUNK;
         let last = self.inner.lengths.read().ok().and_then(|l| l.get(&media).copied()).unwrap_or(idx + 2);
-        self.spawn_decodes(media, idx..=(idx + 1).min(last - 1));
+        self.spawn_decodes(media, stream, idx..=(idx + 1).min(last - 1));
     }
 
-    fn read(&self, media: MediaId, start: i64, out: &mut [f32]) -> bool {
+    fn read(&self, media: MediaId, stream: u32, start: i64, out: &mut [f32]) -> bool {
         out.fill(0.0);
         let mut complete = true;
         let last = self.inner.lengths.read().ok().and_then(|l| l.get(&media).copied());
@@ -213,7 +214,7 @@ impl PcmSource for PcmPool {
         while pos < end {
             let idx = pos / CHUNK;
             let take = ((idx + 1) * CHUNK).min(end) - pos;
-            if let Some(c) = self.chunk(media, idx) {
+            if let Some(c) = self.chunk(media, stream, idx) {
                 let off = (pos - idx * CHUNK) as usize * 2;
                 let dst = (pos - start) as usize * 2;
                 let n = (take as usize * 2).min(c.len().saturating_sub(off));

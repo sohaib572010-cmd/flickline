@@ -4,11 +4,11 @@
 // hundreds of families).
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { Checkbox } from '../../components/Controls';
 import { Icon } from '../../components/Icon';
 import { PropertyRow } from '../../components/PropertyRow';
-import type { Clip } from '../../core/ipc/model';
 import type { FontInfo } from '../../core/ipc/backend';
-import { getPath, setProp } from '../../core/props';
+import { t } from '../../core/i18n';
 import {
   SCRIPTS,
   cssFamily,
@@ -20,6 +20,7 @@ import {
   markRecent,
   recentFonts,
   reloadFonts,
+  replaceFont,
   sampleFor,
   toggleFavorite,
 } from '../../core/fonts';
@@ -29,11 +30,17 @@ const HEAD_H = 24;
 
 type Row = { kind: 'head'; label: string } | { kind: 'font'; f: FontInfo };
 
-export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
+export function FontPicker(props: {
+  value: string | undefined;
+  onPick: (family: string) => void;
+  /** Shows a family without choosing it; `null` ends that. */
+  onPreview?: (family: string | null) => void;
+}): JSX.Element {
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal('');
   const [script, setScript] = createSignal<string | null>(null);
   const [cursor, setCursor] = createSignal(0);
+  const [everywhere, setEverywhere] = createSignal(true);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [pos, setPos] = createSignal({ left: 0, top: 0, maxH: 420 });
   let root!: HTMLDivElement;
@@ -42,9 +49,9 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
 
   onMount(() => void loadFonts());
 
-  const current = (): string => (getPath(props.clip, props.path) as string | undefined) || 'Sans';
+  const current = (): string => props.value ?? t('Mixed');
   const byName = createMemo(() => new Map(fontCatalog().map((f) => [f.family, f])));
-  const missing = (): boolean => fontsLoaded() && !byName().has(current());
+  const missing = (): boolean => fontsLoaded() && props.value !== undefined && !byName().has(current());
 
   /** Scripts present in the catalog, in display order. */
   const scripts = createMemo(() => {
@@ -69,15 +76,16 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
       const rec = recentFonts()
         .map((n) => byName().get(n))
         .filter((f): f is FontInfo => !!f && matches(f) && !favoriteFonts().includes(f.family));
-      if (fav.length) out.push({ kind: 'head', label: 'Favorites' }, ...fav.map((f) => ({ kind: 'font' as const, f })));
-      if (rec.length) out.push({ kind: 'head', label: 'Recent' }, ...rec.map((f) => ({ kind: 'font' as const, f })));
+      if (fav.length)
+        out.push({ kind: 'head', label: t('Favorites') }, ...fav.map((f) => ({ kind: 'font' as const, f })));
+      if (rec.length) out.push({ kind: 'head', label: t('Recent') }, ...rec.map((f) => ({ kind: 'font' as const, f })));
       const imported = all.filter((f) => f.userFile);
       if (imported.length)
-        out.push({ kind: 'head', label: 'Imported' }, ...imported.map((f) => ({ kind: 'font' as const, f })));
+        out.push({ kind: 'head', label: t('Imported') }, ...imported.map((f) => ({ kind: 'font' as const, f })));
       const featured = all.filter((f) => f.bundledFile && !f.userFile);
       if (featured.length)
-        out.push({ kind: 'head', label: 'Featured' }, ...featured.map((f) => ({ kind: 'font' as const, f })));
-      if (out.length) out.push({ kind: 'head', label: 'All fonts' });
+        out.push({ kind: 'head', label: t('Featured') }, ...featured.map((f) => ({ kind: 'font' as const, f })));
+      if (out.length) out.push({ kind: 'head', label: t('All fonts') });
     }
     out.push(...all.map((f) => ({ kind: 'font' as const, f })));
     return out;
@@ -127,15 +135,27 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
       queueMicrotask(() => scrollTo(idx, true));
     }
   };
+  let hover: ReturnType<typeof setTimeout> | undefined;
+  /** Waits a moment, so that crossing the list does not load every font. */
+  const preview = (family: string | null): void => {
+    clearTimeout(hover);
+    if (family === null) props.onPreview?.(null);
+    else hover = setTimeout(() => props.onPreview?.(family), 90);
+  };
+  onCleanup(() => preview(null));
   const hide = (): void => {
+    preview(null);
     setOpen(false);
     setQuery('');
   };
 
   const pick = (name: string): void => {
-    void setProp(props.clip, props.path, name);
-    markRecent(name);
+    const lost = missing() ? current() : null;
+    const others = lost !== null && everywhere();
     hide();
+    if (lost !== null && others) void replaceFont(lost, name);
+    else props.onPick(name);
+    markRecent(name);
   };
 
   const scrollTo = (i: number, center = false): void => {
@@ -155,6 +175,8 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
     const next = fr[Math.max(0, Math.min(fr.length - 1, at < 0 ? 0 : at + dir))] ?? fr[0] ?? 0;
     setCursor(next);
     scrollTo(next);
+    const r = rows()[next];
+    if (r?.kind === 'font') preview(r.f.family);
   };
 
   onMount(() => {
@@ -174,14 +196,16 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
   });
 
   return (
-    <PropertyRow label="Font" inline>
+    <PropertyRow label={t('Font')} inline>
       <div class="font-picker" ref={root}>
         <button
           class="font-trigger"
           classList={{ missing: missing() }}
           type="button"
           onClick={() => (open() ? hide() : show())}
-          title={missing() ? `"${current()}" is not installed — a fallback font is used` : current()}
+          title={
+            missing() ? t('"{current}" is not installed — a fallback font is used', { current: current() }) : current()
+          }
         >
           <Show when={missing()}>
             <Icon name="TriangleAlert" size={12} class="warn" />
@@ -201,7 +225,7 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
               <div class="font-search">
                 <Icon name="Search" size={13} />
                 <input
-                  placeholder={`Search ${fontCatalog().length} fonts…`}
+                  placeholder={t('Search {n} fonts…', { n: fontCatalog().length })}
                   value={query()}
                   dir="auto"
                   ref={(el) => setTimeout(() => el.focus(), 0)}
@@ -229,15 +253,21 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
                   }}
                 />
                 <Show when={query()}>
-                  <button type="button" aria-label="Clear search" onClick={() => setQuery('')}>
+                  <button type="button" aria-label={t('Clear search')} onClick={() => setQuery('')}>
                     <Icon name="X" size={12} />
                   </button>
                 </Show>
               </div>
+              <Show when={missing()}>
+                <div class="font-missing">
+                  <span>{t('“{current}” is not installed. Choose what to use instead.', { current: current() })}</span>
+                  <Checkbox value={everywhere()} onChange={setEverywhere} label={t('In the whole project')} />
+                </div>
+              </Show>
               <Show when={scripts().length > 1}>
                 <div class="font-scripts">
                   <button classList={{ on: script() === null }} onClick={() => setScript(null)}>
-                    All
+                    {t('All')}
                   </button>
                   <For each={scripts()}>
                     {(s) => (
@@ -251,11 +281,16 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
                   </For>
                 </div>
               </Show>
-              <div class="font-list" ref={list} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+              <div
+                class="font-list"
+                ref={list}
+                onMouseLeave={() => preview(null)}
+                onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+              >
                 <Show
                   when={rows().length}
                   fallback={
-                    <div class="font-empty muted">{fontsLoaded() ? 'No matching fonts' : 'Loading fonts…'}</div>
+                    <div class="font-empty muted">{fontsLoaded() ? t('No matching fonts') : t('Loading fonts…')}</div>
                   }
                 >
                   <div style={{ height: `${offsets()[offsets().length - 1] ?? 0}px`, position: 'relative' }}>
@@ -273,7 +308,10 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
                             cursor={cursor() === v.i}
                             fav={favoriteFonts().includes(v.r.f.family)}
                             onPick={pick}
-                            onHover={() => setCursor(v.i)}
+                            onHover={() => {
+                              setCursor(v.i);
+                              preview(v.r.kind === 'font' ? v.r.f.family : null);
+                            }}
                           />
                         )
                       }
@@ -283,10 +321,10 @@ export function FontPicker(props: { clip: Clip; path: string }): JSX.Element {
               </div>
               <div class="font-foot">
                 <button class="btn sm" onClick={() => void importFonts()}>
-                  <Icon name="Upload" size={12} /> Import font…
+                  <Icon name="Upload" size={12} /> {t('Import font…')}
                 </button>
-                <button class="btn sm ghost" title="Rescan installed fonts" onClick={() => void reloadFonts()}>
-                  <Icon name="RefreshCw" size={12} /> Refresh
+                <button class="btn sm ghost" title={t('Rescan installed fonts')} onClick={() => void reloadFonts()}>
+                  <Icon name="RefreshCw" size={12} /> {t('Refresh')}
                 </button>
               </div>
             </div>
@@ -331,7 +369,7 @@ function FontRow(props: {
       <button
         class="font-fav"
         classList={{ on: props.fav }}
-        aria-label={props.fav ? 'Remove from favorites' : 'Add to favorites'}
+        aria-label={props.fav ? t('Remove from favorites') : t('Add to favorites')}
         onClick={(e) => {
           e.stopPropagation();
           toggleFavorite(props.f.family);

@@ -15,20 +15,28 @@ fn types() -> Types {
         .register::<cl_model::Project>()
         .register::<cl_model::Command>()
         .register::<cl_model::ApplyResult>()
+        .register::<cl_model::History>()
         .register::<cl_model::EntityChange>()
+        .register::<cl_model::ProjectSnapshot>()
+        .register::<cl_model::ScopeStep>()
+        .register::<cl_model::LiveReply>()
+        .register::<cl_model::ClipPlacement>()
         .register::<cl_model::TrackHeader>()
         .register::<cl_model::eval::FrameEval>()
         .register::<cl_model::eval::LayerGeometry>()
         .register::<cl_model::animations::AnimPresetInfo>()
         .register::<cl_model::speed::SpeedPoint>()
         .register::<cl_project_io::ProjectMeta>()
+        .register::<cl_project_io::store::TrashedProject>()
         .register::<cl_project_io::settings::AppSettings>()
-        .register::<cl_project_io::captions::Cue>()
-        .register::<cl_project_io::captions::CaptionFormat>()
+        .register::<cl_model::captions::Cue>()
+        .register::<cl_model::captions::Captions>()
+        .register::<cl_model::captions::CaptionFormat>()
+        .register::<cl_project_io::store::BackupInfo>()
         .register::<cl_export::ExportSettings>()
         .register::<cl_export::Progress>()
         .register::<cl_export::ExportResult>()
-        .register::<cl_export::encoder::EncoderCaps>()
+        .register::<cl_export::compat::ExportCaps>()
 }
 
 /// specta-typescript renders every float as `number | null` (NaN/Infinity
@@ -103,7 +111,9 @@ fn render_model(bindings: &str) -> String {
         }
     }
     for n in &names {
-        let _ = writeln!(out, "  {n}_Serialize as {n},");
+        // Commands go to Rust, where missing fields take their defaults.
+        let phase = if *n == "Command" { "Deserialize" } else { "Serialize" };
+        let _ = writeln!(out, "  {n}_{phase} as {n},");
     }
     out.push_str("} from './bindings';\n");
     out

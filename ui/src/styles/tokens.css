@@ -18,8 +18,8 @@
   --border: rgb(255 255 255 / 0.07);
   --border-strong: rgb(255 255 255 / 0.14);
   --text: #ececef;
-  --text-2: #9a9aa3;
-  --text-3: #63636c;
+  --text-2: #a8a8b1;
+  --text-3: #888891;
 
   /* Channel tokens for translucent overlays (space-separated RGB). */
   --fg-rgb: 255 255 255;
@@ -46,12 +46,12 @@
 
   /* Timeline clip colors */
   --clip-video: #1f6a70;
-  --clip-video-head: #22878f;
+  --clip-video-head: #228189;
   --clip-text: #a6513e;
   --clip-effect: #6f55b5;
   --clip-audio: #1d4f8f;
   --clip-wave: #4aa3ff;
-  --clip-sticker: #b9822a;
+  --clip-sticker: #95702a;
   --clip-filter: #23826f;
   --clip-adjust: #4f5b6b;
   --clip-caption: #8a4f9e;
@@ -83,20 +83,20 @@
   --border: rgb(0 0 0 / 0.09);
   --border-strong: rgb(0 0 0 / 0.17);
   --text: #18181b;
-  --text-2: #5b5b64;
-  --text-3: #8e8e97;
+  --text-2: #52525b;
+  --text-3: #66666f;
 
   --fg-rgb: 0 0 0;
   --shade-rgb: 0 0 0;
-  --accent-rgb: 0 137 150;
+  --accent-rgb: 0 131 144;
 
-  --accent: #008996;
+  --accent: #008390;
   --accent-2: #00a2b0;
-  --accent-text: #007480;
+  --accent-text: #00727e;
   --accent-ink: #ffffff;
-  --danger: #d92d33;
-  --warn: #b86e00;
-  --ok: #138a55;
+  --danger: #c6262c;
+  --warn: #925b00;
+  --ok: #13764b;
   --magenta: #c81e9d;
   --marker: #e0a800;
 
@@ -108,24 +108,24 @@
   --tooltip-bg: #2b2b30;
   --handle-stroke: #111;
 
-  --clip-video: #2c8a91;
+  --clip-video: #2b8285;
   --clip-video-head: #23767c;
-  --clip-text: #c0634d;
+  --clip-text: #b75b41;
   --clip-effect: #7f66c4;
   --clip-audio: #3a6cb0;
   --clip-wave: #cfe6ff;
-  --clip-sticker: #c48f30;
-  --clip-filter: #2f9480;
+  --clip-sticker: #8c732e;
+  --clip-filter: #2a8277;
   --clip-adjust: #66717f;
   --clip-caption: #9a5eae;
-  --clip-multicam: #4a7cc4;
+  --clip-multicam: #4077bf;
 
   --tl-bg: #f1f1f3;
   --tl-track: #e7e7eb;
   --tl-track-alt: #e2e2e7;
   --tl-ruler: #f1f1f3;
   --tl-tick: rgb(0 0 0 / 0.25);
-  --tl-label: #6a6a73;
+  --tl-label: #64646d;
   --tl-clip-text: #ffffff;
   --tl-playhead: #18181b;
 
@@ -150,5 +150,13 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --ease: linear;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

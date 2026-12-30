@@ -16,12 +16,23 @@ fi
   -c:v libx264 -pix_fmt yuv420p "$WORK/b.mp4"
 cargo run -q -p cl-cli --release -- new-project --media "$WORK/a.mp4" "$WORK/b.mp4" --title "Hello" \
   --out "$WORK/demo.json" >/dev/null
-fail=0
-for t in scripts/e2e/*.js; do
-  if out=$(python3 scripts/ui-harness.py "$t" "$WORK/demo.json" 2>/dev/null); then
-    echo "PASS $(basename "$t")"
+# Regressions whose fix is still planned: they must fail, and are reported once they pass.
+XFAIL="${FLICKLINE_E2E_XFAIL:-}"
+JOBS="${FLICKLINE_E2E_JOBS:-3}"
+one() {
+  t="$1"; name="$(basename "$t")"
+  # The right-to-left check needs the Arabic interface.
+  lang=en; [[ "$name" == rtl.js ]] && lang=ar
+  if out=$(FLICKLINE_LANG=$lang python3 scripts/ui-harness.py "$t" "$WORK/demo.json" 2>/dev/null); then
+    [[ " $XFAIL " == *" $name "* ]] && { echo "XPASS $name (remove it from XFAIL)"; return 1; }
+    echo "PASS $name"
+  elif [[ " $XFAIL " == *" $name "* ]]; then
+    echo "XFAIL $name"
   else
-    echo "FAIL $(basename "$t")"; echo "$out" | sed -n '/^{/,$p'; fail=1
+    printf 'FAIL %s\n%s\n' "$name" "$(sed -n '/^{/,$p' <<<"$out")"
+    return 1
   fi
-done
-exit $fail
+}
+export -f one
+export WORK XFAIL
+printf '%s\0' scripts/e2e/*.js | xargs -0 -n1 -P"$JOBS" bash -c 'one "$1" || exit 1' _

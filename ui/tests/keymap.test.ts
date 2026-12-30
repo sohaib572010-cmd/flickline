@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_KEYMAP, chordOf, findConflicts, normalizeChord } from '../src/core/commands/keymap';
-import { registerCommands, resolve, setKeymapOverrides, contextOf } from '../src/core/commands/registry';
+import {
+  contextOf,
+  installKeyHandler,
+  registerCommands,
+  resolve,
+  setKeymapOverrides,
+} from '../src/core/commands/registry';
+import { activeContexts } from '../src/core/commands/contexts';
+import { setUi } from '../src/core/store/ui';
+import { isAbsolutePath } from '../src/core/util';
 
 const ev = (key: string, code: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
@@ -66,9 +75,83 @@ describe('keymap', () => {
                 'edit.paste',
                 'edit.duplicate',
                 'edit.selectAll',
+                'text.edit',
               ].includes(id)
             ? 'timeline'
             : 'global';
     expect(findConflicts(DEFAULT_KEYMAP, ctxOf)).toEqual([]);
+  });
+});
+
+describe('shortcut focus rules', () => {
+  const del = vi.fn();
+  const save = vi.fn();
+  const next = vi.fn();
+  beforeEach(() => {
+    registerCommands([
+      { id: 'clip.delete', title: 'Delete', category: 'E', when: 'timeline', run: del },
+      { id: 'file.save', title: 'Save', category: 'F', run: save },
+      { id: 'play.nextFrame', title: 'Next', category: 'P', when: 'timeline', run: next },
+      { id: 'edit.undo', title: 'Undo', category: 'E', run: del },
+    ]);
+  });
+  const press = (el: Element, key: string, code: string, init: KeyboardEventInit = {}): void => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, ...init }));
+  };
+  let un = (): void => undefined;
+  afterEach(() => {
+    un();
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+  });
+
+  it('timeline commands work while the inspector has the focus', () => {
+    un = installKeyHandler(activeContexts);
+    setUi({ view: 'editor', focus: 'inspector' });
+    document.body.innerHTML = '<button id="b"></button>';
+    press(document.getElementById('b') as Element, 'Delete', 'Delete');
+    expect(del).toHaveBeenCalledTimes(1);
+  });
+
+  it('a text field keeps its own keys but global Ctrl shortcuts still work', () => {
+    un = installKeyHandler(activeContexts);
+    setUi({ view: 'editor', focus: 'inspector' });
+    document.body.innerHTML = '<input id="t"><input id="r" type="range">';
+    const t = document.getElementById('t') as Element;
+    press(t, 'Delete', 'Delete');
+    press(t, 'z', 'KeyZ', { ctrlKey: true });
+    expect(del).not.toHaveBeenCalled();
+    press(t, 's', 'KeyS', { ctrlKey: true });
+    expect(save).toHaveBeenCalledTimes(1);
+    const r = document.getElementById('r') as Element;
+    press(r, 'ArrowRight', 'ArrowRight');
+    expect(next).not.toHaveBeenCalled();
+    press(r, 'Delete', 'Delete');
+    expect(del).toHaveBeenCalledTimes(1);
+  });
+
+  it('nothing behind an open dialog is edited', () => {
+    un = installKeyHandler(activeContexts);
+    setUi({ view: 'editor', focus: 'timeline' });
+    document.body.innerHTML = '<div role="dialog" aria-modal="true"><button id="b"></button></div>';
+    const b = document.getElementById('b') as Element;
+    press(b, 'z', 'KeyZ', { ctrlKey: true });
+    press(b, 'Delete', 'Delete');
+    expect(del).not.toHaveBeenCalled();
+    press(b, 's', 'KeyS', { ctrlKey: true });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('no timeline commands on the home screen or under a dialog', () => {
+    setUi({ view: 'home' });
+    expect(activeContexts()).toEqual(['global']);
+    setUi({ view: 'editor', focus: 'timeline', dialog: 'about' });
+    expect(activeContexts()).toContain('dialog');
+    setUi('dialog', null);
+  });
+
+  it('recognises absolute paths of both systems', () => {
+    for (const p of ['/a/b.mp4', 'C:\\a.mp4', 'd:/x', '\\\\srv\\x']) expect(isAbsolutePath(p)).toBe(true);
+    for (const p of ['https://x/y', 'a/b', 'file:///x', '']) expect(isAbsolutePath(p)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 // Built-in content catalog generated from Rust (cl-bindings -> catalog.json).
+import { locale, t } from './i18n';
 import raw from './ipc/catalog.json';
 import type { AnimPresetInfo, BlendMode, SpeedPoint, TextStyle, VoicePreset } from './ipc/model';
 
@@ -78,7 +79,32 @@ export interface Catalog {
   blendModes: BlendMode[];
 }
 
-export const catalog = raw as unknown as Catalog;
+/** The catalog in the interface language: names, categories and sample texts. */
+function localized(c: Catalog): Catalog {
+  if (locale === 'en') return c;
+  const named = <T extends { name: string }>(list: T[]): T[] => list.map((x) => ({ ...x, name: t(x.name) }));
+  const sorted = <T extends { category: string }>(list: T[]): T[] =>
+    list.map((x) => ({ ...x, category: t(x.category) }));
+  const shaders = (list: ShaderAsset[]): ShaderAsset[] =>
+    sorted(named(list)).map((x) => ({ ...x, params: named(x.params), colors: named(x.colors) }));
+  return {
+    ...c,
+    effects: shaders(c.effects),
+    transitions: shaders(c.transitions),
+    filters: sorted(named(c.filters)),
+    textPresets: named(c.textPresets),
+    templates: sorted(named(c.templates)).map((x) => ({
+      ...x,
+      layers: x.layers.map((l) => ({ ...l, text: t(l.text) })),
+    })),
+    bubbles: named(c.bubbles),
+    stickers: sorted(c.stickers),
+    animations: named(c.animations),
+    sfx: sorted(named(c.sfx)),
+  };
+}
+
+export const catalog = localized(raw as unknown as Catalog);
 
 export const categoriesOf = (items: readonly { category: string }[]): string[] => [
   ...new Set(items.map((i) => i.category)),

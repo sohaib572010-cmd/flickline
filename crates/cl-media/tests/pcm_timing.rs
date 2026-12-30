@@ -13,7 +13,7 @@ fn pcm_timing() {
     let t0 = Instant::now();
     let mut buf = vec![0.0f32; 48_000 * 2];
     for s in 0..60 {
-        pool.read(id, s * 48_000, &mut buf);
+        pool.read(id, 0, s * 48_000, &mut buf);
     }
     eprintln!("pcm read 60 s: {:?}", t0.elapsed());
     let m = Mixer::new();

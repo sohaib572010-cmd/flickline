@@ -17,7 +17,7 @@
   font-weight: 600;
 }
 .kf-head .close {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .kf-body {
   flex: 1;

@@ -4,11 +4,19 @@
 import { createSignal } from 'solid-js';
 import type { ClockSync } from '../ipc/backend';
 import { FLICKS_PER_SECOND } from '../time';
+import { ui } from './ui';
 
+/** The playhead of the timeline. It rests while the player shows a source file. */
 const [playhead, setPlayheadSignal] = createSignal(0);
+/** What the player shows: the playhead, or the time in the source file. */
+const [monitorTime, setMonitorTime] = createSignal(0);
+/** The playhead for numbers in panels: while playing it moves at most 15 times a second. */
+const [panelTime, setPanelTime] = createSignal(0);
 const [playing, setPlaying] = createSignal(false);
 const [rate, setRate] = createSignal(1);
-export { playhead, playing, rate };
+/** A moment the pointer looks at on the timeline while the playhead stays where it is. */
+const [skim, setSkim] = createSignal<number | null>(null);
+export { monitorTime, panelTime, playhead, playing, rate, skim, setSkim };
 
 let sync: ClockSync = { time: 0, at: 0, rate: 1, playing: false };
 let raf = 0;
@@ -26,15 +34,40 @@ export function clockNow(): number {
   return Math.round(sync.time + ((performance.now() - sync.at) / 1000) * sync.rate * FLICKS_PER_SECOND);
 }
 
+let panelAt = 0;
+function show(t: number, now = 0): void {
+  setMonitorTime(t);
+  if (ui.sourcePreviewId) return;
+  setPlayheadSignal(t);
+  if (now && now - panelAt < 66) return;
+  panelAt = now;
+  setPanelTime(t);
+}
+
 function tick(): void {
-  setPlayheadSignal(Math.max(0, clockNow()));
+  show(Math.max(0, clockNow()), performance.now());
   raf = sync.playing ? requestAnimationFrame(tick) : 0;
 }
 
 /** Drift beyond which a playing clock snaps instead of slewing (40 ms). */
 const SNAP_FLICKS = 0.04 * FLICKS_PER_SECOND;
 
+let switching = 0;
+/**
+ * The player goes from the timeline to a source file or back. The clock of the
+ * side it leaves no longer counts; `at` is where the other one starts.
+ */
+export async function switchMonitor(at: number, change: Promise<void>): Promise<void> {
+  const mine = ++switching;
+  sync = { time: at, at: performance.now(), rate: 1, playing: false };
+  setPlaying(false);
+  show(at);
+  await change.catch(() => undefined);
+  if (mine === switching) switching = 0;
+}
+
 export function onClockSync(c: ClockSync): void {
+  if (switching) return;
   const time = Math.max(0, Math.round(c.time));
   if (pauseSentAt) {
     if (c.playing && performance.now() - pauseSentAt < PAUSE_CONFIRM_MS) return;
@@ -58,7 +91,7 @@ export function onClockSync(c: ClockSync): void {
   sync = { ...c, time };
   setPlaying(c.playing);
   if (c.rate !== 0) setRate(c.rate);
-  setPlayheadSignal(time);
+  show(time);
   if (c.playing && !raf) raf = requestAnimationFrame(tick);
 }
 
@@ -71,13 +104,18 @@ export function freezeForPause(): number {
   pauseSentAt = performance.now();
   sync = { ...sync, time: t, at: performance.now(), playing: false };
   setPlaying(false);
-  setPlayheadSignal(t);
+  show(t);
   return t;
 }
+
+/** Moves the timeline's playhead while the player shows a source file. */
+export const parkPlayhead = (t: number): void => {
+  setPlayheadSignal(Math.max(0, Math.round(t)));
+};
 
 /** Local playhead move (seek/scrub) before the backend confirms. */
 export function setPlayhead(t: number): void {
   const v = Math.max(0, Math.round(t));
   sync = { ...sync, time: v, at: performance.now() };
-  setPlayheadSignal(v);
+  show(v);
 }

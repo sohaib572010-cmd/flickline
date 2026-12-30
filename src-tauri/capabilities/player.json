@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "player",
+  "description": "Permissions of the player window on a second screen.",
+  "windows": ["player"],
+  "permissions": ["core:default", "core:window:allow-set-fullscreen"]
+}

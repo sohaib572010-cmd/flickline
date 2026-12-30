@@ -1,9 +1,114 @@
 # Flickline — implementation progress
 
-Documentation: [`docs/DOCUMENTATION.md`](DOCUMENTATION.md); architectural decisions in [`docs/adr/`](adr/) (0001–0017).
+Documentation: [`docs/DOCUMENTATION.md`](DOCUMENTATION.md); architectural decisions in [`docs/adr/`](adr/) (0001–0021).
 This file records implementation status, verified checks/measurements, and remaining host-blocked items.
 
-Last updated: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, multicam, smart edits, Windows build & release prep).
+Last updated: 2026-12-30 (overhaul, see below). Before that: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, multicam, smart edits, Windows build & release prep).
+
+## Overhaul (plan: [`docs/plans/OVERHAUL_PLAN.md`](plans/OVERHAUL_PLAN.md))
+
+Released as v1.0.0.
+
+| Phase | State |
+|---|---|
+| 0 Baseline and safety | **done** |
+| 1 Live-edit core | **done** |
+| 2 Text | **done** |
+| 3 Stickers, overlays, canvas | **done** |
+| 4 Timeline and editing logic | **done** |
+| 5 Inspector and controls | **done** |
+| 6 Export, media, project safety | **done** |
+| 7 Audio | **done** |
+| 8 Visual features | done: P8.1–P8.10. Preview and export are the same picture (mean difference 0.0000 of 255, `preview_and_export_look_the_same`); 1080p with pinned corners, mask + curves and matte on three video layers: 4.6 ms p95 with a new picture per layer and frame (`flickline-cli bench render --looks --unique`, target 8) |
+| 9 Professional workflow | done: P9.1 source monitor, P9.2 compounds in place, P9.3 history panel, P9.4 palette, workspaces, second window, P9.5 OTIO/FCPXML/EDL. P9.6 (several sequences) left out: the plan makes it optional, and compounds that open in place cover nesting |
+| 10 Language, accessibility, polish | done: P10.1–P10.8. The Arabic wording has not been read by a native speaker; the Windows build is type-checked from Linux and has a CI job, but was not run on Windows |
+
+### Input → picture latency (`scripts/bench-app.sh`, real app, 60 Hz headless Wayland, p50 / p95 / max ms)
+
+| Metric | small: before | small: final | 1001 clips: before | 1001 clips: final | target p95 (1000 clips) |
+|---|---|---|---|---|---|
+| typing | 20 / 22 / 43 | 6 / 10 / 13 | 27 / 30 / 52 | 12 / 16 / 18 | 33 |
+| typing, styled | 21 / 38 / 39 | 10 / 13 / 16 | 49 / 52 / 56 | 18 / 22 / 23 | 40 |
+| gizmo drag | 20 / 28 / 30 | 6 / 8 / 9 | 26 / 35 / 50 | 14 / 17 / 18 | 33 |
+| slider drag | 45 / 69 / 82 | 11 / 15 / 18 | 57 / 83 / 97 | 20 / 23 / 25 | 33 |
+| scrub | 19 / 25 / 187 | 5 / 12 / 183 | 20 / 25 / 27 | 10 / 13 / 16 | 33 |
+| one command | 21 / 25 / 27 | 3 / 6 / 8 | 34 / 38 / 40 | 6 / 15 / 23 | – |
+| timeline paint | 1 / 2 / 2 | 0 / 1 / 1 | 4 / 6 / 12 | 1 / 2 / 4 | 4 |
+| frames > 66 ms | 12 | 0 | 46 | 0 | 0 |
+
+The scrub maximum is the first decode of a new GOP.
+
+### Notes and deviations
+
+* **P1.8, the largest win was not in the plan.** The shell set `WEBKIT_DISABLE_DMABUF_RENDERER=1` whenever an NVIDIA
+  driver and Wayland were present. That fallback blocks the page for one to three refreshes on every canvas repaint. It
+  is now used only when a display is connected to the NVIDIA card (hybrid laptops usually drive the panel from the
+  integrated GPU). *Settings → Compatibility rendering* and the environment variable still force it.
+* P1.3: background facts (`UpdateMedia`) take the session lock and a publish-order lock instead of going through the
+  edit thread.
+* P1.7: validation no longer clones every clip; project duration and "is this media used" are computed once per
+  revision. `sync_project` hashes the media list only (a few µs) and was left alone.
+* P1.8: gesture steps slower than 25 ms on average are drawn at half size (never below 640 px) until the hand rests
+  120 ms. The switch lives in the playback worker, not in a UI message. D-P16: copying a packet costs < 0.1 ms at the
+  preview size, so the ring still hands out copies (a reload or second reader needs the last frame).
+* `scripts/bench-app.sh` type-checks first and reports the stage it is stuck in.
+* Order: the Rust editing model of Phase 4 came before the rest of Phase 3; the model, renderer and audio engine for
+  Phases 3, 7, 8 and 9 were extended in one go, their UI follows in phase order.
+* P2.8: the CPU text pipeline stayed (cached layout + glyph effects) because it meets the targets; no GPU text path.
+  The caption parser is the Rust one, also in the browser build (WASM).
+* P3: text masks are covered by track mattes. The crop frame turns, not the picture, while straightening. The
+  eyedropper samples a clean render of the clip (5×5 mean).
+* P4: roll and slip show one frame in the player instead of two. New tracks appear as an insertion line during a
+  gesture. Shift+Alt while dragging overwrites, Alt alone duplicates. F2 renames, or edits text on text clips.
+* P5: preset library in one `library.json` instead of `presets/*.json`. No separate angle dial: the rotation row's
+  label scrubs, its slider and field do the rest.
+* P6: `cl-app/exports.rs` runs one export at a time with its own renderer; the queue survives a restart. Editing during a
+  720p export: frame after seek p50 2.4 ms, p95 8.3 ms, and the output is frame-identical to an export on an idle app.
+  The format table (every container × codec × sound) is checked with ffprobe in `cl-export/tests/formats.rs`.
+  Deviations: "storage location per project" is covered by packaging to a folder; with little memory the export shares
+  the preview renderer and says so, instead of asking.
+* P6: project setting `proxyMode` became `proxies` (`auto`, `always`, `never`).
+* P7: voice-over opens the microphone when the card opens, records to disk while running, and places the take by the
+  capture time of its first sample against the playback clock, so the device delay needs no measuring by hand; an extra
+  offset stays available. 60 s of 80 clips on 4 tracks: 0 underruns, 0 dropped frames (`flickline-cli bench playback`).
+* P7: waveforms hold peak and RMS of both sides; the cache file changed, old ones are cleared with the cache limit.
+* P7: track volume is a plain fader, not keyframed. 5 ms de-click fades at cuts. Files with several sound tracks play
+  the first one by default. Effects live in one file, `fx.rs`.
+* P8: scopes are computed in the UI from the preview frame, not by a compute shader. The history list has no times.
+* P8: rendered ranges are valid as long as a hash over the clips in the range stays the same, and are used for playing
+  only; a still picture is always rendered. Smooth slow motion stores in-between pictures as a file with a higher frame
+  rate in source time (up to 8 pictures per source frame). While such a file is still being made, pictures are blended.
+* P9: copies of a compound are independent already (compounds are stored by value), so there is no "detach copy".
+  OTIO keeps each clip's full data as metadata, so a file written by Flickline comes back complete; from other programs
+  come cuts, gaps, speed, markers and dissolves. EDL has one picture track and two sound tracks. In FCPXML every
+  transition becomes a dissolve. Whatever is left out is listed after saving or opening. Not checked in Resolve or
+  Final Cut Pro (not available here).
+  Beat cutting splits at beats.
+
+* P10: the translation key is the English wording itself. Messages from the Rust core are matched by text
+  (`ar-messages.json`), not by code. The app version is 1.0.0.
+* P10.8, found by driving the release build with real mouse and keyboard input in a headless compositor, and fixed:
+  exported files lacked the transfer and primaries colour tags; a logout or `kill` skipped the orderly shutdown and
+  counted as a failed start; the second click of a double click on a project opened the import dialog; Ctrl shortcuts
+  edited the project behind an open dialog; a project with a lost or damaged `meta.json` was missing from the list;
+  *Export* left the playback running; two Arabic badges covered each other.
+
+### Final verification (2026-12-30)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check`, clippy (workspace, `src-tauri`, `cl-audio --features output`), bindings `--check` | pass |
+| Windows target (`x86_64-pc-windows-msvc`) clippy, workspace and `src-tauri` | pass on 2026-12-30 before the last fixes of P10.8 |
+| `cargo nextest run --workspace`, `PROPTEST_CASES=1000` | 336 passed; 3 skipped (marked as manual) |
+| `src-tauri` tests | 8 passed, 1 ignored |
+| `tsc`, `eslint`, `prettier`, `vitest` | pass (13 lint warnings, 0 errors), 211 tests |
+| `scripts/e2e/run.sh` | 19 of 19 |
+| `scripts/verify-export.py`: 60 s with every clip kind as H.264 and HEVC (NVENC and software), VP9, ProRes, WAV | pass: 1800 frames, right frame at 12 points, sound within 1 ms of the picture, −20.9 LUFS in every format, an export that is broken off keeps the old file |
+| Release build in a headless compositor, clean profile | home, tutorial, tour, typing, moving a text, playback, export from the dialog (1800 frames), terminate, kill and recovery, safe mode, light theme, Arabic |
+
+Not verified: a visible window on the desktop, real speakers and microphone, file drops from a file manager, an input
+method (ibus), the second player window on a second screen, a real Windows system, the new CI jobs, FCPXML and EDL in
+Final Cut Pro or Resolve.
 
 ## Environment status
 
@@ -18,7 +123,7 @@ Last updated: 2026-12-01 (Session 5: UI overhaul, light theme, stabilization, mu
 
 Licensing: see [`docs/LICENSING.md`](LICENSING.md) and [`LICENSE`](../LICENSE) (**GPL-3.0-or-later**).
 
-## Verification status (2026-12-01)
+## Verification status before the overhaul (2026-12-01)
 
 | Check | Result | Notes |
 |---|---|---|

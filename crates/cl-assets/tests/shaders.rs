@@ -65,6 +65,10 @@ fn all_shaders_compile_and_render() {
         content_hash: "g".into(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     };
     let opts = RenderOptions { width: 256, height: 144, quality: Quality::Full };
     let base = {
@@ -75,8 +79,11 @@ fn all_shaders_compile_and_render() {
     };
     let mut plain = base.clone();
     let c = Clip::new("a", Time::ZERO, Time::from_secs(4), ClipKind::Media(MediaClip::new(a)));
-    apply(&mut plain, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c] })
-        .expect("insert");
+    apply(
+        &mut plain,
+        &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c], mode: Default::default() },
+    )
+    .expect("insert");
     let (_, _, reference) =
         r.render_rgba8(&eval::evaluate(&plain, Time::from_secs(1)), &provider, opts).expect("render");
     let mut unchanged = Vec::new();
@@ -87,15 +94,31 @@ fn all_shaders_compile_and_render() {
                 let mut m = MediaClip::new(a);
                 m.effects.push(EffectInstance::new(def.id.clone()));
                 let c = Clip::new("a", Time::ZERO, Time::from_secs(4), ClipKind::Media(m));
-                apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c] })
-                    .expect("insert");
+                apply(
+                    &mut p,
+                    &Command::InsertClips {
+                        at: Time::ZERO,
+                        track: TrackTarget::Main,
+                        clips: vec![c],
+                        mode: Default::default(),
+                    },
+                )
+                .expect("insert");
             }
             ShaderKind::Transition => {
                 let c1 = Clip::new("a", Time::ZERO, Time::from_secs(2), ClipKind::Media(MediaClip::new(a)));
                 let c2 = Clip::new("b", Time::ZERO, Time::from_secs(2), ClipKind::Media(MediaClip::new(b)));
                 let id = c1.id;
-                apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c1, c2] })
-                    .expect("insert");
+                apply(
+                    &mut p,
+                    &Command::InsertClips {
+                        at: Time::ZERO,
+                        track: TrackTarget::Main,
+                        clips: vec![c1, c2],
+                        mode: Default::default(),
+                    },
+                )
+                .expect("insert");
                 apply(
                     &mut p,
                     &Command::SetTransition {

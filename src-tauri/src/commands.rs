@@ -1,12 +1,16 @@
 //! IPC commands (PLAN §19). Argument names match `ui/src/core/ipc/tauri.ts`
 //! (Tauri converts the UI's camelCase keys to these snake_case parameters).
 
-use cl_app::{App, AppError, BeatResult, CustomAsset, Filmstrip, PlaybackStats, RelinkCandidate};
+use cl_app::{
+    App, AppError, BeatResult, CustomAsset, EditQueue, ExportAction, ExportJob, Filmstrip, PackageOptions,
+    PackageReport, PlaybackStats, RelinkCandidate, StillOptions,
+};
 use cl_core::{ClipId, MediaId, ProjectId, Time, TimeRange, TrackId};
 use cl_export::ExportSettings;
-use cl_export::pipeline::ExportResult;
+use cl_export::compat::ExportCaps;
+use cl_model::captions::Captions;
 use cl_model::eval::FrameEval;
-use cl_model::{ApplyResult, Command, MediaAsset, Project};
+use cl_model::{ApplyResult, Command, LiveReply, MediaAsset, Project, ProjectSnapshot};
 use cl_project_io::ProjectMeta;
 use cl_project_io::settings::{AppSettings, Keymap};
 use serde::Serialize;
@@ -43,7 +47,15 @@ pub async fn create_project(app: Core<'_>, name: String) -> Res<Project> {
 
 #[tauri::command]
 pub async fn open_project(app: Core<'_>, id: ProjectId) -> Res<Project> {
-    blocking(&app, move |a| a.open_project(id)).await
+    blocking(&app, move |a| {
+        let p = a.open_project(id)?;
+        // Proxies are a convenience: the project opens without them too.
+        if let Err(e) = a.ensure_proxies() {
+            tracing::warn!(%e, "proxies");
+        }
+        Ok(p)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -72,42 +84,118 @@ pub async fn delete_project(app: Core<'_>, id: ProjectId) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn get_project_snapshot(app: Core<'_>) -> Res<Project> {
-    app.snapshot()
+pub async fn list_trash(app: Core<'_>) -> Res<Vec<cl_project_io::store::TrashedProject>> {
+    blocking(&app, |a| a.list_trash()).await
+}
+
+#[tauri::command]
+pub async fn restore_project(app: Core<'_>, key: String) -> Res<ProjectId> {
+    blocking(&app, move |a| a.restore_project(&key)).await
+}
+
+#[tauri::command]
+pub async fn empty_trash(app: Core<'_>, key: Option<String>) -> Res<()> {
+    blocking(&app, move |a| a.empty_trash(key.as_deref())).await
+}
+
+#[tauri::command]
+pub fn get_app_paths(app: Core<'_>) -> Res<cl_app::AppFolders> {
+    app.folders()
+}
+
+#[tauri::command]
+pub async fn get_project_snapshot(edits: Edits<'_>) -> Res<ProjectSnapshot> {
+    queued(|done| edits.run(App::full_snapshot, done)).await
 }
 
 // ---------------------------------------------------------------- editing
-// Edits are O(project) and take well under the 5 ms budget (PLAN §3), so they
-// run inline on the IPC thread, preserving the UI's command order.
+// One edit thread runs these in the order they arrive (`cl_app::EditQueue`),
+// so neither the window's thread nor the async runtime waits for the model.
 
-#[tauri::command]
-pub fn apply_command(app: Core<'_>, cmd: Command) -> Res<ApplyResult> {
-    app.apply_command(&cmd)
+type Edits<'a> = State<'a, EditQueue>;
+
+/// Hands work to the edit thread and waits for its answer without blocking.
+async fn queued<T: Send + 'static>(start: impl FnOnce(Box<dyn FnOnce(Res<T>) + Send>)) -> Res<T> {
+    let (tx, mut rx) = tauri::async_runtime::channel::<Res<T>>(1);
+    start(Box::new(move |r| {
+        let _ = tx.try_send(r);
+    }));
+    rx.recv().await.unwrap_or_else(|| Err(AppError::Internal("the edit queue stopped".into())))
 }
 
 #[tauri::command]
-pub fn begin_transaction(app: Core<'_>, label: String) -> Res<()> {
-    app.begin_transaction(&label)
+pub async fn apply_command(edits: Edits<'_>, cmd: Command) -> Res<ApplyResult> {
+    queued(|done| edits.run(move |a| a.apply_command(&cmd), done)).await
 }
 
 #[tauri::command]
-pub fn commit_transaction(app: Core<'_>) -> Res<ApplyResult> {
-    app.commit_transaction()
+pub async fn open_scope(edits: Edits<'_>, path: Vec<cl_core::ClipId>) -> Res<ProjectSnapshot> {
+    queued(|done| edits.run(move |a| a.open_scope(&path), done)).await
 }
 
 #[tauri::command]
-pub fn rollback_transaction(app: Core<'_>) -> Res<ApplyResult> {
-    app.rollback_transaction()
+pub async fn begin_transaction(edits: Edits<'_>, label: String) -> Res<()> {
+    queued(|done| edits.run(move |a| a.begin_transaction(&label), done)).await
 }
 
 #[tauri::command]
-pub fn undo(app: Core<'_>) -> Res<ApplyResult> {
-    app.undo()
+pub async fn commit_transaction(edits: Edits<'_>) -> Res<ApplyResult> {
+    queued(|done| edits.run(App::commit_transaction, done)).await
 }
 
 #[tauri::command]
-pub fn redo(app: Core<'_>) -> Res<ApplyResult> {
-    app.redo()
+pub async fn rollback_transaction(edits: Edits<'_>) -> Res<ApplyResult> {
+    queued(|done| edits.run(App::rollback_transaction, done)).await
+}
+
+#[tauri::command]
+pub async fn undo(edits: Edits<'_>) -> Res<ApplyResult> {
+    queued(|done| edits.run(App::undo, done)).await
+}
+
+#[tauri::command]
+pub async fn redo(edits: Edits<'_>) -> Res<ApplyResult> {
+    queued(|done| edits.run(App::redo, done)).await
+}
+
+#[tauri::command]
+pub async fn history(app: Core<'_>) -> Res<cl_model::History> {
+    blocking(&app, |a| a.history()).await
+}
+
+#[tauri::command]
+pub async fn history_jump(edits: Edits<'_>, applied: u32) -> Res<ApplyResult> {
+    queued(|done| edits.run(move |a| a.history_jump(applied), done)).await
+}
+
+/// Shows a running gesture without changing the project.
+#[tauri::command]
+pub async fn live_update(
+    edits: Edits<'_>,
+    id: u32,
+    seq: u32,
+    commands: Vec<Command>,
+    want_layout: bool,
+    preview_time: Option<f64>,
+) -> Res<LiveReply> {
+    queued(|done| edits.live_update(id, seq, commands, want_layout, preview_time.map(flicks), done)).await
+}
+
+/// Ends a gesture as one undo step.
+#[tauri::command]
+pub async fn live_commit(edits: Edits<'_>, id: u32, label: String, commands: Vec<Command>) -> Res<ApplyResult> {
+    queued(|done| edits.live_commit(id, label, commands, done)).await
+}
+
+#[tauri::command]
+pub async fn live_cancel(edits: Edits<'_>, id: u32) -> Res<()> {
+    queued(|done| edits.live_cancel(id, done)).await
+}
+
+/// Shows another time than the playhead (trimming, skimming); `null` ends it.
+#[tauri::command]
+pub fn preview_at(app: Core<'_>, time: Option<f64>) {
+    app.preview_at(time.map(flicks));
 }
 
 // ---------------------------------------------------------------- media
@@ -158,6 +246,16 @@ pub async fn remove_silences(
     .await
 }
 
+/// `{ amount, result }`: clips that got volume keyframes, and the applied edit.
+#[tauri::command]
+pub async fn duck_to_keyframes(app: Core<'_>, track_id: TrackId) -> Res<serde_json::Value> {
+    blocking(&app, move |a| {
+        let (n, r) = a.duck_to_keyframes(track_id)?;
+        Ok(serde_json::json!({ "amount": n, "result": r }))
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn set_multicam_view(app: Core<'_>, on: bool) {
     app.inner().set_multicam_view(on);
@@ -189,6 +287,7 @@ enum TransportOp {
     Play(f32),
     Pause(Option<Time>),
     Loop(Option<TimeRange>),
+    Compare(Option<f32>),
 }
 
 fn transport(app: &Core<'_>, op: TransportOp) {
@@ -216,6 +315,7 @@ fn transport(app: &Core<'_>, op: TransportOp) {
                             Ok(())
                         }
                         TransportOp::Loop(r) => app.set_loop(r),
+                        TransportOp::Compare(x) => app.set_compare(x),
                     };
                     if let Err(e) = r {
                         tracing::debug!(%e, "transport command failed");
@@ -261,6 +361,37 @@ pub fn set_loop(app: Core<'_>, range: Option<TimeRange>) {
     transport(&app, TransportOp::Loop(range));
 }
 
+/// Shows the picture without colour changes left of `x` (0 to 1).
+#[tauri::command]
+pub fn set_compare(app: Core<'_>, x: Option<f32>) {
+    transport(&app, TransportOp::Compare(x));
+}
+
+#[tauri::command]
+pub async fn render_range(app: Core<'_>, range: TimeRange) -> Res<()> {
+    blocking(&app, move |a| a.render_range(range)).await
+}
+
+#[tauri::command]
+pub async fn clear_rendered(app: Core<'_>) -> Res<()> {
+    blocking(&app, |a| a.clear_rendered()).await
+}
+
+#[tauri::command]
+pub async fn rendered_ranges(app: Core<'_>) -> Res<Vec<cl_app::RenderedRange>> {
+    blocking(&app, |a| a.rendered_ranges()).await
+}
+
+#[tauri::command]
+pub async fn make_smooth(app: Core<'_>, clip: ClipId) -> Res<bool> {
+    blocking(&app, move |a| a.make_smooth(clip)).await
+}
+
+#[tauri::command]
+pub async fn fit_grade(app: Core<'_>, clip: ClipId, t: f64, goal: cl_app::GradeGoal) -> Res<cl_app::FittedGrade> {
+    blocking(&app, move |a| a.fit_grade(clip, flicks(t), goal)).await
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
@@ -297,8 +428,20 @@ pub fn set_keymap(app: Core<'_>, keymap: Keymap) -> Res<()> {
 }
 
 #[tauri::command]
-pub async fn probe_encoders(app: Core<'_>) -> Res<cl_export::encoder::EncoderCaps> {
-    blocking(&app, |a| Ok(a.probe_encoders())).await
+pub async fn export_caps(app: Core<'_>) -> Res<ExportCaps> {
+    blocking(&app, |a| Ok(a.export_caps())).await
+}
+
+/// Names of the graphics cards the renderer can use.
+#[tauri::command]
+pub async fn list_adapters(app: Core<'_>) -> Res<Vec<String>> {
+    blocking(&app, |_| {
+        let mut names: Vec<String> = cl_render::list_adapters().into_iter().map(|a| a.name).collect();
+        names.sort();
+        names.dedup();
+        Ok(names)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -314,22 +457,64 @@ pub fn estimate_export(app: Core<'_>, settings: ExportSettings) -> Res<u64> {
 }
 
 #[tauri::command]
-pub async fn start_export(app: Core<'_>, settings: ExportSettings) -> Res<ExportResult> {
-    blocking(&app, move |a| a.start_export(&settings)).await
+pub async fn export_target(app: Core<'_>, settings: ExportSettings) -> Res<cl_app::ExportTarget> {
+    blocking(&app, move |a| a.export_target(&settings)).await
 }
 
 #[tauri::command]
-pub async fn cancel_export(app: Core<'_>) -> Res<()> {
-    blocking(&app, |a| {
-        a.cancel_export();
-        Ok(())
-    })
-    .await
+pub async fn enqueue_export(app: Core<'_>, settings: ExportSettings) -> Res<ExportJob> {
+    blocking(&app, move |a| a.enqueue_export(&settings)).await
 }
 
 #[tauri::command]
-pub async fn export_frame(app: Core<'_>, time: f64) -> Res<String> {
-    blocking(&app, move |a| a.export_frame(flicks(time)).map(|p| p.display().to_string())).await
+pub fn export_jobs(app: Core<'_>) -> Res<Vec<ExportJob>> {
+    app.export_jobs()
+}
+
+#[tauri::command]
+pub async fn export_action(app: Core<'_>, id: String, action: ExportAction) -> Res<()> {
+    blocking(&app, move |a| a.export_action(&id, action)).await
+}
+
+/// Label of the window that shows only the picture.
+pub const PLAYER_WINDOW: &str = "player";
+
+/// Opens the picture in a window of its own, or brings it to the front.
+#[tauri::command]
+pub async fn open_player_window(handle: tauri::AppHandle) -> Res<()> {
+    use tauri::Manager as _;
+    let shown = match handle.get_webview_window(PLAYER_WINDOW) {
+        Some(w) => w.set_focus(),
+        None => {
+            tauri::WebviewWindowBuilder::new(&handle, PLAYER_WINDOW, tauri::WebviewUrl::App("index.html#player".into()))
+                .title("Flickline: player")
+                .inner_size(960.0, 540.0)
+                .build()
+                .map(drop)
+        }
+    };
+    shown.map_err(|e| AppError::Invalid(e.to_string()))
+}
+
+/// Ends the app although exports are running; they are listed as paused after the next start.
+#[tauri::command]
+pub fn quit_app(handle: tauri::AppHandle) {
+    handle.exit(0);
+}
+
+#[tauri::command]
+pub async fn export_still(app: Core<'_>, time: f64, options: StillOptions) -> Res<PathBuf> {
+    blocking(&app, move |a| a.export_still(flicks(time), &options)).await
+}
+
+#[tauri::command]
+pub async fn parse_captions(app: Core<'_>, bytes: Vec<u8>, ext: String) -> Res<Captions> {
+    blocking(&app, move |_| App::parse_captions(&bytes, &ext)).await
+}
+
+#[tauri::command]
+pub async fn read_captions(app: Core<'_>, path: PathBuf) -> Res<Captions> {
+    blocking(&app, move |_| App::read_captions(&path)).await
 }
 
 #[tauri::command]
@@ -352,6 +537,89 @@ pub async fn find_relink_candidates(app: Core<'_>, folder: PathBuf) -> Res<Vec<R
 #[tauri::command]
 pub async fn extract_audio(app: Core<'_>, media_id: MediaId) -> Res<MediaAsset> {
     blocking(&app, move |a| a.extract_audio(media_id)).await
+}
+
+#[tauri::command]
+pub async fn import_sequence(app: Core<'_>, first: PathBuf, fps: cl_core::Rational) -> Res<MediaAsset> {
+    blocking(&app, move |a| a.import_sequence(&first, fps)).await
+}
+
+/// Looks which files are there and returns how many are missing.
+#[tauri::command]
+pub async fn check_media(app: Core<'_>) -> Res<u32> {
+    blocking(&app, |a| a.check_media(false)).await
+}
+
+#[tauri::command]
+pub async fn ensure_proxies(app: Core<'_>) -> Res<()> {
+    blocking(&app, |a| a.ensure_proxies()).await
+}
+
+#[tauri::command]
+pub async fn package_project(app: Core<'_>, options: PackageOptions) -> Res<PackageReport> {
+    blocking(&app, move |a| a.package_project(&options)).await
+}
+
+#[tauri::command]
+pub async fn open_package(app: Core<'_>, path: PathBuf) -> Res<ProjectId> {
+    blocking(&app, move |a| a.open_package(&path)).await
+}
+
+#[tauri::command]
+pub async fn export_timeline(app: Core<'_>, format: String) -> Res<cl_app::TimelineFile> {
+    blocking(&app, move |a| a.export_timeline(&format)).await
+}
+
+#[tauri::command]
+pub async fn import_timeline(app: Core<'_>, path: PathBuf) -> Res<cl_app::TimelineProject> {
+    blocking(&app, move |a| a.import_timeline(&path)).await
+}
+
+#[tauri::command]
+pub async fn diagnostics(app: Core<'_>, paths: bool) -> Res<String> {
+    blocking(&app, move |a| a.diagnostics(env!("CARGO_PKG_VERSION"), paths)).await
+}
+
+#[tauri::command]
+pub async fn log_text(app: Core<'_>, paths: bool) -> Res<String> {
+    blocking(&app, move |a| Ok(a.log_text(paths))).await
+}
+
+/// True after two starts in a row that did not get far.
+#[tauri::command]
+pub fn safe_mode(app: Core<'_>) -> bool {
+    app.safe_mode()
+}
+
+#[tauri::command]
+pub async fn list_backups(app: Core<'_>, id: ProjectId) -> Res<Vec<cl_project_io::store::BackupInfo>> {
+    blocking(&app, move |a| a.list_backups(id)).await
+}
+
+/// `at`: milliseconds since 1970, from the list.
+#[tauri::command]
+pub async fn restore_backup(app: Core<'_>, id: ProjectId, at: u64) -> Res<ProjectId> {
+    blocking(&app, move |a| a.restore_backup(id, at)).await
+}
+
+#[tauri::command]
+pub async fn list_templates(app: Core<'_>) -> Res<Vec<ProjectMeta>> {
+    blocking(&app, |a| a.list_templates()).await
+}
+
+#[tauri::command]
+pub async fn save_template(app: Core<'_>, id: ProjectId, name: String) -> Res<ProjectId> {
+    blocking(&app, move |a| a.save_template(id, &name)).await
+}
+
+#[tauri::command]
+pub async fn delete_template(app: Core<'_>, id: ProjectId) -> Res<()> {
+    blocking(&app, move |a| a.delete_template(id)).await
+}
+
+#[tauri::command]
+pub async fn project_from_template(app: Core<'_>, id: ProjectId, name: String) -> Res<ProjectId> {
+    blocking(&app, move |a| a.project_from_template(id, &name)).await
 }
 
 #[tauri::command]
@@ -385,13 +653,18 @@ pub async fn detect_beats(app: Core<'_>, clip_id: ClipId, sensitivity: f32) -> R
 }
 
 #[tauri::command]
-pub async fn start_recording(app: Core<'_>) -> Res<()> {
-    blocking(&app, |a| a.start_recording()).await
+pub async fn arm_recording(app: Core<'_>, on: bool) -> Res<()> {
+    blocking(&app, move |a| if on { a.arm_recording() } else { a.disarm_recording() }).await
 }
 
 #[tauri::command]
-pub async fn stop_recording(app: Core<'_>, at: f64) -> Res<Option<ClipId>> {
-    blocking(&app, move |a| a.stop_recording(flicks(at))).await
+pub async fn start_recording(app: Core<'_>, play: bool) -> Res<()> {
+    blocking(&app, move |a| a.start_recording(play)).await
+}
+
+#[tauri::command]
+pub async fn stop_recording(app: Core<'_>, replace: bool) -> Res<Option<ClipId>> {
+    blocking(&app, move |a| a.stop_recording(replace)).await
 }
 
 #[tauri::command]
@@ -415,6 +688,37 @@ pub fn list_custom_stickers(app: Core<'_>) -> Vec<CustomAsset> {
 }
 
 #[tauri::command]
+pub async fn delete_custom_asset(app: Core<'_>, id: String) -> Res<()> {
+    blocking(&app, move |a| a.delete_custom_asset(&id)).await
+}
+
+#[tauri::command]
+pub async fn library(app: Core<'_>) -> Res<serde_json::Value> {
+    blocking(&app, |a| Ok(a.library())).await
+}
+
+#[tauri::command]
+pub async fn set_library(app: Core<'_>, value: serde_json::Value) -> Res<()> {
+    blocking(&app, move |a| a.set_library(&value)).await
+}
+
+#[tauri::command]
+pub async fn export_presets(app: Core<'_>, path: PathBuf, presets: serde_json::Value) -> Res<PathBuf> {
+    blocking(&app, move |_| App::export_presets(&path, &presets)).await
+}
+
+#[tauri::command]
+pub async fn read_presets(app: Core<'_>, path: PathBuf) -> Res<serde_json::Value> {
+    blocking(&app, move |_| App::read_presets(&path)).await
+}
+
+/// `x`, `y`: place on the canvas, 0 to 1.
+#[tauri::command]
+pub async fn sample_source_color(app: Core<'_>, clip: ClipId, t: f64, x: f32, y: f32) -> Res<Option<[f32; 3]>> {
+    blocking(&app, move |a| a.sample_source_color(clip, flicks(t), cl_core::Vec2::new(x, y))).await
+}
+
+#[tauri::command]
 pub async fn cache_size_bytes(app: Core<'_>) -> Res<u64> {
     blocking(&app, |a| Ok(a.cache_size_bytes())).await
 }
@@ -427,6 +731,17 @@ pub async fn clear_cache(app: Core<'_>) -> Res<u64> {
 #[tauri::command]
 pub async fn set_cover(app: Core<'_>, frame_time: Option<f64>, image_path: Option<PathBuf>) -> Res<String> {
     blocking(&app, move |a| a.set_cover(frame_time.map(flicks), image_path.as_deref())).await
+}
+
+/// Writes a text file the user chose in a save dialog (settings, timelines).
+#[tauri::command]
+pub async fn write_text(app: Core<'_>, path: PathBuf, text: String) -> Res<()> {
+    blocking(&app, move |_| App::write_text(&path, &text)).await
+}
+
+#[tauri::command]
+pub async fn read_text(app: Core<'_>, path: PathBuf) -> Res<String> {
+    blocking(&app, move |_| App::read_text(&path)).await
 }
 
 #[tauri::command]
@@ -445,6 +760,21 @@ pub fn open_url(handle: tauri::AppHandle, url: String) -> Res<()> {
 #[tauri::command]
 pub fn reveal_in_folder(handle: tauri::AppHandle, path: String) -> Res<()> {
     handle.opener().reveal_item_in_dir(&path).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Project the latency bench opens (`scripts/bench-app.sh`).
+#[cfg(feature = "bench")]
+#[tauri::command]
+pub fn bench_project() -> Res<String> {
+    std::env::var("FLICKLINE_BENCH_PROJECT").map_err(|_| AppError::Internal("FLICKLINE_BENCH_PROJECT not set".into()))
+}
+
+/// Prints the bench result on stdout and quits.
+#[cfg(feature = "bench")]
+#[tauri::command]
+pub fn bench_report(handle: tauri::AppHandle, report: serde_json::Value) {
+    println!("BENCH {report}");
+    handle.exit(0);
 }
 
 #[tauri::command]
@@ -491,12 +821,16 @@ pub async fn reload_fonts(app: Core<'_>) -> Res<usize> {
 }
 
 #[tauri::command]
-pub async fn measure_text(
+pub async fn text_layout(
     app: Core<'_>,
-    content: String,
-    style: cl_model::TextStyle,
+    source: cl_model::TextSource,
     canvas_w: u32,
     canvas_h: u32,
-) -> Res<(f32, f32)> {
-    blocking(&app, move |a| Ok(a.measure_text(&content, &style, canvas_w, canvas_h))).await
+) -> Res<cl_render::text::TextLayout> {
+    blocking(&app, move |a| Ok(a.text_layout(&source, canvas_w, canvas_h))).await
+}
+
+#[tauri::command]
+pub async fn sticker_size(app: Core<'_>, sticker_id: String) -> Res<Option<(u32, u32)>> {
+    blocking(&app, move |a| a.sticker_size(&sticker_id)).await
 }

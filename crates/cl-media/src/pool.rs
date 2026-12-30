@@ -5,7 +5,8 @@ use crate::cache::FrameCache;
 use crate::cli::ffmpeg;
 use crate::image_src::{self, ImageFrames};
 use crate::{MediaError, Result};
-use cl_core::{FrameRate, MediaId, Rational, Time};
+use cl_core::color::ColorRange;
+use cl_core::{FrameRate, MediaId, Rational, Time, TimeRange};
 use cl_model::{MediaAsset, MediaKind, VideoColor};
 use cl_render::{FrameProvider, FrameRequest, Lut3d, SourceData, SourceFrame};
 use std::collections::HashMap;
@@ -26,6 +27,13 @@ const SCRUB_NEAREST: i64 = 15;
 const SCRUB_FORWARD: i64 = 12;
 
 #[derive(Debug, Clone)]
+struct Smooth {
+    /// Source time.
+    range: TimeRange,
+    reader: Arc<crate::proxy::ProxyReader>,
+}
+
+#[derive(Debug, Clone)]
 struct Entry {
     path: PathBuf,
     proxy: Option<Arc<crate::proxy::ProxyReader>>,
@@ -37,8 +45,17 @@ struct Entry {
     color: VideoColor,
     /// Camera-motion analysis file (stabilization).
     motion: Option<PathBuf>,
+    /// Computed in-between pictures for parts of the video.
+    smooth: Vec<Smooth>,
     /// Expensive to decode in software (above 1440p, HEVC/AV1/VP9, >8-bit).
     heavy: bool,
+}
+
+impl Entry {
+    /// The computed pictures around `req`, if it wants them and they exist.
+    fn smooth_at(&self, req: &FrameRequest) -> Option<&Smooth> {
+        self.smooth.iter().filter(|_| req.smooth).find(|s| s.range.start <= req.time && req.time < s.range.end())
+    }
 }
 
 /// A persistent `ffmpeg … -f rawvideo` pipe decoding at a fixed output size.
@@ -247,6 +264,8 @@ pub struct MediaPool {
     hwaccel: std::sync::atomic::AtomicBool,
     /// When set, previews prefer proxies for requests up to this width.
     proxy_max_width: u32,
+    /// Off: previews decode the originals although proxies exist.
+    proxies: std::sync::atomic::AtomicBool,
     /// Set by the playback thread while it renders scrub frames.
     scrubbing: std::sync::atomic::AtomicBool,
     /// Loaded motion tracks by analysis file.
@@ -291,6 +310,7 @@ impl MediaPool {
             luts: RwLock::new(HashMap::new()),
             stickers: RwLock::new(HashMap::new()),
             hwaccel: std::sync::atomic::AtomicBool::new(false),
+            proxies: std::sync::atomic::AtomicBool::new(true),
             proxy_max_width: 960,
             scrubbing: std::sync::atomic::AtomicBool::new(false),
             motion: Mutex::new(HashMap::new()),
@@ -337,6 +357,11 @@ impl MediaPool {
         None
     }
 
+    /// Whether [`Self::sync_assets`] opens proxies.
+    pub fn use_proxies(&self, on: bool) {
+        self.proxies.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Enables `-hwaccel auto` for decoders of heavy sources (see
     /// `Entry::heavy`): GPU decoding pays off for 4K/HEVC/10-bit, while its
     /// per-spawn device setup would only slow down seeks on light footage.
@@ -347,11 +372,22 @@ impl MediaPool {
     /// Registers/updates assets (call when the project's media map changes).
     pub fn sync_assets<'a>(&self, assets: impl IntoIterator<Item = &'a MediaAsset>) {
         let Ok(mut map) = self.entries.write() else { return };
+        let proxies = self.proxies.load(std::sync::atomic::Ordering::Relaxed);
         for a in assets {
             let (w, h) = a.info.display_size();
+            let open = |path: &str| {
+                let path = Path::new(path);
+                let known = map.get(&a.id).and_then(|e| e.smooth.iter().find(|s| s.reader.path == path));
+                known.map(|s| s.reader.clone()).or_else(|| crate::proxy::ProxyReader::open(path).ok().map(Arc::new))
+            };
+            let smooth =
+                a.proxy.smooth.iter().filter_map(|p| {
+                    Some(Smooth { range: TimeRange::new(p.start, p.duration), reader: open(&p.path)? })
+                });
+            let smooth = smooth.collect();
             let e = Entry {
                 path: PathBuf::from(&a.path),
-                proxy: a.proxy.path.as_ref().map(PathBuf::from).filter(|p| p.exists()).and_then(|p| {
+                proxy: a.proxy.path.as_ref().map(PathBuf::from).filter(|p| proxies && p.exists()).and_then(|p| {
                     // Reuse an already-open reader for the same file.
                     map.get(&a.id)
                         .and_then(|e| e.proxy.clone())
@@ -365,6 +401,7 @@ impl MediaPool {
                 duration: a.info.duration,
                 color: a.info.color,
                 motion: a.proxy.motion.as_ref().map(PathBuf::from),
+                smooth,
                 heavy: u64::from(w) * u64::from(h) > 2560 * 1440
                     || a.info.bit_depth > 8
                     || a.info.video_codec.as_deref().is_some_and(|c| matches!(c, "hevc" | "h265" | "av1" | "vp9")),
@@ -454,30 +491,54 @@ impl MediaPool {
         req: &FrameRequest,
         e: &Entry,
         reader: &crate::proxy::ProxyReader,
+        // Source time of its first picture, for computed in-between pictures.
+        smooth_from: Option<Time>,
     ) -> Result<Arc<SourceFrame>> {
         let fps = reader.fps();
-        let idx = req.time.to_frame_floor(fps).max(0);
-        let fkey: FrameKey = (req.media, true, reader.meta.width, reader.meta.height, idx);
+        let idx = (req.time - smooth_from.unwrap_or(Time::ZERO)).to_frame_floor(fps).max(0);
+        let fkey: FrameKey = match smooth_from {
+            None => (req.media, true, reader.meta.width, reader.meta.height, idx),
+            // Its own numbers: a part counts from its start.
+            Some(t) => {
+                let at = t.to_frame_floor(fps) + idx;
+                (req.media, true, reader.meta.width | 1 << 31, (fps.num / fps.den.max(1)) as u32, at)
+            }
+        };
         if let Some(f) = self.frames.lock().map_err(|_| MediaError::Decode("cache poisoned".into()))?.get(&fkey) {
             return Ok(f);
         }
-        let (w, h, data) = reader.frame(idx)?;
-        let frame =
-            Arc::new(SourceFrame { key: key_hash(&fkey), width: w, height: h, data: SourceData::Rgba8 { data } });
+        let p = reader.frame(idx)?;
+        let frame = Arc::new(SourceFrame {
+            key: key_hash(&fkey),
+            width: p.width,
+            height: p.height,
+            data: SourceData::Yuv420 {
+                y: p.y,
+                u: p.u,
+                v: p.v,
+                y_stride: p.width,
+                c_stride: p.width / 2,
+                matrix: e.color.matrix,
+                range: ColorRange::Full,
+                transfer: e.color.transfer,
+            },
+        });
         if let Ok(mut c) = self.frames.lock() {
             c.put(fkey, frame.clone());
         }
-        let _ = e;
         Ok(frame)
     }
 
     fn video(&self, req: &FrameRequest, e: &Entry, allow_proxy: bool) -> Result<Arc<SourceFrame>> {
+        if let Some(s) = e.smooth_at(req) {
+            return self.proxy_frame(req, e, &s.reader, Some(s.range.start));
+        }
         if allow_proxy
             && let Some(reader) = &e.proxy
             && req.max_width <= self.proxy_max_width.max(reader.meta.width)
             && req.max_height <= reader.meta.height.max(1) * 2
         {
-            return self.proxy_frame(req, e, reader);
+            return self.proxy_frame(req, e, reader, None);
         }
         let use_proxy = false;
         let (w, h) = Self::bucket(e, req.max_width, req.max_height);
@@ -632,6 +693,9 @@ impl FrameProvider for Originals<'_> {
     fn source_size(&self, media: MediaId) -> Option<(u32, u32)> {
         self.0.source_size(media)
     }
+    fn next_frame(&self, req: &FrameRequest) -> Option<(Time, f32)> {
+        self.0.next_frame(req)
+    }
     fn stabilization(&self, req: &cl_model::eval::EvalStab) -> Option<cl_render::StabXform> {
         self.0.stabilization(req)
     }
@@ -692,6 +756,16 @@ impl FrameProvider for MediaPool {
         Some(cl_render::StabXform { dx: lerp(0), dy: lerp(1), rotation: lerp(2), zoom: c.zoom * lerp(3).exp() })
     }
 
+    fn next_frame(&self, req: &FrameRequest) -> Option<(Time, f32)> {
+        let e = self.entry(req.media)?;
+        if e.kind != MediaKind::Video || e.smooth_at(req).is_some() {
+            return None;
+        }
+        let n = req.time.to_frame_floor(e.fps).max(0);
+        let (a, b) = (Time::from_frames(n, e.fps), Time::from_frames(n + 1, e.fps));
+        (b < e.duration).then(|| (b, (req.time - a).0 as f32 / (b - a).0.max(1) as f32))
+    }
+
     fn sticker(&self, id: &str, _time: Time, _max: u32) -> Option<Arc<SourceFrame>> {
         self.stickers.read().ok()?.get(id).cloned()
     }
@@ -727,6 +801,7 @@ mod tests {
             duration: Time::from_secs(1),
             color: VideoColor::default(),
             motion: None,
+            smooth: Vec::new(),
             heavy: true,
         };
         assert_eq!(MediaPool::bucket(&e, 3840, 2160), (3840, 2160));

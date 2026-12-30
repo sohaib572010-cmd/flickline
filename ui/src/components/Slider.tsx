@@ -1,4 +1,5 @@
-import { createSignal, type JSX } from 'solid-js';
+import { onMount, type JSX } from 'solid-js';
+import { dragPointer } from '../core/pointer';
 import { clamp } from '../core/util';
 
 export interface SliderProps {
@@ -11,6 +12,8 @@ export interface SliderProps {
   onInput: (v: number) => void;
   onStart?: (() => void) | undefined;
   onEnd?: (() => void) | undefined;
+  /** Double-click. */
+  onReset?: (() => void) | undefined;
   'aria-label'?: string | undefined;
 }
 
@@ -26,52 +29,63 @@ const fromPos = (p: SliderProps, x: number): number => {
 
 export function Slider(props: SliderProps): JSX.Element {
   let el!: HTMLDivElement;
-  // While dragging, the thumb follows the pointer directly instead of waiting
-  // for the edit to round-trip through the backend and the project store.
-  const [drag, setDrag] = createSignal<number | null>(null);
-  const shown = (): number => drag() ?? props.value;
   const valueAt = (clientX: number, rect: DOMRect): number =>
     fromPos(props, clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1));
   const onDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
     e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    // Cache bounding rect at drag start so pointermove never forces layout reflow.
-    let rect = el.getBoundingClientRect();
-    let ended = false;
+    el.focus({ preventScroll: true });
+    // Measured once: pointermove never forces a layout.
+    const rect = el.getBoundingClientRect();
+    // Shift: ten times finer, from where it was pressed.
+    let [fineX, fineV]: [number, number] = [NaN, 0];
     const apply = (ev: PointerEvent): void => {
-      if (rect.width <= 0) rect = el.getBoundingClientRect();
-      const v = valueAt(ev.clientX, rect);
-      setDrag(v);
-      props.onInput(v);
+      if (!ev.shiftKey) {
+        fineX = NaN;
+        props.onInput(valueAt(ev.clientX, rect));
+        return;
+      }
+      if (Number.isNaN(fineX)) [fineX, fineV] = [ev.clientX, toPos(props, props.value)];
+      props.onInput(fromPos(props, clamp(fineV + (ev.clientX - fineX) / Math.max(1, rect.width) / 10, 0, 1)));
     };
+    const end = (): void => props.onEnd?.();
     props.onStart?.();
     apply(e);
-    const move = (ev: PointerEvent): void => apply(ev);
-    const up = (): void => {
-      if (ended) return;
-      ended = true;
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      el.removeEventListener('lostpointercapture', up);
-      setDrag(null);
-      props.onEnd?.();
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('lostpointercapture', up);
+    dragPointer(el, e, { move: apply, up: end, cancel: end });
   };
   const onKey = (e: KeyboardEvent): void => {
     const step = props.step ?? (props.max - props.min) / 100;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') props.onInput(clamp(props.value + step, props.min, props.max));
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown')
-      props.onInput(clamp(props.value - step, props.min, props.max));
+    const by =
+      e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+    let v: number;
+    if (by) v = clamp(props.value + by * step * (e.shiftKey ? 10 : 1), props.min, props.max);
+    else if (e.key === 'Home') v = props.min;
+    else if (e.key === 'End') v = props.max;
     else return;
     e.preventDefault();
     e.stopPropagation();
+    if (v === props.value) return;
+    keyed = true;
+    props.onInput(v);
   };
-  const pct = (): string => `${clamp(toPos(props, shown()), 0, 1) * 100}%`;
+  // Key presses are one edit until the slider loses the focus or rests.
+  let keyed = false;
+  const onBlur = (): void => {
+    if (keyed) props.onEnd?.();
+    keyed = false;
+  };
+  // The wheel belongs to the panel's scrolling unless this slider has the focus.
+  const onWheel = (e: WheelEvent): void => {
+    if (document.activeElement !== el || !e.deltaY) return;
+    e.preventDefault();
+    const step = props.step ?? (props.max - props.min) / 100;
+    const v = clamp(props.value - Math.sign(e.deltaY) * step * (e.shiftKey ? 10 : 1), props.min, props.max);
+    if (v === props.value) return;
+    keyed = true;
+    props.onInput(v);
+  };
+  onMount(() => el.addEventListener('wheel', onWheel, { passive: false }));
+  const pct = (): string => `${clamp(toPos(props, props.value), 0, 1) * 100}%`;
   return (
     <div
       ref={el}
@@ -80,10 +94,12 @@ export function Slider(props: SliderProps): JSX.Element {
       tabIndex={0}
       aria-valuemin={props.min}
       aria-valuemax={props.max}
-      aria-valuenow={shown()}
+      aria-valuenow={props.value}
       aria-label={props['aria-label']}
       onPointerDown={onDown}
+      onDblClick={() => props.onReset?.()}
       onKeyDown={onKey}
+      onBlur={onBlur}
     >
       <div class="track" />
       <div class="fill" style={{ width: pct() }} />

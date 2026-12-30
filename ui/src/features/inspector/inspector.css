@@ -28,6 +28,7 @@
 .drow {
   display: grid;
   grid-template-columns: 110px 1fr;
+  align-items: baseline;
   gap: 10px;
   font-size: 12.5px;
 }
@@ -355,8 +356,8 @@
 }
 .font-head {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 24px;
   padding: 8px 8px 0;
   font-size: 10.5px;
@@ -367,8 +368,8 @@
 }
 .font-opt {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 34px;
   padding: 0 6px 0 8px;
   border-radius: 5px;
@@ -525,4 +526,53 @@
 }
 .job-row .progress {
   flex: 1;
+}
+.mask-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 0;
+}
+.grad-bar {
+  height: 14px;
+  margin: 4px 14px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+}
+.fx-name {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+}
+.eq-curve {
+  display: block;
+  width: calc(100% - 28px);
+  margin: 2px 14px 6px;
+  background: var(--well);
+  border-radius: 6px;
+}
+.eq-curve line {
+  stroke: var(--border-strong);
+}
+.eq-curve path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.attr-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.grade-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+}
+.grade-bar .faint {
+  opacity: 0.6;
 }

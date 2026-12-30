@@ -1,8 +1,15 @@
 // In-app replacements for window.prompt / window.confirm. WebKitGTK inside
 // Tauri does not implement the native JS dialogs (they return null/false
 // immediately), so every flow that used them silently did nothing.
-import { Show, createSignal, onMount, type JSX } from 'solid-js';
+import { For, Show, createSignal, onMount, type JSX } from 'solid-js';
+import { t } from '../core/i18n';
 import { Dialog } from './Controls';
+
+export interface Choice {
+  id: string;
+  label: string;
+  kind?: 'primary' | 'danger';
+}
 
 type Req =
   | {
@@ -13,6 +20,13 @@ type Req =
       ok: string;
       resolve: (v: string | null) => void;
     }
+  | {
+      kind: 'choice';
+      title: string;
+      message: string;
+      choices: Choice[];
+      resolve: (v: string | null) => void;
+    }
   | { kind: 'confirm'; title: string; message: string; ok: string; danger: boolean; resolve: (v: boolean) => void };
 
 const [req, setReq] = createSignal<Req | null>(null);
@@ -21,8 +35,8 @@ function cancelPending(): void {
   const prev = req();
   if (!prev) return;
   setReq(null);
-  if (prev.kind === 'text') prev.resolve(null);
-  else prev.resolve(false);
+  if (prev.kind === 'confirm') prev.resolve(false);
+  else prev.resolve(null);
 }
 
 /** Asks for a line of text; resolves null when cancelled. */
@@ -43,6 +57,12 @@ export function askConfirm(
   return new Promise((resolve) =>
     setReq({ kind: 'confirm', title, message, ok: opts.ok ?? 'OK', danger: opts.danger ?? false, resolve }),
   );
+}
+
+/** Asks to pick one of several actions; resolves null when cancelled. The last choice gets the focus. */
+export function askChoice(title: string, message: string, choices: Choice[]): Promise<string | null> {
+  cancelPending();
+  return new Promise((resolve) => setReq({ kind: 'choice', title, message, choices, resolve }));
 }
 
 /** True while a prompt is open (blocks editor shortcuts). */
@@ -66,7 +86,7 @@ function TextPrompt(props: { r: Extract<Req, { kind: 'text' }> }): JSX.Element {
       footer={
         <>
           <button class="btn" onClick={() => done(null)}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button class="btn primary" onClick={() => done(input.value)}>
             {props.r.ok}
@@ -109,7 +129,7 @@ function ConfirmPrompt(props: { r: Extract<Req, { kind: 'confirm' }> }): JSX.Ele
       footer={
         <>
           <button class="btn" onClick={() => done(false)}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             ref={ok}
@@ -130,11 +150,59 @@ function ConfirmPrompt(props: { r: Extract<Req, { kind: 'confirm' }> }): JSX.Ele
   );
 }
 
+function ChoicePrompt(props: { r: Extract<Req, { kind: 'choice' }> }): JSX.Element {
+  let last: HTMLButtonElement | undefined;
+  const done = (v: string | null): void => {
+    setReq(null);
+    props.r.resolve(v);
+  };
+  onMount(() => last?.focus());
+  return (
+    <Dialog
+      title={props.r.title}
+      width={460}
+      onClose={() => done(null)}
+      footer={
+        <>
+          <button class="btn" onClick={() => done(null)}>
+            {t('Cancel')}
+          </button>
+          <For each={props.r.choices}>
+            {(c) => (
+              <button
+                ref={(el) => (last = el)}
+                class={`btn ${c.kind ?? ''}`}
+                onClick={() => done(c.id)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Escape') done(null);
+                }}
+              >
+                {c.label}
+              </button>
+            )}
+          </For>
+        </>
+      }
+    >
+      <p style={{ margin: 0, 'line-height': 1.5, 'overflow-wrap': 'anywhere' }}>{props.r.message}</p>
+    </Dialog>
+  );
+}
+
 /** Mount once at the app root. */
 export function PromptHost(): JSX.Element {
   return (
     <Show when={req()} keyed>
-      {(r) => (r.kind === 'text' ? <TextPrompt r={r} /> : <ConfirmPrompt r={r} />)}
+      {(r) =>
+        r.kind === 'text' ? (
+          <TextPrompt r={r} />
+        ) : r.kind === 'choice' ? (
+          <ChoicePrompt r={r} />
+        ) : (
+          <ConfirmPrompt r={r} />
+        )
+      }
     </Show>
   );
 }

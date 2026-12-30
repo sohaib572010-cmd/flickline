@@ -15,9 +15,12 @@ use crate::text;
 use cl_core::color::{ColorRange, Transfer, YuvMatrix};
 use cl_core::{Color, Time};
 use cl_model::eval::{
-    EvalAdjust, EvalEffect, FrameEval, Layer, LayerSource, PostKind, TransitionLayer, VisualLayer, fit_base_size,
+    EvalAdjust, EvalEffect, EvalMask, FrameEval, Layer, LayerSource, LayerTransform, Look, PostKind, PostLayer,
+    ShapeSource, TransitionLayer, VisualLayer, fit_base_size,
 };
-use cl_model::{BlendMode, CanvasFill, Crop, MediaKind};
+use cl_model::{
+    BlendMode, CanvasFill, Crop, Fill, GradientStop, MaskMode, MaskTarget, MatteMode, MediaKind, ShapeKind, StrokeStyle,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -32,7 +35,7 @@ fn media_request(
     canvas_h: f32,
     k: f32,
 ) -> Option<(FrameRequest, f32, f32)> {
-    let LayerSource::Media { media, kind, source_time, .. } = &l.source else { return None };
+    let LayerSource::Media { media, kind, source_time, smooth, .. } = &l.source else { return None };
     let s = l.transform.scale.x.abs().max(l.transform.scale.y.abs()).max(0.01);
     let (sw, sh) = provider.source_size(*media).unwrap_or((canvas_w as u32, canvas_h as u32));
     let (bw, bh) = fit_base_size(sw as f32, sh as f32, &l.crop, l.rotate90, canvas_w, canvas_h);
@@ -40,7 +43,14 @@ fn media_request(
     let need_h = ((bh * s * k / l.crop.rect.h.max(1e-3)).ceil() as u32).clamp(16, 8192);
     let (need_w, need_h) = if l.rotate90 % 2 == 1 { (need_h, need_w) } else { (need_w, need_h) };
     Some((
-        FrameRequest { media: *media, kind: *kind, time: *source_time, max_width: need_w, max_height: need_h },
+        FrameRequest {
+            media: *media,
+            kind: *kind,
+            time: *source_time,
+            max_width: need_w,
+            max_height: need_h,
+            smooth: *smooth,
+        },
         bw,
         bh,
     ))
@@ -55,26 +65,53 @@ pub fn video_requests(
 ) -> Vec<(cl_core::ClipId, FrameRequest)> {
     let w = ((opts.width as f32 * opts.quality.factor()).round() as u32).clamp(16, 8192) as f32;
     let (cw, ch) = (frame.width as f32, frame.height as f32);
-    let k = w / cw.max(1.0);
-    let mut out = Vec::new();
-    let mut push = |l: &VisualLayer| {
-        if let Some((req, _, _)) = media_request(l, provider, cw, ch, k)
+    fn visual(
+        l: &VisualLayer,
+        size: (f32, f32),
+        k: f32,
+        provider: &dyn FrameProvider,
+        out: &mut Vec<(cl_core::ClipId, FrameRequest)>,
+    ) {
+        if let Some((req, _, _)) = media_request(l, provider, size.0, size.1, k)
             && req.kind == MediaKind::Video
         {
             out.push((l.clip, req));
         }
-    };
-    for layer in &frame.layers {
-        match layer {
-            Layer::Visual(l) => push(l),
-            Layer::Transition(t) => {
-                push(&t.a);
-                push(&t.b);
-            }
-            Layer::Post(_) => {}
+        if let LayerSource::Compound { layers, .. } = &l.source {
+            walk(layers, size, k * compound_scale(l), provider, out);
+        }
+        if let Some(m) = l.matte.as_ref().and_then(|m| m.layer.as_ref()) {
+            visual(m, size, k, provider, out);
         }
     }
+    fn walk(
+        layers: &[Layer],
+        size: (f32, f32),
+        k: f32,
+        provider: &dyn FrameProvider,
+        out: &mut Vec<(cl_core::ClipId, FrameRequest)>,
+    ) {
+        for layer in layers {
+            match layer {
+                Layer::Visual(l) => visual(l, size, k, provider, out),
+                Layer::Transition(t) => {
+                    visual(&t.a, size, k, provider, out);
+                    visual(&t.b, size, k, provider, out);
+                }
+                Layer::Post(_) => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&frame.layers, (cw, ch), w / cw.max(1.0), provider, &mut out);
     out
+}
+
+/// Size at which the inside of a compound clip is worth drawing, in outputs.
+fn compound_scale(l: &VisualLayer) -> f32 {
+    let s = l.transform.scale.x.abs().max(l.transform.scale.y.abs());
+    // In steps, so that a zoom does not ask for new targets on every frame.
+    [0.25, 0.5, 1.0, 1.5].into_iter().find(|k| s <= *k + 1e-3).unwrap_or(2.0)
 }
 
 /// Preview quality / export.
@@ -119,7 +156,7 @@ struct PrepUniform {
     yuv_b: [f32; 4],
     transfer: u32,
     taps: u32,
-    _p0: u32,
+    straighten: f32,
     _p1: u32,
     chroma: [f32; 4],
     chroma2: [f32; 4],
@@ -129,9 +166,6 @@ struct PrepUniform {
     gamma: [f32; 4],
     gain: [f32; 4],
     offset: [f32; 4],
-    mask0: [f32; 4],
-    mask1: [f32; 4],
-    mask2: [u32; 4],
     misc: [f32; 4],
 }
 
@@ -143,6 +177,96 @@ struct XformUniform {
     out_size: [f32; 2],
     rotation: f32,
     opacity: f32,
+    corners: [[f32; 4]; 4],
+}
+
+const NO_PIN: [[f32; 4]; 4] = [[0.0, 0.0, 1.0, 0.0]; 4];
+
+/// Shift and depth of the four corners, so that the picture is seen in
+/// perspective between them.
+fn pin(c: &[cl_core::Vec2; 4]) -> [[f32; 4]; 4] {
+    // Corners in layer units, in the order tl, tr, br, bl.
+    let base = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)];
+    let p: Vec<(f32, f32)> = base.iter().zip(c).map(|(b, c)| (b.0 + c.x, b.1 + c.y)).collect();
+    let (a, b, d, e) = (p[0], p[1], p[2], p[3]);
+    let (dx1, dx2, sx) = (b.0 - e.0, d.0 - e.0, a.0 - b.0 + e.0 - d.0);
+    let (dy1, dy2, sy) = (b.1 - e.1, d.1 - e.1, a.1 - b.1 + e.1 - d.1);
+    let det = dx1 * dy2 - dx2 * dy1;
+    let (g, h) = if det.abs() < 1e-6 { (0.0, 0.0) } else { ((sx * dy2 - dx2 * sy) / det, (dx1 * sy - sx * dy1) / det) };
+    let mut w = [1.0, 1.0 + g, 1.0 + h, 1.0 + g + h];
+    // Folded over: no perspective can show that.
+    if w.iter().any(|w| *w < 0.02) {
+        w = [1.0; 4];
+    }
+    std::array::from_fn(|i| [c[i].x * 2.0, c[i].y * 2.0, w[i], 0.0])
+}
+
+const MAX_MASKS: usize = 8;
+const MASK_POINTS: usize = 512;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct MaskShapeUniform {
+    place: [f32; 4],
+    form: [f32; 4],
+    info: [u32; 4],
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct MaskUniform {
+    size: [f32; 2],
+    count: u32,
+    op: u32,
+    shapes: [MaskShapeUniform; MAX_MASKS],
+    points: [[f32; 2]; MASK_POINTS],
+}
+
+/// How [`Renderer::mask_pass`] uses its second picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MaskOp {
+    Cut = 0,
+    Mix = 1,
+    Alpha = 2,
+    AlphaInverted = 3,
+    Luma = 4,
+    LumaInverted = 5,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct ShapeUniform {
+    size: [f32; 2],
+    inside: [f32; 2],
+    kind: u32,
+    points: u32,
+    corner: f32,
+    inner: f32,
+    stroke: f32,
+    fill: u32,
+    angle: f32,
+    stops: u32,
+    stroke_color: [f32; 4],
+    colors: [[f32; 4]; 8],
+    places: [f32; 8],
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct LookUniform {
+    size: [f32; 2],
+    pad: f32,
+    outline: f32,
+    tint: [f32; 4],
+    outline_color: [f32; 4],
+    shadow_color: [f32; 4],
+    shadow_offset: [f32; 2],
+    shadow_blur: f32,
+    _p: f32,
+}
+
+fn rgba(c: Color, a: f32) -> [f32; 4] {
+    [c.r, c.g, c.b, c.a * a]
 }
 
 #[repr(C)]
@@ -177,7 +301,7 @@ struct ConvUniform {
 const F_CHROMA: u32 = 1;
 const F_ADJUST: u32 = 2;
 const F_LUT: u32 = 4;
-const F_MASK: u32 = 8;
+const F_HUE: u32 = 8;
 const F_CURVES: u32 = 16;
 const F_MATTE: u32 = 32;
 const F_HSL: u32 = 64;
@@ -254,6 +378,24 @@ struct SourceTex {
     bytes: usize,
 }
 
+impl SourceTex {
+    /// A render target used as source.
+    fn drawn(t: &Tex) -> Self {
+        Self {
+            planes: [t.view.clone(), t.view.clone(), t.view.clone()],
+            width: t.width,
+            height: t.height,
+            kind: 1,
+            matrix: YuvMatrix::Bt709,
+            range: ColorRange::Full,
+            transfer: Transfer::Linear,
+            bytes: 0,
+            owned: Vec::new(),
+            last_frame: 0,
+        }
+    }
+}
+
 struct Pipelines {
     bgl_prep: wgpu::BindGroupLayout,
     prep: wgpu::RenderPipeline,
@@ -270,9 +412,13 @@ struct Pipelines {
     copy_replace: wgpu::RenderPipeline,
     bgl_conv: wgpu::BindGroupLayout,
     conv_rgba: wgpu::ComputePipeline,
+    conv_rgba16: wgpu::ComputePipeline,
     conv_i420: wgpu::ComputePipeline,
     bgl_fx: wgpu::BindGroupLayout,
     fx_layout: wgpu::PipelineLayout,
+    mask: wgpu::RenderPipeline,
+    shape: wgpu::RenderPipeline,
+    look: wgpu::RenderPipeline,
 }
 
 struct Arena {
@@ -323,6 +469,17 @@ impl I420Frame {
     }
 }
 
+/// How rendered pixels come back to the CPU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadFormat {
+    /// 8-bit BT.709 limited range, see [`I420Frame::layout`].
+    I420,
+    /// Straight alpha, sRGB.
+    Rgba8,
+    /// Straight alpha, sRGB, 16 bits per channel little endian.
+    Rgba16,
+}
+
 /// An in-flight GPU→CPU readback.
 #[derive(Debug)]
 pub struct PendingReadback {
@@ -336,7 +493,12 @@ pub struct PendingReadback {
 
 impl PendingReadback {
     /// Blocks until mapped and returns the bytes.
-    pub fn wait(mut self, ctx: &GpuContext) -> Result<Vec<u8>, RenderError> {
+    pub fn wait(self, ctx: &GpuContext) -> Result<Vec<u8>, RenderError> {
+        self.wait_with(ctx, <[u8]>::to_vec)
+    }
+
+    /// Blocks until mapped and hands the mapped bytes to `f`.
+    pub fn wait_with<T>(mut self, ctx: &GpuContext, f: impl FnOnce(&[u8]) -> T) -> Result<T, RenderError> {
         use std::sync::atomic::Ordering;
         while self.ready.load(Ordering::Acquire) == 0 {
             ctx.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| RenderError::Resource(e.to_string()))?;
@@ -346,7 +508,7 @@ impl PendingReadback {
         }
         let out = {
             let view = self.staging.get_mapped_range(..self.size).map_err(|e| RenderError::Resource(e.to_string()))?;
-            view.to_vec()
+            f(&view)
         };
         self.staging.unmap();
         self.unmapped = true;
@@ -379,6 +541,7 @@ impl Drop for PendingReadback {
     }
 }
 
+#[derive(Clone, Copy)]
 struct FrameCtx<'a> {
     out_w: f32,
     out_h: f32,
@@ -391,6 +554,29 @@ struct FrameCtx<'a> {
 impl FrameCtx<'_> {
     fn k(&self) -> f32 {
         self.out_w / self.canvas_w.max(1.0)
+    }
+
+    /// Canvas pixels per reference pixel (1080 on the short side).
+    fn ref_k(&self) -> f32 {
+        self.canvas_w.min(self.canvas_h) / 1080.0
+    }
+}
+
+/// Where a texture is drawn, in target pixels.
+#[derive(Debug, Clone, Copy)]
+struct Quad {
+    center: [f32; 2],
+    half: [f32; 2],
+    /// Radians.
+    rotation: f32,
+    corners: [[f32; 4]; 4],
+}
+
+impl Quad {
+    /// All of `t`.
+    fn whole(t: &Tex) -> Self {
+        let half = [t.width as f32 * 0.5, t.height as f32 * 0.5];
+        Self { center: half, half, rotation: 0.0, corners: NO_PIN }
     }
 }
 
@@ -409,14 +595,17 @@ pub struct Renderer {
     pool: Pool,
     arena: Arena,
     sources: lru::LruCache<u64, SourceTex>,
+    /// Scale of text rasters that had to be smaller than asked for.
+    text_scales: HashMap<u64, f32>,
     source_bytes: usize,
     recycle: HashMap<(u32, u32, wgpu::TextureFormat), Vec<wgpu::Texture>>,
     frame_no: u64,
     source_budget: usize,
     luts: HashMap<String, wgpu::TextureView>,
     dummy3d: wgpu::TextureView,
-    curves_tex: wgpu::Texture,
-    curves_view: wgpu::TextureView,
+    /// Baked curves by content, with the frame they were last used in.
+    curves: HashMap<u64, (wgpu::TextureView, u64)>,
+    no_curves: wgpu::TextureView,
     library: ShaderLibrary,
     fx_pipes: HashMap<String, Option<wgpu::RenderPipeline>>,
     staging: Vec<wgpu::Buffer>,
@@ -625,6 +814,9 @@ impl Renderer {
         let m_comp = module(d, "composite", include_str!("shaders/composite.wgsl"))?;
         let m_blur = module(d, "blur", include_str!("shaders/blur.wgsl"))?;
         let m_conv = module(d, "convert", include_str!("shaders/convert.wgsl"))?;
+        let m_mask = module(d, "mask", include_str!("shaders/mask.wgsl"))?;
+        let m_shape = module(d, "shape", include_str!("shaders/shape.wgsl"))?;
+        let m_look = module(d, "look", include_str!("shaders/look.wgsl"))?;
         let l_prep = layout(&bgl_prep);
         let l_xf = layout(&bgl_xform);
         let l_comp = layout(&bgl_comp);
@@ -650,7 +842,11 @@ impl Renderer {
             blur_up: render_pipeline(d, "blur_up", &l_blur, &m_blur, "fs_up", None),
             copy_over: render_pipeline(d, "copy_over", &l_blur, &m_blur, "fs_copy", Some(PREMUL_OVER)),
             copy_replace: render_pipeline(d, "copy", &l_blur, &m_blur, "fs_copy", None),
+            mask: render_pipeline(d, "mask", &fx_layout, &m_mask, "fs_main", None),
+            shape: render_pipeline(d, "shape", &l_blur, &m_shape, "fs_main", None),
+            look: render_pipeline(d, "look", &l_blur, &m_look, "fs_main", None),
             conv_rgba: compute("to_rgba8"),
+            conv_rgba16: compute("to_rgba16"),
             conv_i420: compute("to_i420"),
             bgl_prep,
             bgl_xform,
@@ -695,8 +891,8 @@ impl Renderer {
         };
         let dummy3d =
             mk(2, 2, 2, wgpu::TextureDimension::D3, wgpu::TextureFormat::Rgba16Float).create_view(&Default::default());
-        let curves_tex = mk(256, 1, 1, wgpu::TextureDimension::D2, wgpu::TextureFormat::Rgba8Unorm);
-        let curves_view = curves_tex.create_view(&Default::default());
+        let no_curves =
+            mk(1, 1, 1, wgpu::TextureDimension::D2, wgpu::TextureFormat::Rgba16Float).create_view(&Default::default());
         let conv_buf = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some("conv uniform"),
             size: std::mem::size_of::<ConvUniform>() as u64,
@@ -711,14 +907,15 @@ impl Renderer {
             pool: Pool::default(),
             arena,
             sources: lru::LruCache::unbounded(),
+            text_scales: HashMap::new(),
             source_bytes: 0,
             recycle: HashMap::new(),
             frame_no: 0,
             source_budget: budget,
             luts: HashMap::new(),
             dummy3d,
-            curves_tex,
-            curves_view,
+            curves: HashMap::new(),
+            no_curves,
             library,
             fx_pipes: HashMap::new(),
             staging: Vec::new(),
@@ -958,9 +1155,40 @@ impl Renderer {
         Some(v)
     }
 
-    /// Bakes curves into the 256x1 RGBA (R, G, B, luma) lookup texture.
-    fn upload_curves(&self, c: &cl_model::Curves) {
-        fn curve(points: &[cl_core::Vec2]) -> [u8; 256] {
+    /// Bakes curves into a 256x2 lookup texture: R, G, B, luma, then the shifts
+    /// of hue, saturation and lightness by hue.
+    fn curves_view(&mut self, c: &cl_model::Curves) -> wgpu::TextureView {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for l in [&c.luma, &c.r, &c.g, &c.b, &c.hue_hue, &c.hue_sat, &c.hue_luma] {
+            l.len().hash(&mut h);
+            for p in l {
+                (p.x.to_bits(), p.y.to_bits()).hash(&mut h);
+            }
+        }
+        let key = h.finish();
+        let frame = self.frame_no;
+        if let Some((v, used)) = self.curves.get_mut(&key) {
+            *used = frame;
+            return v.clone();
+        }
+        // Dragging a point makes a new one per frame.
+        if self.curves.len() >= 64 {
+            self.curves.retain(|_, (_, used)| *used + 8 > frame);
+        }
+        /// Curves over hue meet themselves at the ends.
+        fn around(points: &[cl_core::Vec2]) -> [f32; 256] {
+            if points.is_empty() {
+                return [0.5; 256];
+            }
+            let mut p: Vec<(f64, f64)> = Vec::with_capacity(points.len() * 3);
+            for turn in [-1.0, 0.0, 1.0] {
+                p.extend(points.iter().map(|v| (f64::from(v.x) + turn, f64::from(v.y))));
+            }
+            p.sort_by(|a, b| a.0.total_cmp(&b.0));
+            sample(&p)
+        }
+        fn curve(points: &[cl_core::Vec2]) -> [f32; 256] {
             let mut pts: Vec<(f32, f32)> = points.iter().map(|p| (p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0))).collect();
             if pts.is_empty() {
                 pts = vec![(0.0, 0.0), (1.0, 1.0)];
@@ -972,8 +1200,11 @@ impl Renderer {
             if pts.last().is_some_and(|p| p.0 < 1.0) {
                 pts.push((1.0, 1.0));
             }
-            let xs: Vec<f64> = pts.iter().map(|p| f64::from(p.0)).collect();
-            let ys: Vec<f64> = pts.iter().map(|p| f64::from(p.1)).collect();
+            sample(&pts.iter().map(|p| (f64::from(p.0), f64::from(p.1))).collect::<Vec<_>>())
+        }
+        fn sample(pts: &[(f64, f64)]) -> [f32; 256] {
+            let xs: Vec<f64> = pts.iter().map(|p| p.0).collect();
+            let ys: Vec<f64> = pts.iter().map(|p| p.1).collect();
             let n = xs.len();
             let mut d = vec![0.0; n.saturating_sub(1)];
             for i in 0..n - 1 {
@@ -985,7 +1216,7 @@ impl Renderer {
             for i in 1..n - 1 {
                 m[i] = if d[i - 1] * d[i] <= 0.0 { 0.0 } else { f64::midpoint(d[i - 1], d[i]) };
             }
-            let mut out = [0u8; 256];
+            let mut out = [0f32; 256];
             for (k, o) in out.iter_mut().enumerate() {
                 let x = k as f64 / 255.0;
                 let i = xs.partition_point(|v| *v <= x).saturating_sub(1).min(n - 2);
@@ -996,29 +1227,43 @@ impl Renderer {
                     + (t3 - 2.0 * t2 + t) * h * m[i]
                     + (-2.0 * t3 + 3.0 * t2) * ys[i + 1]
                     + (t3 - t2) * h * m[i + 1];
-                *o = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                *o = v.clamp(0.0, 1.0) as f32;
             }
             out
         }
         let (r, g, b, l) = (curve(&c.r), curve(&c.g), curve(&c.b), curve(&c.luma));
-        let mut data = vec![0u8; 1024];
-        for i in 0..256 {
-            data[i * 4] = r[i];
-            data[i * 4 + 1] = g[i];
-            data[i * 4 + 2] = b[i];
-            data[i * 4 + 3] = l[i];
+        let (hh, hs, hl) = (around(&c.hue_hue), around(&c.hue_sat), around(&c.hue_luma));
+        let one = [1.0f32; 256];
+        let mut data: Vec<u16> = Vec::with_capacity(2048);
+        for row in [[&r, &g, &b, &l], [&hh, &hs, &hl, &one]] {
+            for i in 0..256 {
+                data.extend(row.iter().map(|c| half::f16::from_f32(c[i]).to_bits()));
+            }
         }
+        let texture = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("curves"),
+            size: wgpu::Extent3d { width: 256, height: 2, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
         self.ctx.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &self.curves_tex,
+                texture: &texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            &data,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(1024), rows_per_image: Some(1) },
-            wgpu::Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
+            bytemuck::cast_slice(&data),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(2048), rows_per_image: Some(2) },
+            wgpu::Extent3d { width: 256, height: 2, depth_or_array_layers: 1 },
         );
+        let v = texture.create_view(&Default::default());
+        self.curves.insert(key, (v.clone(), frame));
+        v
     }
 
     // ---------------------------------------------------------------- passes
@@ -1034,7 +1279,6 @@ impl Renderer {
         flip: (bool, bool),
         adjust: Option<&EvalAdjust>,
         lut: Option<(&str, f32)>,
-        mask: Option<&cl_model::eval::EvalMask>,
         chroma: Option<&cl_model::ChromaKey>,
         provider: &dyn FrameProvider,
         misc: [f32; 4],
@@ -1058,7 +1302,7 @@ impl Renderer {
                 _ => 0,
             },
             taps: 1,
-            _p0: 0,
+            straighten: crop.rotation.to_radians(),
             _p1: 0,
             chroma: [0.0; 4],
             chroma2: [0.0; 4],
@@ -1068,9 +1312,6 @@ impl Renderer {
             gamma: [0.0; 4],
             gain: [0.0; 4],
             offset: [0.0; 4],
-            mask0: [0.0; 4],
-            mask1: [0.0; 4],
-            mask2: [0; 4],
             misc,
         };
         let scale_x = (src.width as f32 * crop.rect.w) / dst.width.max(1) as f32;
@@ -1078,6 +1319,7 @@ impl Renderer {
             u.taps = 4;
         }
         let mut lut_view = self.dummy3d.clone();
+        let mut curves_view = self.no_curves.clone();
         if let Some(a) = adjust {
             let basic = [
                 a.temperature,
@@ -1111,9 +1353,15 @@ impl Renderer {
                     u.hsl[i] = [h.hue, h.saturation, h.lightness, 0.0];
                 }
             }
-            if !a.curves.is_identity() {
-                u.flags |= F_CURVES;
-                self.upload_curves(&a.curves);
+            let c = &a.curves;
+            if !c.is_identity() {
+                curves_view = self.curves_view(c);
+                if [&c.luma, &c.r, &c.g, &c.b].iter().any(|l| !l.is_empty()) {
+                    u.flags |= F_CURVES;
+                }
+                if [&c.hue_hue, &c.hue_sat, &c.hue_luma].iter().any(|l| !l.is_empty()) {
+                    u.flags |= F_HUE;
+                }
             }
             let w = &a.wheels;
             if *w != cl_model::ColorWheels::default() {
@@ -1132,12 +1380,6 @@ impl Renderer {
             u.flags |= F_LUT;
             u.adj[3][3] = intensity;
             lut_view = v;
-        }
-        if let Some(m) = mask {
-            u.flags |= F_MASK;
-            u.mask0 = [m.center.x, m.center.y, m.size.x, m.size.y];
-            u.mask1 = [m.rotation.to_radians(), m.feather, m.roundness, if m.invert { 1.0 } else { 0.0 }];
-            u.mask2 = [m.shape.index(), 0, 0, 0];
         }
         if let Some(c) = chroma {
             u.flags |= F_CHROMA;
@@ -1161,7 +1403,7 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 wgpu::BindGroupEntry { binding: 4, resource: self.arena.binding(off) },
                 wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&lut_view) },
-                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&self.curves_view) },
+                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&curves_view) },
             ],
         );
         let mut rp = Self::pass(enc, &dst.view, Some(wgpu::Color::TRANSPARENT));
@@ -1171,39 +1413,24 @@ impl Renderer {
         Ok(())
     }
 
+    /// Draws `src` as a quad with `at` (pixels of `dst`).
     fn xform_pass(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
         src: &Tex,
         dst: &Tex,
-        center: [f32; 2],
-        half: [f32; 2],
-        rot: f32,
-        opacity: f32,
-        clear: bool,
-    ) -> Result<(), RenderError> {
-        self.xform_pass_with(enc, src, dst, center, half, rot, opacity, clear, false)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn xform_pass_with(
-        &mut self,
-        enc: &mut wgpu::CommandEncoder,
-        src: &Tex,
-        dst: &Tex,
-        center: [f32; 2],
-        half: [f32; 2],
-        rot: f32,
+        at: Quad,
         opacity: f32,
         clear: bool,
         additive: bool,
     ) -> Result<(), RenderError> {
         let u = XformUniform {
-            center,
-            half_size: half,
+            center: at.center,
+            half_size: at.half,
             out_size: [dst.width as f32, dst.height as f32],
-            rotation: rot,
+            rotation: at.rotation,
             opacity,
+            corners: at.corners,
         };
         let off = self.arena.push(&u)?;
         let bg = self.bind_group(
@@ -1219,6 +1446,165 @@ impl Renderer {
         rp.set_bind_group(0, &bg, &[]);
         rp.draw(0..6, 0..1);
         Ok(())
+    }
+
+    /// One full-screen pass over `src` with its own uniforms.
+    fn simple_pass<U: bytemuck::Pod>(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        pipe: &wgpu::RenderPipeline,
+        src: &wgpu::TextureView,
+        dst: &Tex,
+        u: &U,
+    ) -> Result<(), RenderError> {
+        let off = self.arena.push(u)?;
+        let bg = self.bind_group(
+            &self.pipes.bgl_blur,
+            &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(src) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: self.arena.binding(off) },
+            ],
+        );
+        let mut rp = Self::pass(enc, &dst.view, Some(wgpu::Color::TRANSPARENT));
+        rp.set_pipeline(pipe);
+        rp.set_bind_group(0, &bg, &[]);
+        rp.draw(0..3, 0..1);
+        Ok(())
+    }
+
+    /// Cuts `src` by `masks`, or combines it with `base` as `op` says.
+    fn mask_pass(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        src: &Tex,
+        base: Option<&Tex>,
+        masks: &[&EvalMask],
+        op: MaskOp,
+    ) -> Result<Tex, RenderError> {
+        let dst = self.pool.acquire(&self.ctx.device, src.width, src.height, WORK_FORMAT);
+        let mut u: MaskUniform = bytemuck::Zeroable::zeroed();
+        u.size = [src.width as f32, src.height as f32];
+        u.op = op as u32;
+        let mut used = 0usize;
+        for (i, m) in masks.iter().take(MAX_MASKS).enumerate() {
+            let n = m.points.len().min(MASK_POINTS - used);
+            for (d, p) in u.points[used..used + n].iter_mut().zip(&m.points) {
+                *d = [p.x, p.y];
+            }
+            let mode = match m.mode {
+                MaskMode::Add => 0,
+                MaskMode::Subtract => 1,
+                MaskMode::Intersect => 2,
+            };
+            u.shapes[i] = MaskShapeUniform {
+                place: [m.center.x, m.center.y, m.size.x, m.size.y],
+                form: [m.rotation.to_radians(), m.feather, m.roundness, m.expand],
+                info: [m.shape.index(), u32::from(m.invert), mode, used as u32 | (n as u32) << 16],
+            };
+            used += n;
+            u.count += 1;
+        }
+        let off = self.arena.push(&u)?;
+        let base = base.map_or(&src.view, |t| &t.view);
+        let bg = self.bind_group(
+            &self.pipes.bgl_fx,
+            &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src.view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: self.arena.binding(off) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(base) },
+            ],
+        );
+        let mut rp = Self::pass(enc, &dst.view, Some(wgpu::Color::TRANSPARENT));
+        rp.set_pipeline(&self.pipes.mask);
+        rp.set_bind_group(0, &bg, &[]);
+        rp.draw(0..3, 0..1);
+        drop(rp);
+        Ok(dst)
+    }
+
+    /// Draws a shape of `size` pixels plus its outline.
+    fn shape_pass(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        s: &ShapeSource,
+        dst: &Tex,
+        stroke: f32,
+        pad: f32,
+    ) -> Result<(), RenderError> {
+        let (w, h) = (dst.width as f32, dst.height as f32);
+        let mut u: ShapeUniform = bytemuck::Zeroable::zeroed();
+        u.size = [w, h];
+        u.inside = [(w - 2.0 * pad).max(1.0), (h - 2.0 * pad).max(1.0)];
+        u.kind = s.shape.index();
+        u.points = s.points.clamp(3, 64);
+        u.corner = s.corner;
+        u.inner = s.inner;
+        u.stroke = stroke;
+        u.stroke_color = rgba(s.stroke.color, 1.0);
+        match &s.fill {
+            None => {}
+            Some(Fill::Solid { color }) => {
+                u.fill = 1;
+                u.colors[0] = rgba(*color, 1.0);
+            }
+            Some(Fill::Gradient { stops, angle, radial }) => {
+                u.fill = if *radial { 3 } else { 2 };
+                u.angle = angle.to_radians();
+                let mut stops = stops.clone();
+                stops.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+                stops.truncate(8);
+                u.stops = stops.len() as u32;
+                for (i, s) in stops.iter().enumerate() {
+                    u.colors[i] = rgba(s.color, 1.0);
+                    u.places[i] = s.pos;
+                }
+            }
+        }
+        let src = self.no_curves.clone();
+        let pipe = self.pipes.shape.clone();
+        self.simple_pass(enc, &pipe, &src, dst, &u)
+    }
+
+    /// Tint, outline and shadow around a cut-out picture; `px` is the size of
+    /// a reference pixel. Returns the picture and by how much it grew.
+    fn look_pass(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        src: &Tex,
+        l: &Look,
+        px: f32,
+    ) -> Result<(Tex, f32), RenderError> {
+        let outline = l.outline.map_or(0.0, |o| o.width * px);
+        let (mut offset, mut blur) = ([0.0; 2], 0.0);
+        if let Some(s) = &l.shadow {
+            let (sin, cos) = s.angle.to_radians().sin_cos();
+            offset = [cos * s.distance * px, sin * s.distance * px];
+            blur = s.blur * px;
+        }
+        let pad = (outline + 1.0).max(offset[0].abs().max(offset[1].abs()) + blur + outline).ceil().min(1024.0);
+        let grow = 2 * pad as u32;
+        let dst = self.pool.acquire(
+            &self.ctx.device,
+            (src.width + grow).min(8192),
+            (src.height + grow).min(8192),
+            WORK_FORMAT,
+        );
+        let u = LookUniform {
+            size: [dst.width as f32, dst.height as f32],
+            pad,
+            outline,
+            tint: l.tint.map_or([0.0; 4], |t| [t.color.r, t.color.g, t.color.b, t.amount.clamp(0.0, 1.0)]),
+            outline_color: l.outline.map_or([0.0; 4], |o| rgba(o.color, 1.0)),
+            shadow_color: l.shadow.map_or([0.0; 4], |s| rgba(s.color, s.opacity)),
+            shadow_offset: offset,
+            shadow_blur: blur,
+            _p: 0.0,
+        };
+        let pipe = self.pipes.look.clone();
+        self.simple_pass(enc, &pipe, &src.view, &dst, &u)?;
+        Ok((dst, pad))
     }
 
     fn copy_pass(
@@ -1392,6 +1778,7 @@ impl Renderer {
                         time: *time,
                         max_width: 2048,
                         max_height: 2048,
+                        smooth: false,
                     }),
                     None => ctx.provider.sticker(sticker_id, *time, 1024),
                 };
@@ -1402,73 +1789,78 @@ impl Renderer {
                     let (bw, bh) = fit_base_size(st.width as f32, st.height as f32, &l.crop, l.rotate90, short, short);
                     return Ok(Some((st, bw, bh)));
                 }
+                // The file of an imported sticker is gone.
+                if media.is_some() || sticker_id.starts_with("sticker:") {
+                    return Ok(None);
+                }
                 // Built-in emoji/symbol stickers render as crisp full-color text glyphs,
                 // fitted into the same 40%-of-short-side base box as image stickers.
-                let style = cl_model::TextStyle { font_size: 320.0, ..Default::default() };
-                let Some((st, _, _)) =
-                    self.text_source(sticker_id.trim_start_matches("builtin:"), &style, &Default::default(), s, ctx)
-                else {
+                let glyph = text::glyph_sticker(sticker_id.trim_start_matches("builtin:"));
+                let Some((st, _, _)) = self.text_source(&glyph, s, ctx) else {
                     return Ok(None);
                 };
                 let short = ctx.canvas_w.min(ctx.canvas_h) * 0.4;
                 let (bw, bh) = fit_base_size(st.width as f32, st.height as f32, &l.crop, l.rotate90, short, short);
                 Ok(Some((st, bw, bh)))
             }
-            LayerSource::Text { content, style, anim, .. } => Ok(self.text_source(content, style, anim, s, ctx)),
-            LayerSource::Compound { layers, .. } => {
-                let (w, h) = (ctx.out_w as u32, ctx.out_h as u32);
-                let target = self.render_layers(enc, layers, w, h, None, ctx)?;
-                let st = SourceTex {
-                    planes: [target.view.clone(), target.view.clone(), target.view],
-                    width: w,
-                    height: h,
-                    kind: 1,
-                    matrix: YuvMatrix::Bt709,
-                    range: ColorRange::Full,
-                    transfer: Transfer::Linear,
-                    bytes: 0,
-                    owned: Vec::new(),
-                    last_frame: 0,
+            LayerSource::Text(text) => {
+                let src = self.text_source(text, s, ctx);
+                // A quarter turn swaps the sides, as `fit_base_size` does for pictures.
+                Ok(src.map(|(st, w, h)| if l.rotate90 % 2 == 1 { (st, h, w) } else { (st, w, h) }))
+            }
+            LayerSource::Shape(shape) => {
+                let background = shape.shape == ShapeKind::Background;
+                let ref_k = ctx.ref_k();
+                let stroke = if shape.stroke.enabled && !background { shape.stroke.width * ref_k } else { 0.0 };
+                let pad = if background { 0.0 } else { stroke * 0.5 + 1.0 / (k * s) };
+                let (bw, bh) = if background {
+                    (ctx.canvas_w, ctx.canvas_h)
+                } else {
+                    (shape.size.x.max(1.0) * ref_k + 2.0 * pad, shape.size.y.max(1.0) * ref_k + 2.0 * pad)
                 };
-                Ok(Some((st, ctx.canvas_w, ctx.canvas_h)))
+                let z = (k * s).min(4096.0 / bw.max(bh));
+                let (w, h) = (((bw * z).round() as u32).max(2), ((bh * z).round() as u32).max(2));
+                let target = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
+                self.shape_pass(enc, shape, &target, stroke * z, pad * z)?;
+                let turned = l.rotate90 % 2 == 1;
+                Ok(Some((SourceTex::drawn(&target), if turned { bh } else { bw }, if turned { bw } else { bh })))
+            }
+            LayerSource::Compound { layers, .. } => {
+                let z = compound_scale(l).min(4096.0 / ctx.out_w.max(ctx.out_h));
+                let ctx = &FrameCtx { out_w: (ctx.out_w * z).round(), out_h: (ctx.out_h * z).round(), ..*ctx };
+                let (w, h) = ((ctx.out_w as u32).max(1), (ctx.out_h as u32).max(1));
+                let target = self.render_layers(enc, layers, w, h, None, ctx)?;
+                Ok(Some((SourceTex::drawn(&target), ctx.canvas_w, ctx.canvas_h)))
             }
         }
     }
 
     fn text_source(
         &mut self,
-        content: &str,
-        style: &cl_model::TextStyle,
-        anim: &cl_model::animations::AnimSample,
+        source: &cl_model::TextSource,
         s: f32,
         ctx: &FrameCtx<'_>,
     ) -> Option<(SourceTex, f32, f32)> {
+        let input = text::TextInput::of(source, (ctx.canvas_w, ctx.canvas_h));
         // Styles are authored for a 1080p (short side) canvas.
-        let ref_k = ctx.canvas_h.min(ctx.canvas_w) / 1080.0;
-        let mut sc = text::quantize_scale(ref_k * ctx.k() * s);
-        // A raster larger than the texture limit (huge font × scale) is retried
-        // at lower resolution; text that cannot be rasterized at all (e.g.
-        // empty) is skipped instead of failing the whole frame.
-        let st = loop {
-            let key = text::raster_key(content, style, sc, anim);
-            if let Some(st) = self.sources.get_mut(&key) {
-                st.last_frame = self.frame_no;
-                break st.clone();
+        let ref_k = input.ref_k();
+        let want = text::quantize_scale(ref_k * ctx.k() * s);
+        let key = text::raster_key(&input, want, &source.anim);
+        let (st, sc) = if let Some(st) = self.sources.get_mut(&key) {
+            st.last_frame = self.frame_no;
+            let sc = self.text_scales.get(&key).copied().unwrap_or(want);
+            (st.clone(), sc)
+        } else {
+            // Text that draws nothing (e.g. empty) is skipped.
+            let r = text::rasterize(&input, want, &source.anim)?;
+            if (r.scale - want).abs() > 1e-4 {
+                self.text_scales.insert(key, r.scale);
             }
-            if let Some(r) = text::rasterize(content, style, sc, anim) {
-                let frame =
-                    SourceFrame { key, width: r.width, height: r.height, data: SourceData::Rgba8 { data: r.rgba } };
-                break self.upload_source(&frame);
-            }
-            if sc <= 0.25 || content.trim().is_empty() {
-                return None;
-            }
-            sc = (sc * 0.5).max(0.25);
+            let frame = SourceFrame { key, width: r.width, height: r.height, data: SourceData::Rgba8 { data: r.rgba } };
+            (self.upload_source(&frame), r.scale)
         };
         // One reference pixel = ref_k canvas pixels; the raster has `sc` pixels per reference pixel.
-        let base_w = st.width as f32 * ref_k / sc;
-        let base_h = st.height as f32 * ref_k / sc;
-        Some((st, base_w, base_h))
+        Some((st.clone(), st.width as f32 * ref_k / sc, st.height as f32 * ref_k / sc))
     }
 
     /// Applies a stabilizing correction: the picture is shifted, rotated and
@@ -1491,8 +1883,20 @@ impl Renderer {
         let z = x.zoom.clamp(0.5, 3.0);
         let dst = self.pool.acquire(&self.ctx.device, src.width, src.height, WORK_FORMAT);
         let center = [w * 0.5 + sx * x.dx * w * z, h * 0.5 + sy * x.dy * h * z];
-        self.xform_pass(enc, src, &dst, center, [w * 0.5 * z, h * 0.5 * z], rot, 1.0, true)?;
+        let at = Quad { center, half: [w * 0.5 * z, h * 0.5 * z], rotation: rot, corners: NO_PIN };
+        self.xform_pass(enc, src, &dst, at, 1.0, true, false)?;
         Ok(dst)
+    }
+
+    /// The frame after the shown one and its share, for clips that blend frames.
+    fn next_source(&mut self, l: &VisualLayer, ctx: &FrameCtx<'_>) -> Option<(SourceTex, f32)> {
+        if !matches!(l.source, LayerSource::Media { frame_blend: true, .. }) {
+            return None;
+        }
+        let (req, ..) = media_request(l, ctx.provider, ctx.canvas_w, ctx.canvas_h, ctx.k())?;
+        let (time, share) = ctx.provider.next_frame(&req).filter(|(_, s)| *s > 0.004)?;
+        let frame = ctx.provider.video_frame(&FrameRequest { time, ..req })?;
+        Some((self.upload_source(&frame), share))
     }
 
     /// Prepares a visual layer into a clip texture (with effects applied).
@@ -1505,7 +1909,7 @@ impl Renderer {
         let Some((src, base_w, base_h)) = self.source_for(enc, l, ctx)? else { return Ok(None) };
         let k = ctx.k();
         let s = l.transform.scale.x.abs().max(l.transform.scale.y.abs()).max(0.01);
-        let crop = if matches!(l.source, LayerSource::Text { .. }) { Crop::default() } else { l.crop.clone() };
+        let crop = if matches!(l.source, LayerSource::Text(_)) { Crop::default() } else { l.crop.clone() };
         let disp_w = src.width as f32 * crop.rect.w;
         let disp_h = src.height as f32 * crop.rect.h;
         let (disp_w, disp_h) = if l.rotate90 % 2 == 1 { (disp_h, disp_w) } else { (disp_w, disp_h) };
@@ -1515,31 +1919,61 @@ impl Renderer {
         let ph = ((disp_h * ratio).round() as u32).clamp(1, 8192);
         let clip = self.pool.acquire(&self.ctx.device, pw, ph, WORK_FORMAT);
         let lut = l.filter.as_ref().map(|f| (f.filter_id.as_str(), f.intensity));
-        self.prep_pass(
-            enc,
-            &src,
-            &clip,
-            &crop,
-            l.rotate90,
-            (l.flip_h, l.flip_v),
-            l.adjust.as_ref(),
-            lut,
-            l.mask.as_ref(),
-            l.chroma.as_ref(),
-            ctx.provider,
-            [l.time_in_clip, l.time_in_clip * 0.37, 0.0, 0.0],
-        )?;
+        let masks = |t: MaskTarget| l.masks.iter().filter(|m| m.target == t).collect::<Vec<&EvalMask>>();
+        let color_masks = masks(MaskTarget::Color);
+        let limited = !color_masks.is_empty() && (l.adjust.is_some() || lut.is_some());
+        let next = self.next_source(l, ctx);
+        // The picture with or without its colour changes.
+        let mut draw = |me: &mut Self, dst: &Tex, graded: bool| {
+            let (adjust, lut) = if graded { (l.adjust.as_ref(), lut) } else { (None, None) };
+            let seed = [l.time_in_clip, l.time_in_clip * 0.37, 0.0, 0.0];
+            let flip = (l.flip_h, l.flip_v);
+            let mut pass = |me: &mut Self, src: &SourceTex, dst: &Tex| {
+                me.prep_pass(enc, src, dst, &crop, l.rotate90, flip, adjust, lut, l.chroma.as_ref(), ctx.provider, seed)
+            };
+            pass(me, &src, dst)?;
+            if let Some((next, share)) = &next {
+                let b = me.pool.acquire(&me.ctx.device, pw, ph, WORK_FORMAT);
+                pass(me, next, &b)?;
+                me.xform_pass(enc, &b, dst, Quad::whole(dst), *share, false, false)?;
+            }
+            Ok::<(), RenderError>(())
+        };
+        draw(self, &clip, true)?;
         let mut cur = clip;
+        if limited {
+            let plain = self.pool.acquire(&self.ctx.device, pw, ph, WORK_FORMAT);
+            draw(self, &plain, false)?;
+            cur = self.mask_pass(enc, &cur, Some(&plain), &color_masks, MaskOp::Mix)?;
+        }
+        let (mut base_w, mut base_h) = (base_w, base_h);
+        let cut = masks(MaskTarget::Picture);
+        if !cut.is_empty() {
+            cur = self.mask_pass(enc, &cur, None, &cut, MaskOp::Cut)?;
+        }
+        if let Some(look) = &l.look {
+            // Texture pixels per canvas pixel.
+            let z = cur.width as f32 / base_w.max(1e-3);
+            let (t, pad) = self.look_pass(enc, &cur, look, ctx.ref_k() * z)?;
+            cur = t;
+            base_w += 2.0 * pad / z;
+            base_h += 2.0 * pad / z;
+        }
         if let Some(req) = &l.stabilize
             && let Some(x) = ctx.provider.stabilization(req)
         {
             cur = self.stabilize(enc, &cur, x, l.flip_h, l.flip_v)?;
         }
+        let fx_masks = masks(MaskTarget::Effects);
+        let before = (!fx_masks.is_empty() && !l.effects.is_empty()).then(|| cur.clone());
         for (i, e) in l.effects.iter().enumerate() {
             let dst = self.pool.acquire(&self.ctx.device, cur.width, cur.height, WORK_FORMAT);
             if self.fx_pass(enc, &e.effect_id, &cur, None, &dst, e, i as f32 * 7.13)? {
                 cur = dst;
             }
+        }
+        if let Some(before) = before {
+            cur = self.mask_pass(enc, &cur, Some(&before), &fx_masks, MaskOp::Mix)?;
         }
         if l.blur > 0.001 {
             cur = self.blur(enc, &cur, l.blur)?;
@@ -1547,21 +1981,57 @@ impl Renderer {
         Ok(Some(Prepared { tex: cur, base_w, base_h }))
     }
 
-    fn draw_prepared(
+    fn quad(p: &Prepared, t: &LayerTransform, corners: [[f32; 4]; 4], ctx: &FrameCtx<'_>) -> Quad {
+        let k = ctx.k();
+        Quad {
+            center: [ctx.out_w * 0.5 * (1.0 + t.position.x), ctx.out_h * 0.5 * (1.0 + t.position.y)],
+            half: [p.base_w * t.scale.x * k * 0.5, p.base_h * t.scale.y * k * 0.5],
+            rotation: t.rotation.to_radians(),
+            corners,
+        }
+    }
+
+    /// Draws a layer alone on a canvas of its own, with its matte.
+    fn draw_alone(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
-        p: &Prepared,
         l: &VisualLayer,
-        target: &Tex,
         ctx: &FrameCtx<'_>,
-        clear: bool,
         opacity: f32,
-    ) -> Result<(), RenderError> {
-        let k = ctx.k();
-        let center =
-            [ctx.out_w * 0.5 * (1.0 + l.transform.position.x), ctx.out_h * 0.5 * (1.0 + l.transform.position.y)];
-        let half = [p.base_w * l.transform.scale.x * k * 0.5, p.base_h * l.transform.scale.y * k * 0.5];
-        self.xform_pass(enc, &p.tex, target, center, half, l.transform.rotation.to_radians(), opacity, clear)
+    ) -> Result<Tex, RenderError> {
+        let target = self.pool.acquire(&self.ctx.device, ctx.out_w as u32, ctx.out_h as u32, WORK_FORMAT);
+        let prepared = if opacity > 0.0 { self.prepare_layer(enc, l, ctx)? } else { None };
+        let Some(p) = prepared else {
+            let _ = Self::pass(enc, &target.view, Some(wgpu::Color::TRANSPARENT));
+            return Ok(target);
+        };
+        let corners = l.corners.as_ref().map_or(NO_PIN, pin);
+        if l.motion.len() > 1 {
+            // Motion blur: average the layer over the shutter interval by
+            // accumulating each sampled transform additively (weight 1/n) in
+            // the float work format.
+            let w = opacity / l.motion.len() as f32;
+            for (i, tr) in l.motion.iter().enumerate() {
+                self.xform_pass(enc, &p.tex, &target, Self::quad(&p, tr, corners, ctx), w, i == 0, true)?;
+            }
+        } else {
+            self.xform_pass(enc, &p.tex, &target, Self::quad(&p, &l.transform, corners, ctx), opacity, true, false)?;
+        }
+        let Some(m) = &l.matte else { return Ok(target) };
+        let matte = if let Some(m) = &m.layer {
+            self.draw_alone(enc, m, ctx, m.opacity)?
+        } else {
+            let t = self.pool.acquire(&self.ctx.device, target.width, target.height, WORK_FORMAT);
+            let _ = Self::pass(enc, &t.view, Some(wgpu::Color::TRANSPARENT));
+            t
+        };
+        let op = match m.mode {
+            MatteMode::Alpha => MaskOp::Alpha,
+            MatteMode::AlphaInverted => MaskOp::AlphaInverted,
+            MatteMode::Luma => MaskOp::Luma,
+            MatteMode::LumaInverted => MaskOp::LumaInverted,
+        };
+        self.mask_pass(enc, &target, Some(&matte), &[], op)
     }
 
     /// Draws a visual layer onto `acc` (swapping with `alt` for non-normal blends).
@@ -1576,28 +2046,13 @@ impl Renderer {
         if l.opacity <= 0.0 {
             return Ok(());
         }
-        let Some(p) = self.prepare_layer(enc, l, ctx)? else { return Ok(()) };
-        if l.motion.len() > 1 {
-            // Motion blur: average the layer over the shutter interval by
-            // accumulating each sampled transform additively (weight 1/n) in
-            // the float work format, then composite the result once.
-            let layer = self.pool.acquire(&self.ctx.device, acc.width, acc.height, WORK_FORMAT);
-            let w = 1.0 / l.motion.len() as f32;
-            let k = ctx.k();
-            for (i, tr) in l.motion.iter().enumerate() {
-                let center = [ctx.out_w * 0.5 * (1.0 + tr.position.x), ctx.out_h * 0.5 * (1.0 + tr.position.y)];
-                let half = [p.base_w * tr.scale.x * k * 0.5, p.base_h * tr.scale.y * k * 0.5];
-                self.xform_pass_with(enc, &p.tex, &layer, center, half, tr.rotation.to_radians(), w, i == 0, true)?;
-            }
-            self.composite_pass(enc, acc, &layer, alt, l.blend, l.opacity)?;
-            std::mem::swap(acc, alt);
-            return Ok(());
+        if l.blend == BlendMode::Normal && l.motion.len() <= 1 && l.matte.is_none() {
+            let Some(p) = self.prepare_layer(enc, l, ctx)? else { return Ok(()) };
+            let corners = l.corners.as_ref().map_or(NO_PIN, pin);
+            let at = Self::quad(&p, &l.transform, corners, ctx);
+            return self.xform_pass(enc, &p.tex, acc, at, l.opacity, false, false);
         }
-        if l.blend == BlendMode::Normal {
-            return self.draw_prepared(enc, &p, l, acc, ctx, false, l.opacity);
-        }
-        let layer = self.pool.acquire(&self.ctx.device, acc.width, acc.height, WORK_FORMAT);
-        self.draw_prepared(enc, &p, l, &layer, ctx, true, 1.0)?;
+        let layer = self.draw_alone(enc, l, ctx, 1.0)?;
         self.composite_pass(enc, acc, &layer, alt, l.blend, l.opacity)?;
         std::mem::swap(acc, alt);
         Ok(())
@@ -1612,21 +2067,13 @@ impl Renderer {
         ctx: &FrameCtx<'_>,
     ) -> Result<(), RenderError> {
         let (w, h) = (acc.width, acc.height);
-        let la = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
-        let lb = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
-        for (layer, target) in [(&*t.a, &la), (&*t.b, &lb)] {
-            match self.prepare_layer(enc, layer, ctx)? {
-                Some(p) => self.draw_prepared(enc, &p, layer, target, ctx, true, layer.opacity)?,
-                None => {
-                    let _ = Self::pass(enc, &target.view, Some(wgpu::Color::TRANSPARENT));
-                }
-            }
-        }
+        let la = self.draw_alone(enc, &t.a, ctx, t.a.opacity)?;
+        let lb = self.draw_alone(enc, &t.b, ctx, t.b.opacity)?;
         let out = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
         let e = EvalEffect {
             effect_id: t.kind_id.clone(),
             params: t.params.clone(),
-            colors: Default::default(),
+            colors: t.colors.clone(),
             time: t.progress,
             duration: 1.0,
             progress: t.progress,
@@ -1646,74 +2093,101 @@ impl Renderer {
     fn draw_post(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
-        kind: &PostKind,
+        post: &PostLayer,
         acc: &mut Tex,
         alt: &mut Tex,
         ctx: &FrameCtx<'_>,
     ) -> Result<(), RenderError> {
-        match kind {
+        let grade = match &post.kind {
             PostKind::Effect { effect } => {
-                if self.fx_pass(enc, &effect.effect_id, acc, None, alt, effect, 11.0)? {
-                    std::mem::swap(acc, alt);
+                if !self.fx_pass(enc, &effect.effect_id, acc, None, alt, effect, 11.0)? {
+                    return Ok(());
+                }
+                None
+            }
+            PostKind::Filter { filter } => Some((None, Some((filter.filter_id.as_str(), filter.intensity)))),
+            PostKind::Adjust { adjust } => Some((Some(&**adjust), None)),
+        };
+        if let Some((adjust, lut)) = grade {
+            let src = SourceTex::drawn(acc);
+            let crop = Crop::default();
+            self.prep_pass(enc, &src, alt, &crop, 0, (false, false), adjust, lut, None, ctx.provider, [0.0; 4])?;
+        }
+        if let Some(m) = &post.mask {
+            *acc = self.mask_pass(enc, alt, Some(acc), &[m], MaskOp::Mix)?;
+        } else {
+            std::mem::swap(acc, alt);
+        }
+        Ok(())
+    }
+
+    /// Covers `acc` with a picture or gradient behind all layers.
+    fn draw_background(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        fill: &CanvasFill,
+        layers: &[Layer],
+        acc: &Tex,
+        ctx: &FrameCtx<'_>,
+    ) -> Result<(), RenderError> {
+        let (w, h) = (acc.width, acc.height);
+        let cover = |p: &Prepared| {
+            let fill = (ctx.canvas_w / p.base_w.max(1.0)).max(ctx.canvas_h / p.base_h.max(1.0));
+            let k = ctx.k();
+            Quad {
+                center: [w as f32 * 0.5, h as f32 * 0.5],
+                half: [p.base_w * fill * k * 0.5, p.base_h * fill * k * 0.5],
+                rotation: 0.0,
+                corners: NO_PIN,
+            }
+        };
+        match fill {
+            CanvasFill::Color { .. } => {}
+            CanvasFill::Blur { amount } => {
+                // Blurred, canvas-filling copy of the bottom visual layer.
+                let bottom = layers.iter().find_map(|l| match l {
+                    Layer::Visual(l) => Some(l),
+                    Layer::Transition(t) => Some(if t.progress < 0.5 { &*t.a } else { &*t.b }),
+                    Layer::Post(_) => None,
+                });
+                if let Some(bottom) = bottom
+                    && let Some(p) = self.prepare_layer(enc, bottom, ctx)?
+                {
+                    let tmp = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
+                    self.xform_pass(enc, &p.tex, &tmp, cover(&p), 1.0, true, false)?;
+                    let blurred = self.blur(enc, &tmp, f32::from(*amount).clamp(1.0, 4.0) / 4.0)?;
+                    self.copy_pass(enc, &blurred, acc, true)?;
                 }
             }
-            PostKind::Filter { filter } => {
-                let src = SourceTex {
-                    planes: [acc.view.clone(), acc.view.clone(), acc.view.clone()],
-                    width: acc.width,
-                    height: acc.height,
-                    kind: 1,
-                    matrix: YuvMatrix::Bt709,
-                    range: ColorRange::Full,
-                    transfer: Transfer::Linear,
-                    bytes: 0,
-                    owned: Vec::new(),
-                    last_frame: 0,
+            CanvasFill::Image { media } => {
+                let req = FrameRequest {
+                    media: *media,
+                    kind: MediaKind::Image,
+                    time: Time::ZERO,
+                    max_width: w.max(h) * 2,
+                    max_height: w.max(h) * 2,
+                    smooth: false,
                 };
-                self.prep_pass(
-                    enc,
-                    &src,
-                    alt,
-                    &Crop::default(),
-                    0,
-                    (false, false),
-                    None,
-                    Some((&filter.filter_id, filter.intensity)),
-                    None,
-                    None,
-                    ctx.provider,
-                    [0.0; 4],
-                )?;
-                std::mem::swap(acc, alt);
+                let Some(frame) = ctx.provider.video_frame(&req) else { return Ok(()) };
+                let st = self.upload_source(&frame);
+                let tex = self.pool.acquire(&self.ctx.device, st.width, st.height, WORK_FORMAT);
+                let crop = Crop::default();
+                self.prep_pass(enc, &st, &tex, &crop, 0, (false, false), None, None, None, ctx.provider, [0.0; 4])?;
+                let p = Prepared { base_w: st.width as f32, base_h: st.height as f32, tex };
+                self.xform_pass(enc, &p.tex, acc, cover(&p), 1.0, false, false)?;
             }
-            PostKind::Adjust { adjust } => {
-                let src = SourceTex {
-                    planes: [acc.view.clone(), acc.view.clone(), acc.view.clone()],
-                    width: acc.width,
-                    height: acc.height,
-                    kind: 1,
-                    matrix: YuvMatrix::Bt709,
-                    range: ColorRange::Full,
-                    transfer: Transfer::Linear,
-                    bytes: 0,
-                    owned: Vec::new(),
-                    last_frame: 0,
+            CanvasFill::Gradient { from, to, angle } => {
+                let stops = vec![GradientStop { pos: 0.0, color: *from }, GradientStop { pos: 1.0, color: *to }];
+                let shape = ShapeSource {
+                    shape: ShapeKind::Background,
+                    size: cl_core::Vec2::ONE,
+                    fill: Some(Fill::Gradient { stops, angle: *angle, radial: false }),
+                    stroke: StrokeStyle::default(),
+                    corner: 0.0,
+                    points: 3,
+                    inner: 0.0,
                 };
-                self.prep_pass(
-                    enc,
-                    &src,
-                    alt,
-                    &Crop::default(),
-                    0,
-                    (false, false),
-                    Some(adjust),
-                    None,
-                    None,
-                    None,
-                    ctx.provider,
-                    [0.0; 4],
-                )?;
-                std::mem::swap(acc, alt);
+                self.shape_pass(enc, &shape, acc, 0.0, 0.0)?;
             }
         }
         Ok(())
@@ -1732,6 +2206,8 @@ impl Renderer {
         let mut acc = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
         let mut alt = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
         let clear = match bg {
+            // A see-through canvas: exports with transparency, colour sampling.
+            Some(CanvasFill::Color { color }) if *color == Color::TRANSPARENT => wgpu::Color::TRANSPARENT,
             Some(CanvasFill::Color { color }) => color_premul(&Color { a: 1.0, ..*color }),
             Some(_) => wgpu::Color::BLACK,
             None => wgpu::Color::TRANSPARENT,
@@ -1739,24 +2215,13 @@ impl Renderer {
         {
             let _rp = Self::pass(enc, &acc.view, Some(clear));
         }
-        if let Some(CanvasFill::Blur { amount }) = bg {
-            // Blurred, canvas-filling copy of the bottom visual layer.
-            if let Some(Layer::Visual(bottom)) = layers.iter().find(|l| matches!(l, Layer::Visual(_)))
-                && let Some(p) = self.prepare_layer(enc, bottom, ctx)?
-            {
-                let fill = (ctx.canvas_w / p.base_w.max(1.0)).max(ctx.canvas_h / p.base_h.max(1.0));
-                let tmp = self.pool.acquire(&self.ctx.device, w, h, WORK_FORMAT);
-                let k = ctx.k();
-                let half = [p.base_w * fill * k * 0.5, p.base_h * fill * k * 0.5];
-                self.xform_pass(enc, &p.tex, &tmp, [w as f32 * 0.5, h as f32 * 0.5], half, 0.0, 1.0, true)?;
-                let blurred = self.blur(enc, &tmp, f32::from(*amount).clamp(1.0, 4.0) / 4.0)?;
-                self.copy_pass(enc, &blurred, &acc, true)?;
-            }
+        if let Some(fill) = bg {
+            self.draw_background(enc, fill, layers, &acc, ctx)?;
         }
         for layer in layers {
             match layer {
                 Layer::Visual(l) => self.draw_visual(enc, l, &mut acc, &mut alt, ctx)?,
-                Layer::Post(p) => self.draw_post(enc, &p.kind, &mut acc, &mut alt, ctx)?,
+                Layer::Post(p) => self.draw_post(enc, p, &mut acc, &mut alt, ctx)?,
                 Layer::Transition(t) => self.draw_transition(enc, t, &mut acc, &mut alt, ctx)?,
             }
         }
@@ -1834,10 +2299,19 @@ impl Renderer {
         self.staging[i].clone()
     }
 
-    fn encode_convert(&mut self, enc: &mut wgpu::CommandEncoder, tex: &Tex, i420: bool) -> (wgpu::Buffer, u64, u64) {
+    fn encode_convert(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        tex: &Tex,
+        format: ReadFormat,
+    ) -> (wgpu::Buffer, u64, u64) {
         let (w, h) = (tex.width, tex.height);
         let (y_stride, c_stride, y_size, c_size, total) = I420Frame::layout(w, h);
-        let size = if i420 { total as u64 } else { u64::from(w) * u64::from(h) * 4 };
+        let size = match format {
+            ReadFormat::I420 => total as u64,
+            ReadFormat::Rgba8 => u64::from(w) * u64::from(h) * 4,
+            ReadFormat::Rgba16 => u64::from(w) * u64::from(h) * 8,
+        };
         let out = self.ensure_out_buf(size);
         let staging = self.staging_buf(size);
         let u = ConvUniform {
@@ -1864,13 +2338,13 @@ impl Renderer {
         });
         {
             let mut cp = enc.begin_compute_pass(&Default::default());
-            if i420 {
+            cp.set_bind_group(0, &bg, &[]);
+            if format == ReadFormat::I420 {
                 cp.set_pipeline(&self.pipes.conv_i420);
-                cp.set_bind_group(0, &bg, &[]);
                 cp.dispatch_workgroups((y_stride / 8).div_ceil(8), h.div_ceil(2).div_ceil(8), 1);
             } else {
-                cp.set_pipeline(&self.pipes.conv_rgba);
-                cp.set_bind_group(0, &bg, &[]);
+                let deep = format == ReadFormat::Rgba16;
+                cp.set_pipeline(if deep { &self.pipes.conv_rgba16 } else { &self.pipes.conv_rgba });
                 cp.dispatch_workgroups(w.div_ceil(16), h.div_ceil(16), 1);
             }
         }
@@ -1892,9 +2366,9 @@ impl Renderer {
         PendingReadback { staging, size, ready, unmapped: false, width, height }
     }
 
-    fn convert(&mut self, tex: &Tex, i420: bool) -> PendingReadback {
+    fn convert(&mut self, tex: &Tex, format: ReadFormat) -> PendingReadback {
         let mut enc = self.ctx.device.create_command_encoder(&Default::default());
-        let (staging, size, copy) = self.encode_convert(&mut enc, tex, i420);
+        let (staging, size, copy) = self.encode_convert(&mut enc, tex, format);
         self.ctx.queue.submit([enc.finish()]);
         Self::finish_readback(staging, size, copy, tex.width, tex.height)
     }
@@ -1923,7 +2397,7 @@ impl Renderer {
         let mut enc = self.ctx.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         let out = self.render_layers(&mut enc, &frame.layers, w, h, Some(&frame.background), &ctx)?;
         self.ctx.queue.write_buffer(&self.arena.buffer, 0, &self.arena.data);
-        let (staging, size, copy) = self.encode_convert(&mut enc, &out, true);
+        let (staging, size, copy) = self.encode_convert(&mut enc, &out, ReadFormat::I420);
         self.ctx.queue.submit([enc.finish()]);
         self.pool.trim();
         let pending = Self::finish_readback(staging, size, copy, out.width, out.height);
@@ -1934,12 +2408,17 @@ impl Renderer {
 
     /// Starts an asynchronous I420 conversion + readback.
     pub fn read_i420_async(&mut self, tex: &Tex) -> Result<PendingReadback, RenderError> {
-        Ok(self.convert(tex, true))
+        Ok(self.convert(tex, ReadFormat::I420))
+    }
+
+    /// Starts an asynchronous conversion + readback in any format.
+    pub fn read_async(&mut self, tex: &Tex, format: ReadFormat) -> PendingReadback {
+        self.convert(tex, format)
     }
 
     /// Converts and reads back I420 synchronously.
     pub fn read_i420(&mut self, tex: &Tex) -> Result<I420Frame, RenderError> {
-        let p = self.convert(tex, true);
+        let p = self.convert(tex, ReadFormat::I420);
         let (w, h) = (p.width, p.height);
         let data = p.wait(&self.ctx)?;
         let (y_stride, c_stride, ..) = I420Frame::layout(w, h);
@@ -1948,7 +2427,7 @@ impl Renderer {
 
     /// Converts and reads back straight sRGB RGBA8.
     pub fn read_rgba8(&mut self, tex: &Tex) -> Result<Vec<u8>, RenderError> {
-        let p = self.convert(tex, false);
+        let p = self.convert(tex, ReadFormat::Rgba8);
         p.wait(&self.ctx)
     }
 
@@ -1967,6 +2446,7 @@ impl Renderer {
     /// Clears cached source textures (e.g. after relink).
     pub fn clear_caches(&mut self) {
         self.sources.clear();
+        self.text_scales.clear();
         self.recycle.clear();
         self.source_bytes = 0;
         self.luts.clear();

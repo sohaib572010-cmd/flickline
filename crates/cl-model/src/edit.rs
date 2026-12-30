@@ -5,16 +5,24 @@
 //! linkage, transition clamping, empty-track cleanup, arrange layers) and the
 //! result is validated. On any error the project is restored exactly.
 
-use crate::command::{AttrMask, Command, Edge, SplitScope, TrackFlags, TrackTarget};
+mod captions;
+mod compound;
+mod place;
+mod sync;
+mod trim;
+
+use crate::command::{Command, PlaceMode, TrackFlags, TrackTarget};
 use crate::error::EditError;
 use crate::json::{KfOp, keyframe_op, merge_patch};
 use crate::patch::{Diff, Dirty, EntityChange, StatePatch, diff, entity_changes};
 use crate::project::{MediaKind, MediaStatus, Project};
-use crate::speed::Speed;
-use crate::timeline::{Clip, ClipGroup, ClipKind, CompoundClip, MediaClip, MulticamGroup, Timeline, Track, TrackKind};
+use crate::spans;
+use crate::timeline::{Clip, ClipGroup, ClipKind, MediaClip, MulticamGroup, Track, TrackKind};
 use crate::validate::validate;
-use cl_core::{ClipId, ClipLinkId, GroupId, Time, TimeRange, TrackId};
+use cl_core::{ClipId, ClipLinkId, GroupId, Time, TimeRange};
 use std::collections::{HashMap, HashSet};
+use sync::Ctx;
+use trim::{clamp_fades, split_clip};
 
 /// Result of applying a command.
 #[derive(Debug, Clone)]
@@ -25,37 +33,163 @@ pub struct Applied {
     pub changes: Vec<EntityChange>,
     pub dirty: Dirty,
     pub undoable: bool,
+    /// Side effects worth telling the user.
+    pub notices: Vec<String>,
 }
 
 /// Applies `cmd` to `p`. On error `p` is left unchanged.
 pub fn apply(p: &mut Project, cmd: &Command) -> Result<Applied, EditError> {
     let before = p.clone();
-    if let Err(e) = exec(p, cmd, &before) {
+    let r = apply_from(&before, p, cmd);
+    if r.is_err() {
         *p = before;
-        return Err(e);
     }
-    let violations = validate(p);
-    if !violations.is_empty() {
-        *p = before;
-        return Err(EditError::Invalid(format!("edit would break invariants: {}", violations.join("; "))));
-    }
-    let Diff { forward, backward, dirty } = diff(&before, p);
-    let changes = entity_changes(&forward, p);
-    let undoable = cmd.is_undoable() && !forward.is_empty();
-    Ok(Applied { label: cmd.label(), forward, backward, changes, dirty, undoable })
+    r
 }
 
-fn exec(p: &mut Project, cmd: &Command, before: &Project) -> Result<(), EditError> {
-    if let Command::Batch { commands, .. } = cmd {
-        for c in commands {
-            let snapshot = p.clone();
-            exec(p, c, &snapshot)?;
+/// Applies `cmd` to `p`, a copy of `before`. On error `p` is unusable.
+pub(crate) fn apply_from(before: &Project, p: &mut Project, cmd: &Command) -> Result<Applied, EditError> {
+    let mut notices = Vec::new();
+    exec(p, cmd, &mut notices)?;
+    check(p)?;
+    let Diff { forward, backward, dirty } = diff(before, p);
+    let changes = entity_changes(&forward, p);
+    let undoable = !forward.is_empty()
+        && match cmd {
+            // The flags are view state, but turning the magnet on closes gaps.
+            Command::SetEditFlags { .. } => !forward.tracks.is_empty(),
+            Command::InCompound { command, .. } if matches!(**command, Command::SetEditFlags { .. }) => {
+                !forward.tracks.is_empty()
+            }
+            _ => cmd.is_undoable(),
+        };
+    Ok(Applied { label: cmd.label(), forward, backward, changes, dirty, undoable, notices })
+}
+
+/// Runs `cmds` without computing patches: the preview of a running gesture.
+/// Commands that change nothing are fine. On error `p` is unusable.
+pub fn apply_uncommitted(p: &mut Project, cmds: &[Command]) -> Result<Vec<String>, EditError> {
+    let mut notices = Vec::new();
+    for c in cmds {
+        match exec(p, c, &mut notices) {
+            Ok(()) | Err(EditError::NoOp) => {}
+            Err(e) => return Err(e),
         }
-        return Ok(());
     }
-    exec_one(p, cmd)?;
-    normalize(p, before);
+    check(p)?;
+    Ok(notices)
+}
+
+fn check(p: &Project) -> Result<(), EditError> {
+    let v = validate(p);
+    if v.is_empty() { Ok(()) } else { Err(EditError::Invariant(v)) }
+}
+
+fn exec(p: &mut Project, cmd: &Command, notices: &mut Vec<String>) -> Result<(), EditError> {
+    if let Command::Batch { commands, .. } = cmd {
+        // Parts that change nothing are skipped; the batch only counts as
+        // "nothing to do" when all of them are.
+        let mut done = commands.is_empty();
+        for c in commands {
+            match exec(p, c, notices) {
+                Ok(()) => done = true,
+                Err(EditError::NoOp) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        return if done { Ok(()) } else { Err(EditError::NoOp) };
+    }
+    if let Command::InCompound { path, command } = cmd {
+        return exec_inside(p, path, command, notices);
+    }
+    if !affects_layout(cmd) {
+        return exec_one(p, cmd, &mut Ctx::default());
+    }
+    let mut cx = Ctx::new(p);
+    exec_one(p, cmd, &mut cx)?;
+    normalize(p, &mut cx)?;
+    for n in cx.notices {
+        if !notices.contains(&n) {
+            notices.push(n);
+        }
+    }
     Ok(())
+}
+
+/// Runs `cmd` with the timeline of the compound clip at the end of `path` in
+/// place of the project's.
+fn exec_inside(p: &mut Project, path: &[ClipId], cmd: &Command, notices: &mut Vec<String>) -> Result<(), EditError> {
+    let Some((id, rest)) = path.split_first() else { return exec(p, cmd, notices) };
+    let ClipKind::Compound(cc) = &mut clip_mut(p, *id)?.kind else {
+        return Err(EditError::Invalid("not a compound clip".into()));
+    };
+    let old = cc.timeline.duration();
+    let mut outer = std::mem::take(&mut *cc.timeline);
+    std::mem::swap(&mut p.timeline, &mut outer);
+    let r = exec_inside(p, rest, cmd, notices);
+    std::mem::swap(&mut p.timeline, &mut outer);
+    let c = clip_mut(p, *id)?;
+    let duration = c.duration;
+    if let ClipKind::Compound(cc) = &mut c.kind {
+        *cc.timeline = outer;
+        r?;
+        // A clip that shows everything up to the end keeps doing so.
+        let new = cc.timeline.duration();
+        let shown = cc.inner_time(duration);
+        let slack = Time(old.0 / 1_000_000 + 1);
+        let end = if shown + slack >= old { new } else { shown.min(new) };
+        if new <= cc.source_in {
+            cc.source_in = Time::ZERO;
+        }
+        let want = (end - cc.source_in).scale_f64(1.0 / cc.rate);
+        if new > Time::ZERO && (want - duration).0.abs() > slack.0 {
+            let mut cx = Ctx::new(p);
+            let fr = frame(p);
+            let c = clip_mut(p, *id)?;
+            let end = c.start + want.max(fr);
+            trim::trim_end_raw(c, end);
+            let (ti, ci) = locate(p, *id)?;
+            let track = &mut p.timeline.tracks[ti];
+            let from = track.clips[ci].start + duration;
+            if track.clips.get(ci + 1).is_some_and(|n| n.start < end) {
+                shift_after(track, from, end - from, &[*id]);
+            }
+            normalize(p, &mut cx)?;
+        }
+    }
+    Ok(())
+}
+
+/// Commands that cannot move, resize, add or remove clips or tracks need no
+/// normalization.
+fn affects_layout(cmd: &Command) -> bool {
+    match cmd {
+        Command::SetClipProps { patch, .. } => patch
+            .as_object()
+            .is_none_or(|o| !o.keys().all(|k| matches!(k.as_str(), "kind" | "name" | "enabled" | "grades"))),
+        Command::SetKeyframe { .. }
+        | Command::RemoveKeyframe { .. }
+        | Command::MoveKeyframe { .. }
+        | Command::SetKeyframeInterp { .. }
+        | Command::ClearKeyframes { .. }
+        | Command::ImportMedia { .. }
+        | Command::UpdateMedia { .. }
+        | Command::RenameProject { .. }
+        | Command::AddMarker { .. }
+        | Command::UpdateMarker { .. }
+        | Command::RemoveMarker { .. }
+        | Command::AddPreset { .. }
+        | Command::RemovePreset { .. }
+        | Command::SetMediaProps { .. }
+        | Command::SetBins { .. }
+        | Command::SetNotes { .. }
+        | Command::SetTrackAudio { .. } => false,
+        _ => true,
+    }
+}
+
+fn main_layout(p: &Project) -> Vec<(ClipId, TimeRange)> {
+    p.timeline.main_index().map_or_default(|mi| p.timeline.tracks[mi].clips.iter().map(|c| (c.id, c.range())).collect())
 }
 
 // ---------------------------------------------------------------------------
@@ -137,17 +271,14 @@ fn handles(p: &Project, c: &Clip) -> (Option<Time>, Option<Time>) {
             if !asset.is_time_limited() || m.freeze.is_some() {
                 return (None, None);
             }
-            let rate = m.speed.mean_rate().max(1e-6);
-            let src = m.source_duration(c.duration);
-            let total = asset.info.duration;
-            let before_src = m.source_in;
-            let after_src = (total - m.source_in - src).max(Time::ZERO);
-            let (head, tail) = if m.reversed { (after_src, before_src) } else { (before_src, after_src) };
-            (Some(head.scale_f64(1.0 / rate)), Some(tail.scale_f64(1.0 / rate)))
+            let after = (asset.info.duration - m.source_in - m.source_duration(c.duration)).max(Time::ZERO);
+            let (head, tail) = if m.reversed { (after, m.source_in) } else { (m.source_in, after) };
+            (Some(m.speed.reach(head, c.duration, true)), Some(m.speed.reach(tail, c.duration, false)))
         }
         ClipKind::Compound(cc) => {
             let total = cc.timeline.duration();
-            (Some(cc.source_in), Some((total - cc.source_in - c.duration).max(Time::ZERO)))
+            let after = (total - cc.inner_time(c.duration)).max(Time::ZERO);
+            (Some(cc.source_in.scale_f64(1.0 / cc.rate)), Some(after.scale_f64(1.0 / cc.rate)))
         }
         _ => (None, None),
     }
@@ -192,22 +323,6 @@ fn free_track(p: &mut Project, kind: TrackKind, range: TimeRange, near: Option<u
     insert_track(p, kind, pos)
 }
 
-/// Nearest cut (clip boundary) on the main track to `t`.
-fn nearest_main_cut(track: &Track, t: Time) -> Time {
-    let mut best = Time::ZERO;
-    let mut best_d = t.abs();
-    for c in &track.clips {
-        for b in [c.start, c.end()] {
-            let d = (b - t).abs();
-            if d < best_d {
-                best = b;
-                best_d = d;
-            }
-        }
-    }
-    best
-}
-
 /// Ripple-inserts clips into track `ti` at `cut`: later clips shift right.
 fn ripple_insert(track: &mut Track, cut: Time, mut clips: Vec<Clip>) {
     let total: Time = clips.iter().fold(Time::ZERO, |a, c| a + c.duration);
@@ -234,7 +349,9 @@ fn place_or_relocate(p: &mut Project, ti: usize, clips: Vec<Clip>) -> usize {
     let range = clips.iter().map(Clip::range).fold(TimeRange::default(), |a, r| a.union(&r));
     let ids: Vec<ClipId> = clips.iter().map(|c| c.id).collect();
     let t = &p.timeline.tracks[ti];
-    let ok = !t.locked && clips.iter().all(|c| t.accepts(&c.kind)) && clips.iter().all(|c| t.is_free(c.range(), &ids));
+    let ok = !t.locked
+        && clips.iter().all(|c| natural_kind(p, c) == t.kind)
+        && clips.iter().all(|c| t.is_free(c.range(), &ids));
     let dest = if ok {
         ti
     } else {
@@ -262,90 +379,9 @@ fn is_main_magnet(p: &Project, ti: usize) -> bool {
 // ---------------------------------------------------------------------------
 // trimming primitives (operate on a clip value)
 
-/// Trims the start of `c` to `new_start` (content-preserving: source_in moves).
-fn trim_start_raw(c: &mut Clip, new_start: Time) {
-    let delta = new_start - c.start;
-    if let ClipKind::Media(m) = &mut c.kind
-        && m.freeze.is_none()
-        && !m.reversed
-    {
-        m.source_in = (m.source_in + delta.scale_f64(m.speed.mean_rate())).max(Time::ZERO);
-    }
-    if let ClipKind::Compound(cc) = &mut c.kind {
-        cc.source_in = (cc.source_in + delta).max(Time::ZERO);
-    }
-    c.start = new_start;
-    c.duration -= delta;
-    c.shift_keyframes(-delta);
-    clamp_fades(c);
-}
-
-/// Trims the end of `c` to `new_end`.
-fn trim_end_raw(c: &mut Clip, new_end: Time) {
-    let delta = new_end - c.end();
-    if let ClipKind::Media(m) = &mut c.kind
-        && m.freeze.is_none()
-        && m.reversed
-    {
-        m.source_in = (m.source_in - delta.scale_f64(m.speed.mean_rate())).max(Time::ZERO);
-    }
-    c.duration += delta;
-    clamp_fades(c);
-}
-
-fn clamp_fades(c: &mut Clip) {
-    let d = c.duration;
-    if let ClipKind::Media(m) = &mut c.kind {
-        m.audio.fade_in = m.audio.fade_in.clamp_to(Time::ZERO, d);
-        m.audio.fade_out = m.audio.fade_out.clamp_to(Time::ZERO, d - m.audio.fade_in);
-        m.audio.beats.retain(|b| *b < d);
-    }
-}
-
-/// Splits a clip value at absolute time `t` (strictly inside). Returns (left, right).
-fn split_clip(c: &Clip, t: Time) -> (Clip, Clip) {
-    let rel = t - c.start;
-    let mut left = c.clone();
-    let mut right = c.clone();
-    right.id = ClipId::new();
-    if let (ClipKind::Media(lm), ClipKind::Media(rm)) = (&mut left.kind, &mut right.kind) {
-        // Curve speed splits into constant-rate parts at each segment's mean rate.
-        let src_at = lm.source_time_at(rel, c.duration);
-        if let Speed::Curve { preserve_pitch, .. } = lm.speed {
-            let total = lm.speed.source_offset(c.duration, c.duration);
-            let at = lm.speed.source_offset(rel, c.duration);
-            let lrate = at.0 as f64 / rel.0.max(1) as f64;
-            let rrate = (total - at).0 as f64 / (c.duration - rel).0.max(1) as f64;
-            lm.speed = Speed::Constant { rate: lrate.clamp(0.1, 100.0), preserve_pitch };
-            rm.speed = Speed::Constant { rate: rrate.clamp(0.1, 100.0), preserve_pitch };
-        }
-        if lm.freeze.is_none() {
-            if lm.reversed {
-                lm.source_in = src_at;
-            } else {
-                rm.source_in = src_at;
-            }
-        }
-        lm.audio.fade_out = Time::ZERO;
-        rm.audio.fade_in = Time::ZERO;
-    }
-    if let ClipKind::Compound(rc) = &mut right.kind {
-        rc.source_in += rel;
-    }
-    left.duration = rel;
-    left.transition_out = None;
-    right.start = t;
-    right.duration = c.duration - rel;
-    left.crop_keyframes(Time::ZERO, rel);
-    right.crop_keyframes(rel, c.duration);
-    clamp_fades(&mut left);
-    clamp_fades(&mut right);
-    (left, right)
-}
-
 // ---------------------------------------------------------------------------
 
-fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
+fn exec_one(p: &mut Project, cmd: &Command, cx: &mut Ctx) -> Result<(), EditError> {
     match cmd {
         Command::ImportMedia { assets } => {
             for a in assets {
@@ -362,13 +398,7 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
                     return Err(not_found("media", id));
                 }
             }
-            for t in &mut p.timeline.tracks {
-                t.clips.retain(|c| match &c.kind {
-                    ClipKind::Media(m) => !ids.contains(&m.media),
-                    ClipKind::Sticker(s) => s.media.is_none_or(|m| !ids.contains(&m)),
-                    _ => true,
-                });
-            }
+            place::drop_media(&mut p.timeline, ids);
             Ok(())
         }
         Command::RelinkMedia { id, path, content_hash } => {
@@ -383,34 +413,33 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             *a = asset.clone();
             Ok(())
         }
-        Command::InsertClips { at, track, clips } => insert_clips(p, *at, *track, clips.clone()),
+        Command::InsertClips { at, track, clips, mode } => {
+            place::insert_clips(p, *at, *track, clips.clone(), *mode, cx)
+        }
+        Command::PasteClips { at, lanes, groups, mode } => place::paste_clips(p, *at, lanes, groups, *mode, cx),
         Command::CreateMulticam { group, at, track, audio_angle, replace } => {
-            create_multicam(p, group, *at, *track, *audio_angle, replace)
+            create_multicam(p, group, *at, *track, *audio_angle, replace, cx)
         }
-        Command::SwitchAngle { clip, angle, at } => switch_angle(p, *clip, *angle, *at),
-        Command::MoveClips { ids, delta, track } => move_clips(p, ids, *delta, *track),
-        Command::TrimClip { id, edge, new_time, ripple } => trim_clip(p, *id, *edge, *new_time, *ripple),
-        Command::RollEdit { left, right, cut } => roll_edit(p, *left, *right, *cut),
-        Command::SlipClip { id, delta } => {
-            let (ti, ci) = locate_unlocked(p, *id)?;
-            let c = p.timeline.tracks[ti].clips[ci].clone();
-            let m = c.media().ok_or_else(|| EditError::Invalid("only media clips can be slipped".into()))?;
-            let asset = p.media.get(&m.media).ok_or_else(|| not_found("media", m.media))?;
-            if !asset.is_time_limited() || m.freeze.is_some() {
-                return Err(EditError::NoOp);
-            }
-            let src = m.source_duration(c.duration);
-            let max_in = (asset.info.duration - src).max(Time::ZERO);
-            let new_in = (m.source_in + delta.scale_f64(m.speed.mean_rate())).clamp_to(Time::ZERO, max_in);
-            if let Some(m) = p.timeline.tracks[ti].clips[ci].media_mut() {
-                m.source_in = new_in;
-            }
-            Ok(())
+        Command::SwitchAngle { clip, angle, at } => switch_angle(p, *clip, *angle, *at, cx),
+        Command::MoveClips { ids, delta, track, mode, unlinked } => {
+            place::move_clips(p, ids, *delta, *track, *mode, *unlinked, cx)
         }
-        Command::Split { time, scope } => split(p, *time, scope),
-        Command::DeleteClips { ids, ripple } => delete_clips(p, ids, *ripple),
-        Command::DeleteLeft { time, ids } => delete_side(p, *time, ids, true),
-        Command::DeleteRight { time, ids } => delete_side(p, *time, ids, false),
+        Command::TrimClip { id, edge, new_time, ripple, unlinked } => {
+            trim::trim_clip(p, *id, *edge, *new_time, (*ripple, *unlinked), cx)
+        }
+        Command::RollEdit { left, right, cut, unlinked } => trim::roll_edit(p, *left, *right, *cut, *unlinked, cx),
+        Command::SlideClip { id, delta, unlinked } => trim::slide_clip(p, *id, *delta, *unlinked, cx),
+        Command::SplitCaption { id, offset, at } => captions::split_caption(p, *id, *offset, *at),
+        Command::SetTimes { items } => captions::set_times(p, items),
+        Command::MergeCaptions { ids } => captions::merge_captions(p, ids),
+        Command::SlipClip { id, delta, unlinked } => trim::slip_clip(p, *id, *delta, *unlinked),
+        Command::Split { time, scope, unlinked } => trim::split(p, *time, scope, *unlinked, cx),
+        Command::DeleteClips { ids, ripple, unlinked } => place::delete_clips(p, ids, *ripple, *unlinked),
+        Command::DeleteRange { start, end, ripple } => place::delete_range(p, *start, *end, *ripple, cx),
+        Command::InsertTime { at, duration } => place::insert_time(p, *at, *duration, cx),
+        Command::CloseGaps { track, at } => place::close_gaps(p, *track, *at),
+        Command::DeleteLeft { time, ids, unlinked } => trim::delete_side(p, *time, ids, true, *unlinked, cx),
+        Command::DeleteRight { time, ids, unlinked } => trim::delete_side(p, *time, ids, false, *unlinked, cx),
         Command::SetClipProps { id, patch } => set_clip_props(p, *id, patch),
         Command::SetKeyframe { clip, path, t, value, interp } => {
             kf(p, *clip, path, KfOp::Set { t: *t, value: *value, interp: *interp })
@@ -421,19 +450,19 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             kf(p, *clip, path, KfOp::Interp { id: *keyframe, interp: *interp })
         }
         Command::ClearKeyframes { clip, path } => kf(p, *clip, path, KfOp::Clear),
-        Command::SetSpeed { id, speed } => {
-            let ids = expand_links(p, *id);
-            for cid in ids {
-                set_speed(p, cid, speed)?;
+        Command::SetSpeed { id, speed, unlinked } => {
+            for m in trim::free_members(p, *id, *unlinked)? {
+                trim::set_speed(p, m, speed)?;
             }
             Ok(())
         }
         Command::SetTransition { clip, transition } => {
             let (ti, ci) = locate_unlocked(p, *clip)?;
             let track = &p.timeline.tracks[ti];
-            if transition.is_some() {
-                if track.kind != TrackKind::Video {
-                    return Err(EditError::Invalid("transitions are only supported on video tracks".into()));
+            if let Some(tr) = transition {
+                let sound = tr.kind_id.starts_with("audio.");
+                if track.kind != (if sound { TrackKind::Audio } else { TrackKind::Video }) {
+                    return Err(EditError::Invalid("this transition does not fit that track".into()));
                 }
                 let c = &track.clips[ci];
                 let adjacent = track.clips.get(ci + 1).is_some_and(|n| n.start == c.end());
@@ -458,7 +487,9 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             Ok(())
         }
         Command::Group { ids } => {
-            let ids: Vec<ClipId> = ids.iter().copied().filter(|id| p.timeline.clip(*id).is_some()).collect();
+            let mut seen = HashSet::new();
+            let there = |id: &ClipId| p.timeline.clip(*id).is_some();
+            let ids: Vec<ClipId> = ids.iter().copied().filter(|id| seen.insert(*id) && there(id)).collect();
             if ids.len() < 2 {
                 return Err(EditError::Invalid("select at least two clips to group".into()));
             }
@@ -473,8 +504,8 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             p.timeline.groups.retain(|g| g.id != *group);
             if before == p.timeline.groups.len() { Err(not_found("group", group)) } else { Ok(()) }
         }
-        Command::CreateCompound { ids } => create_compound(p, ids),
-        Command::ExplodeCompound { id } => explode_compound(p, *id),
+        Command::CreateCompound { ids } => compound::create_compound(p, ids),
+        Command::ExplodeCompound { id } => compound::explode_compound(p, *id, cx),
         Command::SeparateAudio { id } => separate_audio(p, *id),
         Command::SetEnabled { ids, enabled } => {
             for id in expand_ids(p, ids) {
@@ -482,19 +513,19 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             }
             Ok(())
         }
-        Command::Freeze { clip, at, duration } => freeze(p, *clip, *at, *duration),
-        Command::Reverse { ids } => {
-            for id in expand_ids(p, ids) {
+        Command::Freeze { clip, at, duration, unlinked } => trim::freeze(p, *clip, *at, *duration, *unlinked, cx),
+        Command::Reverse { ids, unlinked } => {
+            for id in if *unlinked { ids.clone() } else { expand_ids(p, ids) } {
                 if let Some(m) = clip_mut(p, id)?.media_mut() {
                     m.reversed = !m.reversed;
                 }
             }
             Ok(())
         }
-        Command::ReplaceClipMedia { clip, media } => replace_media(p, *clip, *media),
+        Command::ReplaceClipMedia { clip, media } => compound::replace_media(p, *clip, *media),
         Command::PasteAttributes { ids, source, mask } => {
             for id in ids {
-                paste_attributes(p, *id, source, *mask)?;
+                compound::paste_attributes(p, *id, source, *mask)?;
             }
             Ok(())
         }
@@ -504,7 +535,7 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             let targets: Vec<ClipId> =
                 p.timeline.tracks[ti].clips.iter().filter(|c| c.id != src.id).map(|c| c.id).collect();
             for id in targets {
-                paste_attributes(p, id, &src, *mask)?;
+                compound::paste_attributes(p, id, &src, *mask)?;
             }
             Ok(())
         }
@@ -526,7 +557,7 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
         }
         Command::SetTrackFlags { id, flags } => {
             let t = p.timeline.track_mut(*id).ok_or_else(|| not_found("track", id))?;
-            let TrackFlags { locked, hidden, muted, name } = flags;
+            let TrackFlags { locked, hidden, muted, solo, name, height, color } = flags;
             if let Some(v) = locked {
                 t.locked = *v;
             }
@@ -536,6 +567,15 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             if let Some(v) = muted {
                 t.muted = *v;
             }
+            if let Some(v) = solo {
+                t.solo = *v;
+            }
+            if let Some(h) = height {
+                t.height = (*h > 0).then(|| (*h).clamp(24, 240));
+            }
+            if let Some(c) = color {
+                t.color = (!c.is_empty()).then(|| c.clone());
+            }
             if let Some(n) = name {
                 t.name = if n.trim().is_empty() { None } else { Some(n.trim().to_owned()) };
             }
@@ -544,7 +584,13 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
         Command::ReorderTrack { id, index } => {
             let ti = p.timeline.track_index(*id).ok_or_else(|| not_found("track", id))?;
             let t = p.timeline.tracks.remove(ti);
-            let idx = (*index).min(p.timeline.tracks.len());
+            // Pictures stay above the main track, sound below it.
+            let main = p.timeline.tracks.iter().position(|t| t.is_main);
+            let idx = match main {
+                None => ti,
+                Some(m) if t.kind == TrackKind::Audio => (*index).clamp(m + 1, p.timeline.tracks.len()),
+                Some(m) => (*index).min(m),
+            };
             p.timeline.tracks.insert(idx, t);
             Ok(())
         }
@@ -612,21 +658,66 @@ fn exec_one(p: &mut Project, cmd: &Command) -> Result<(), EditError> {
             p.presets.retain(|x| x.id != *id);
             if n == p.presets.len() { Err(not_found("preset", id)) } else { Ok(()) }
         }
-        Command::Batch { .. } => Err(EditError::Invalid("nested batch".into())),
+        Command::SetMediaProps { ids, patch } => {
+            let text = |v: &String| (!v.trim().is_empty()).then(|| v.trim().to_owned());
+            for id in ids {
+                let a = p.media.get_mut(id).ok_or_else(|| not_found("media", id))?;
+                if let Some(n) = patch.name.as_ref().and_then(text) {
+                    a.name = n;
+                }
+                if let Some(b) = &patch.bin {
+                    a.bin = text(b).filter(|b| p.bins.iter().any(|x| x.id == *b));
+                }
+                if let Some(l) = &patch.label {
+                    a.label = text(l);
+                }
+                if patch.clear_marks {
+                    a.marks = None;
+                }
+                a.marks = patch.marks.or(a.marks);
+                if let Some(s) = &patch.subclips {
+                    a.subclips.clone_from(s);
+                }
+            }
+            Ok(())
+        }
+        Command::SetBins { bins } => {
+            p.bins.clone_from(bins);
+            let ids: HashSet<&str> = bins.iter().map(|b| b.id.as_str()).collect();
+            for b in &mut p.bins {
+                b.parent = b.parent.take().filter(|x| ids.contains(x.as_str()) && *x != b.id);
+            }
+            // What lay in a removed folder is not lost.
+            for a in p.media.values_mut() {
+                a.bin = a.bin.take().filter(|b| ids.contains(b.as_str()));
+            }
+            Ok(())
+        }
+        Command::SetNotes { notes } => {
+            p.notes.clone_from(notes);
+            Ok(())
+        }
+        Command::SetTrackAudio { id, audio } => {
+            if audio.duck.is_some_and(|d| d.source == *id || p.timeline.track(d.source).is_none()) {
+                return Err(EditError::Invalid("a track cannot duck under itself".into()));
+            }
+            let t = p.timeline.track_mut(*id).ok_or_else(|| not_found("track", id))?;
+            t.volume_db = audio.volume_db.clamp(-60.0, 12.0);
+            t.pan = audio.pan.clamp(-1.0, 1.0);
+            t.audio_fx.clone_from(&audio.fx);
+            t.duck = audio.duck;
+            Ok(())
+        }
+        Command::InCompound { .. } | Command::Batch { .. } => Err(EditError::Invalid("nested batch".into())),
     }
-}
-
-fn expand_links(p: &Project, id: ClipId) -> Vec<ClipId> {
-    let link = p.timeline.clip(id).and_then(|c| c.link);
-    let mut v = vec![id];
-    if let Some(l) = link {
-        v.extend(p.timeline.clips().filter(|c| c.link == Some(l) && c.id != id).map(|c| c.id));
-    }
-    v
 }
 
 fn kf(p: &mut Project, id: ClipId, path: &str, op: KfOp) -> Result<(), EditError> {
     let c = clip_mut(p, id)?;
+    let op = match op {
+        KfOp::Move { id, t } => KfOp::Move { id, t: t.clamp_to(Time::ZERO, c.duration) },
+        op => op,
+    };
     if let KfOp::Set { t, .. } = op
         && t > c.duration
     {
@@ -637,6 +728,29 @@ fn kf(p: &mut Project, id: ClipId, path: &str, op: KfOp) -> Result<(), EditError
     let new: Clip = serde_json::from_value(v).map_err(|e| EditError::Invalid(e.to_string()))?;
     *c = new;
     Ok(())
+}
+
+/// Text invariants: styles in range, spans in order and in step with the text.
+fn tidy_text(old: &ClipKind, new: &mut ClipKind, patch: &serde_json::Value) {
+    let (before, content, style, spans) = match (old, new) {
+        (ClipKind::Text(o), ClipKind::Text(n)) => (&o.content, &n.content, &mut n.style, &mut n.spans),
+        (ClipKind::Caption(o), ClipKind::Caption(n)) => {
+            // Word times belong to the words they were made for.
+            if spans::words(&o.text).len() != spans::words(&n.text).len() && patch.pointer("/kind/wordTimes").is_none()
+            {
+                n.word_times.clear();
+            }
+            (&o.text, &n.text, &mut n.style, &mut n.spans)
+        }
+        _ => return,
+    };
+    style.sanitize();
+    // Find & replace, caption lists and scripts change only the text.
+    if before != content && !spans.is_empty() && patch.pointer("/kind/spans").is_none() {
+        let (at, removed, inserted) = spans::text_change(before, content);
+        spans::shift_spans(spans, at, removed, inserted);
+    }
+    spans::normalize_spans(content.chars().count() as u32, spans);
 }
 
 fn set_clip_props(p: &mut Project, id: ClipId, patch: &serde_json::Value) -> Result<(), EditError> {
@@ -651,6 +765,15 @@ fn set_clip_props(p: &mut Project, id: ClipId, patch: &serde_json::Value) -> Res
     if new.id != c.id || new.start != c.start || new.duration != c.duration || new_tag != kind_tag {
         return Err(EditError::Invalid("id, start, duration and clip type cannot be patched".into()));
     }
+    tidy_text(&c.kind, &mut new.kind, patch);
+    // A text is called after what it says until the user renames it.
+    if patch.get("name").is_none()
+        && let (Some(old), Some(content)) = (c.text_content(), new.text_content())
+        && old != content
+        && captions::is_text_name(&c.name, old)
+    {
+        new.name = captions::text_name(content);
+    }
     if let Some(vis) = new.visual_mut() {
         vis.rotate90 %= 4;
         vis.opacity.base = vis.opacity.base.clamp(0.0, 1.0);
@@ -658,172 +781,6 @@ fn set_clip_props(p: &mut Project, id: ClipId, patch: &serde_json::Value) -> Res
     }
     clamp_fades(&mut new);
     p.timeline.tracks[ti].clips[ci] = new;
-    Ok(())
-}
-
-fn insert_clips(p: &mut Project, at: Time, target: TrackTarget, mut clips: Vec<Clip>) -> Result<(), EditError> {
-    if clips.is_empty() {
-        return Err(EditError::NoOp);
-    }
-    let fr = frame(p);
-    let mut t = at.max(Time::ZERO);
-    for c in &mut clips {
-        if p.timeline.clip(c.id).is_some() {
-            return Err(EditError::Invalid(format!("clip id {} already exists", c.id)));
-        }
-        if let Some(m) = c.media()
-            && !p.media.contains_key(&m.media)
-        {
-            return Err(not_found("media", m.media));
-        }
-        if c.duration < fr {
-            return Err(EditError::Invalid("clip too short".into()));
-        }
-        c.start = t;
-        t += c.duration;
-    }
-    let kind = natural_kind(p, &clips[0]);
-    if clips.iter().any(|c| natural_kind(p, c) != kind) {
-        return Err(EditError::Invalid("inserted clips must share a track kind".into()));
-    }
-    let main = main_idx(p)?;
-    let range = TimeRange::from_bounds(clips[0].start, t);
-    let ti = match target {
-        TrackTarget::Main => {
-            if kind != TrackKind::Video {
-                return Err(EditError::Invalid("only video and images can go on the main track".into()));
-            }
-            main
-        }
-        TrackTarget::Auto => {
-            if kind == TrackKind::Video && p.timeline.tracks[main].clips.is_empty() {
-                main
-            } else {
-                free_track(p, kind, range, None, &[])
-            }
-        }
-        TrackTarget::Existing { id } => {
-            let ti = p.timeline.track_index(id).ok_or_else(|| not_found("track", id))?;
-            if p.timeline.tracks[ti].locked {
-                return Err(EditError::Locked);
-            }
-            ti
-        }
-        TrackTarget::NewAbove { id } | TrackTarget::NewBelow { id } => {
-            let ti = p.timeline.track_index(id).ok_or_else(|| not_found("track", id))?;
-            let pos = if matches!(target, TrackTarget::NewAbove { .. }) { ti } else { ti + 1 };
-            insert_track(p, kind, pos)
-        }
-    };
-    if p.timeline.tracks[ti].is_main && kind == TrackKind::Video {
-        let magnet = p.settings.edit.magnet;
-        let track = &mut p.timeline.tracks[ti];
-        if magnet {
-            let cut = nearest_main_cut(track, at);
-            ripple_insert(track, cut, clips);
-            return Ok(());
-        }
-        if clips.iter().all(|c| track.is_free(c.range(), &[])) {
-            track.clips.extend(clips);
-            track.sort();
-            return Ok(());
-        }
-        let dest = free_track(p, kind, range, Some(ti), &[]);
-        let track = &mut p.timeline.tracks[dest];
-        track.clips.extend(clips);
-        track.sort();
-        return Ok(());
-    }
-    place_or_relocate(p, ti, clips);
-    Ok(())
-}
-
-fn move_clips(p: &mut Project, ids: &[ClipId], delta: Time, target: Option<TrackTarget>) -> Result<(), EditError> {
-    let ids = expand_ids(p, ids);
-    if ids.is_empty() {
-        return Err(EditError::NoOp);
-    }
-    if delta == Time::ZERO && target.is_none() {
-        return Err(EditError::NoOp);
-    }
-    let primary = ids[0];
-    let (primary_track, _) = locate_unlocked(p, primary)?;
-    let primary_track_id = p.timeline.tracks[primary_track].id;
-    // Remove all moved clips, remembering their source tracks.
-    let mut moved: Vec<(TrackId, Clip)> = Vec::new();
-    for id in &ids {
-        let (ti, ci) = locate_unlocked(p, *id)?;
-        let tid = p.timeline.tracks[ti].id;
-        let c = p.timeline.tracks[ti].clips.remove(ci);
-        moved.push((tid, c));
-    }
-    // Resolve destination for the primary track's clips.
-    let mut dest_for_primary: Option<usize> = None;
-    let primary_kind =
-        moved.iter().find(|(_, c)| c.id == primary).map_or(TrackKind::Video, |(_, c)| natural_kind(p, c));
-    if let Some(tt) = target {
-        dest_for_primary = Some(match tt {
-            TrackTarget::Main => main_idx(p)?,
-            TrackTarget::Auto => p.timeline.track_index(primary_track_id).unwrap_or(0),
-            TrackTarget::Existing { id } => {
-                let ti = p.timeline.track_index(id).ok_or_else(|| not_found("track", id))?;
-                if p.timeline.tracks[ti].locked {
-                    return Err(EditError::Locked);
-                }
-                ti
-            }
-            TrackTarget::NewAbove { id } | TrackTarget::NewBelow { id } => {
-                let ti = p.timeline.track_index(id).ok_or_else(|| not_found("track", id))?;
-                let pos = if matches!(tt, TrackTarget::NewAbove { .. }) { ti } else { ti + 1 };
-                insert_track(p, primary_kind, pos)
-            }
-        });
-    }
-    // Group clips per destination track id.
-    let mut groups: Vec<(TrackId, Vec<Clip>)> = Vec::new();
-    for (tid, mut c) in moved {
-        let dest_tid =
-            if tid == primary_track_id { dest_for_primary.map_or(tid, |i| p.timeline.tracks[i].id) } else { tid };
-        c.start = (c.start + delta).max(Time::ZERO);
-        match groups.iter_mut().find(|(t, _)| *t == dest_tid) {
-            Some((_, v)) => v.push(c),
-            None => groups.push((dest_tid, vec![c])),
-        }
-    }
-    for (tid, mut clips) in groups {
-        let ti = p.timeline.track_index(tid).ok_or_else(|| not_found("track", tid))?;
-        clips.sort_by_key(|c| c.start);
-        let accepts = clips
-            .iter()
-            .all(|c| p.timeline.tracks[ti].accepts(&c.kind) && natural_kind(p, c) == p.timeline.tracks[ti].kind);
-        if !accepts {
-            let kind = natural_kind(p, &clips[0]);
-            let range = clips.iter().map(Clip::range).fold(TimeRange::default(), |a, r| a.union(&r));
-            let dest = free_track(p, kind, range, Some(ti), &[]);
-            let track = &mut p.timeline.tracks[dest];
-            track.clips.extend(clips);
-            track.sort();
-            continue;
-        }
-        if is_main_magnet(p, ti) {
-            main_reorder_insert(&mut p.timeline.tracks[ti], clips);
-        } else if p.timeline.tracks[ti].is_main {
-            let track = &p.timeline.tracks[ti];
-            if clips.iter().all(|c| track.is_free(c.range(), &[])) {
-                let track = &mut p.timeline.tracks[ti];
-                track.clips.extend(clips);
-                track.sort();
-            } else {
-                let range = clips.iter().map(Clip::range).fold(TimeRange::default(), |a, r| a.union(&r));
-                let dest = free_track(p, TrackKind::Video, range, Some(ti), &[]);
-                let track = &mut p.timeline.tracks[dest];
-                track.clips.extend(clips);
-                track.sort();
-            }
-        } else {
-            place_or_relocate(p, ti, clips);
-        }
-    }
     Ok(())
 }
 
@@ -842,363 +799,6 @@ fn main_reorder_insert(track: &mut Track, mut clips: Vec<Clip>) {
     let idx = track.clips.iter().filter(|c| c.start + Time(c.duration.0 / 2) < target).count();
     let cut = if idx == 0 { Time::ZERO } else { track.clips[idx - 1].end() };
     ripple_insert(track, cut, clips);
-}
-
-fn trim_clip(p: &mut Project, id: ClipId, edge: Edge, new_time: Time, ripple: bool) -> Result<(), EditError> {
-    let (ti, ci) = locate_unlocked(p, id)?;
-    let fr = frame(p);
-    let main_magnet = is_main_magnet(p, ti);
-    let track = &p.timeline.tracks[ti];
-    let c = track.clips[ci].clone();
-    let (head, tail) = handles(p, &c);
-    match edge {
-        Edge::Start => {
-            let reach = c.start - head.unwrap_or(Time::from_secs(3600));
-            // With magnet/ripple the clip may grow leftwards; later clips shift.
-            let mut lo = if main_magnet || ripple { reach } else { reach.max(Time::ZERO) };
-            if !main_magnet && !ripple && ci > 0 {
-                lo = lo.max(track.clips[ci - 1].end());
-            }
-            let hi = c.end() - fr;
-            let ns = new_time.clamp_to(lo, hi);
-            if ns == c.start {
-                return Err(EditError::NoOp);
-            }
-            let mut nc = c.clone();
-            trim_start_raw(&mut nc, ns);
-            if ripple && !main_magnet {
-                // Ripple start trim: keep the clip's start, pull later clips.
-                let delta = ns - c.start;
-                nc.start = c.start;
-                let track = &mut p.timeline.tracks[ti];
-                track.clips[ci] = nc;
-                shift_after(track, c.end(), -delta, &[id]);
-            } else {
-                p.timeline.tracks[ti].clips[ci] = nc;
-            }
-        }
-        Edge::End => {
-            let mut hi = tail.map_or(Time::MAX, |t| c.end() + t);
-            if !main_magnet
-                && !ripple
-                && let Some(next) = track.clips.get(ci + 1)
-            {
-                hi = hi.min(next.start);
-            }
-            let lo = c.start + fr;
-            let ne = new_time.clamp_to(lo, hi);
-            if ne == c.end() {
-                return Err(EditError::NoOp);
-            }
-            let mut nc = c.clone();
-            trim_end_raw(&mut nc, ne);
-            let track = &mut p.timeline.tracks[ti];
-            track.clips[ci] = nc;
-            if ripple && !main_magnet {
-                shift_after(track, c.end(), ne - c.end(), &[id]);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn roll_edit(p: &mut Project, left: ClipId, right: ClipId, cut: Time) -> Result<(), EditError> {
-    let (ti, li) = locate_unlocked(p, left)?;
-    let (tj, ri) = locate_unlocked(p, right)?;
-    if ti != tj || ri != li + 1 {
-        return Err(EditError::Invalid("roll edit needs two adjacent clips".into()));
-    }
-    let fr = frame(p);
-    let l = p.timeline.tracks[ti].clips[li].clone();
-    let r = p.timeline.tracks[ti].clips[ri].clone();
-    if l.end() != r.start {
-        return Err(EditError::Invalid("clips are not adjacent".into()));
-    }
-    let (_, ltail) = handles(p, &l);
-    let (rhead, _) = handles(p, &r);
-    let lo = (l.start + fr).max(rhead.map_or(Time::ZERO, |h| r.start - h));
-    let hi = (r.end() - fr).min(ltail.map_or(Time::MAX, |t| l.end() + t));
-    let cut = cut.clamp_to(lo, hi);
-    if cut == l.end() {
-        return Err(EditError::NoOp);
-    }
-    let mut nl = l;
-    let mut nr = r;
-    trim_end_raw(&mut nl, cut);
-    trim_start_raw(&mut nr, cut);
-    let track = &mut p.timeline.tracks[ti];
-    track.clips[li] = nl;
-    track.clips[ri] = nr;
-    Ok(())
-}
-
-fn split_targets(p: &Project, time: Time, scope: &SplitScope) -> Vec<ClipId> {
-    let inside = |c: &Clip| c.start < time && time < c.end();
-    match scope {
-        SplitScope::Clips { ids } => {
-            let ids = expand_ids(p, ids);
-            ids.into_iter().filter(|id| p.timeline.clip(*id).is_some_and(inside)).collect()
-        }
-        SplitScope::Main => p
-            .timeline
-            .tracks
-            .iter()
-            .filter(|t| t.is_main && !t.locked)
-            .flat_map(|t| t.clips.iter().filter(|c| inside(c)).map(|c| c.id))
-            .collect(),
-        SplitScope::AllTracks => p
-            .timeline
-            .tracks
-            .iter()
-            .filter(|t| !t.locked)
-            .flat_map(|t| t.clips.iter().filter(|c| inside(c)).map(|c| c.id))
-            .collect(),
-    }
-}
-
-fn split(p: &mut Project, time: Time, scope: &SplitScope) -> Result<(), EditError> {
-    let time = time.snap_to_frame(p.settings.fps);
-    let targets = split_targets(p, time, scope);
-    if targets.is_empty() {
-        return Err(EditError::NoOp);
-    }
-    // New link ids per old link so split A/V halves stay linked pairwise.
-    let mut relink: HashMap<ClipLinkId, ClipLinkId> = HashMap::new();
-    for id in targets {
-        let (ti, ci) = locate_unlocked(p, id)?;
-        let c = p.timeline.tracks[ti].clips[ci].clone();
-        let (left, mut right) = split_clip(&c, time);
-        if let Some(l) = c.link {
-            right.link = Some(*relink.entry(l).or_default());
-        }
-        let group = p.timeline.group_of(id).map(|g| g.id);
-        let rid = right.id;
-        let track = &mut p.timeline.tracks[ti];
-        track.clips[ci] = left;
-        track.clips.insert(ci + 1, right);
-        if let Some(g) = group
-            && let Some(g) = p.timeline.groups.iter_mut().find(|x| x.id == g)
-        {
-            g.clips.push(rid);
-        }
-    }
-    Ok(())
-}
-
-fn delete_clips(p: &mut Project, ids: &[ClipId], ripple: bool) -> Result<(), EditError> {
-    let ids = expand_ids(p, ids);
-    if ids.is_empty() {
-        return Err(EditError::NoOp);
-    }
-    let mut removed: Vec<(usize, Clip)> = Vec::new();
-    for id in &ids {
-        let (ti, ci) = locate_unlocked(p, *id)?;
-        removed.push((ti, p.timeline.tracks[ti].clips.remove(ci)));
-    }
-    if ripple {
-        removed.sort_by_key(|(_, c)| std::cmp::Reverse(c.start));
-        for (ti, c) in &removed {
-            if !is_main_magnet(p, *ti) {
-                shift_after(&mut p.timeline.tracks[*ti], c.end(), -c.duration, &[]);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn delete_side(p: &mut Project, time: Time, ids: &[ClipId], left: bool) -> Result<(), EditError> {
-    let time = time.snap_to_frame(p.settings.fps);
-    let targets: Vec<ClipId> = if ids.is_empty() {
-        p.timeline
-            .tracks
-            .iter()
-            .filter(|t| !t.locked)
-            .flat_map(|t| t.clips.iter().filter(|c| c.start < time && time < c.end()).map(|c| c.id))
-            .collect()
-    } else {
-        expand_ids(p, ids)
-            .into_iter()
-            .filter(|id| p.timeline.clip(*id).is_some_and(|c| c.start < time && time < c.end()))
-            .collect()
-    };
-    if targets.is_empty() {
-        return Err(EditError::NoOp);
-    }
-    for id in targets {
-        let (ti, ci) = locate_unlocked(p, id)?;
-        let main_magnet = is_main_magnet(p, ti);
-        let track = &mut p.timeline.tracks[ti];
-        let c = track.clips[ci].clone();
-        let mut nc = c.clone();
-        if left {
-            trim_start_raw(&mut nc, time);
-            if !main_magnet && track.is_main {
-                // Without magnet the main clip simply loses its head.
-            }
-        } else {
-            trim_end_raw(&mut nc, time);
-        }
-        track.clips[ci] = nc;
-    }
-    Ok(())
-}
-
-fn set_speed(p: &mut Project, id: ClipId, speed: &Speed) -> Result<(), EditError> {
-    let (ti, ci) = locate_unlocked(p, id)?;
-    let main_magnet = is_main_magnet(p, ti);
-    let fr = frame(p);
-    let c = p.timeline.tracks[ti].clips[ci].clone();
-    let m = c.media().ok_or_else(|| EditError::Invalid("speed applies to media clips".into()))?;
-    if m.freeze.is_some() {
-        return Err(EditError::Invalid("freeze frames have no speed".into()));
-    }
-    let speed = match speed {
-        Speed::Constant { rate, preserve_pitch } => Speed::Constant {
-            rate: rate.clamp(crate::speed::MIN_RATE, crate::speed::MAX_RATE),
-            preserve_pitch: *preserve_pitch,
-        },
-        s @ Speed::Curve { .. } => s.clone(),
-    };
-    let src = m.source_duration(c.duration);
-    let new_rate = speed.mean_rate().max(1e-6);
-    let new_dur = Time((src.0 as f64 / new_rate).round() as i64).max(fr);
-    let mut nc = c.clone();
-    if let Some(nm) = nc.media_mut() {
-        nm.speed = speed;
-    }
-    if c.duration > Time::ZERO {
-        nc.scale_keyframes(new_dur.0 as f64 / c.duration.0 as f64);
-    }
-    nc.duration = new_dur;
-    clamp_fades(&mut nc);
-    let grow = new_dur - c.duration;
-    let track = &mut p.timeline.tracks[ti];
-    track.clips[ci] = nc;
-    if !main_magnet && grow > Time::ZERO {
-        let next_start = track.clips.get(ci + 1).map(|n| n.start);
-        if next_start.is_some_and(|s| s < c.start + new_dur) {
-            shift_after(track, c.end(), grow, &[id]);
-        }
-    }
-    Ok(())
-}
-
-fn create_compound(p: &mut Project, ids: &[ClipId]) -> Result<(), EditError> {
-    let ids = expand_ids(p, ids);
-    if ids.is_empty() {
-        return Err(EditError::NoOp);
-    }
-    let mut picked: Vec<(usize, Clip)> = Vec::new();
-    for id in &ids {
-        let (ti, ci) = locate_unlocked(p, *id)?;
-        picked.push((ti, p.timeline.tracks[ti].clips[ci].clone()));
-    }
-    let start = picked.iter().map(|(_, c)| c.start).min().unwrap_or(Time::ZERO);
-    let end = picked.iter().map(|(_, c)| c.end()).max().unwrap_or(Time::ZERO);
-    let any_main = picked.iter().any(|(ti, _)| p.timeline.tracks[*ti].is_main);
-    let top_visual =
-        picked.iter().filter(|(ti, _)| p.timeline.tracks[*ti].kind == TrackKind::Video).map(|(ti, _)| *ti).min();
-    // Nested timeline mirrors the source tracks that contribute clips.
-    let mut src_tracks: Vec<usize> = picked.iter().map(|(ti, _)| *ti).collect();
-    src_tracks.sort_unstable();
-    src_tracks.dedup();
-    let mut nested = Timeline::default();
-    for ti in &src_tracks {
-        let src = &p.timeline.tracks[*ti];
-        let mut t = Track::new(src.kind);
-        t.is_main = src.is_main;
-        t.clips = picked
-            .iter()
-            .filter(|(x, _)| x == ti)
-            .map(|(_, c)| {
-                let mut c = c.clone();
-                c.start -= start;
-                c.attached_to = None;
-                c.link = None;
-                c
-            })
-            .collect();
-        t.sort();
-        nested.tracks.push(t);
-    }
-    let main_track_id = p.timeline.main_index().map(|i| p.timeline.tracks[i].id);
-    let anchor_tid = if any_main { main_track_id } else { top_visual.map(|i| p.timeline.tracks[i].id) };
-    // Remove originals.
-    for t in &mut p.timeline.tracks {
-        t.clips.retain(|c| !ids.contains(&c.id));
-    }
-    for g in &mut p.timeline.groups {
-        g.clips.retain(|c| !ids.contains(c));
-    }
-    let compound = Clip::new(
-        "Compound clip",
-        start,
-        end - start,
-        ClipKind::Compound(CompoundClip {
-            timeline: Box::new(nested),
-            source_in: Time::ZERO,
-            visual: Default::default(),
-            audio: Default::default(),
-        }),
-    );
-    let ti = match anchor_tid.and_then(|id| p.timeline.track_index(id)) {
-        Some(i) => i,
-        None => free_track(p, TrackKind::Video, TimeRange::from_bounds(start, end), None, &[]),
-    };
-    if is_main_magnet(p, ti) {
-        let track = &mut p.timeline.tracks[ti];
-        let cut = nearest_main_cut(track, start);
-        ripple_insert(track, cut, vec![compound]);
-    } else {
-        place_or_relocate(p, ti, vec![compound]);
-    }
-    Ok(())
-}
-
-fn explode_compound(p: &mut Project, id: ClipId) -> Result<(), EditError> {
-    let (ti, ci) = locate_unlocked(p, id)?;
-    let c = p.timeline.tracks[ti].clips[ci].clone();
-    let ClipKind::Compound(cc) = &c.kind else {
-        return Err(EditError::Invalid("not a compound clip".into()));
-    };
-    p.timeline.tracks[ti].clips.remove(ci);
-    let window = TimeRange::new(cc.source_in, c.duration);
-    let offset = c.start - cc.source_in;
-    let was_main = p.timeline.tracks[ti].is_main;
-    for nt in &cc.timeline.tracks {
-        let clips: Vec<Clip> = nt
-            .clips
-            .iter()
-            .filter(|x| x.range().intersects(&window))
-            .map(|x| {
-                let mut x = x.clone();
-                x.id = ClipId::new();
-                x.start = (x.start + offset).max(Time::ZERO);
-                x
-            })
-            .collect();
-        if clips.is_empty() {
-            continue;
-        }
-        if nt.is_main && was_main {
-            let magnet = p.settings.edit.magnet;
-            let track = &mut p.timeline.tracks[ti];
-            if magnet {
-                let cut = clips[0].start;
-                ripple_insert(track, cut, clips);
-            } else {
-                place_or_relocate(p, ti, clips);
-            }
-        } else {
-            let range = clips.iter().map(Clip::range).fold(TimeRange::default(), |a, r| a.union(&r));
-            let kind = if nt.is_main { TrackKind::Video } else { nt.kind };
-            let dest = free_track(p, kind, range, Some(ti), &[]);
-            let track = &mut p.timeline.tracks[dest];
-            track.clips.extend(clips);
-            track.sort();
-        }
-    }
-    Ok(())
 }
 
 fn separate_audio(p: &mut Project, id: ClipId) -> Result<(), EditError> {
@@ -1238,40 +838,6 @@ fn separate_audio(p: &mut Project, id: ClipId) -> Result<(), EditError> {
     Ok(())
 }
 
-fn freeze(p: &mut Project, id: ClipId, at: Time, duration: Time) -> Result<(), EditError> {
-    let at = at.snap_to_frame(p.settings.fps);
-    let (ti, ci) = locate_unlocked(p, id)?;
-    let c = p.timeline.tracks[ti].clips[ci].clone();
-    let m = c.media().ok_or_else(|| EditError::Invalid("freeze needs a video clip".into()))?;
-    if media_kind_of(p, &c) != Some(MediaKind::Video) {
-        return Err(EditError::Invalid("freeze needs a video clip".into()));
-    }
-    if at < c.start || at > c.end() {
-        return Err(EditError::Invalid("playhead is outside the clip".into()));
-    }
-    let duration = if duration <= Time::ZERO { Time::from_secs(3) } else { duration };
-    let src = m.source_time_at(at - c.start, c.duration);
-    let mut fm = m.clone();
-    fm.freeze = Some(src);
-    fm.audio = Default::default();
-    fm.audio.muted = true;
-    fm.speed = Speed::default();
-    fm.animation = Default::default();
-    let mut frz = Clip::new(format!("{} (freeze)", c.name), at, duration, ClipKind::Media(fm));
-    let fd = frz.duration;
-    frz.crop_keyframes(Time::ZERO, fd);
-    let track = &mut p.timeline.tracks[ti];
-    if at > c.start && at < c.end() {
-        let (l, r) = split_clip(&c, at);
-        track.clips[ci] = l;
-        track.clips.insert(ci + 1, r);
-    }
-    shift_after(track, at, duration, &[]);
-    track.clips.push(frz);
-    track.sort();
-    Ok(())
-}
-
 fn create_multicam(
     p: &mut Project,
     group: &MulticamGroup,
@@ -1279,6 +845,7 @@ fn create_multicam(
     track: TrackTarget,
     audio_angle: Option<u32>,
     replace: &[ClipId],
+    cx: &mut Ctx,
 ) -> Result<(), EditError> {
     if group.angles.len() < 2 {
         return Err(EditError::Invalid("a multicam clip needs at least two angles".into()));
@@ -1297,7 +864,7 @@ fn create_multicam(
         return Err(EditError::Invalid("angles have no duration".into()));
     }
     if !replace.is_empty() {
-        delete_clips(p, replace, false)?;
+        place::delete_clips(p, replace, false, false)?;
     }
     // Start on the first angle that has footage at the group's start.
     let covers = |i: usize, g: Time| {
@@ -1319,7 +886,7 @@ fn create_multicam(
     }
     let seg_id = seg.id;
     p.timeline.multicam.push(group.clone());
-    insert_clips(p, at, track, vec![seg])?;
+    place::insert_clips(p, at, track, vec![seg], PlaceMode::Auto, cx)?;
     // The magnet may have moved the segment: align the master audio to where
     // it actually landed.
     let placed = p.timeline.clips().find(|c| c.id == seg_id).map_or(at, |c| c.start);
@@ -1340,7 +907,7 @@ fn create_multicam(
     Ok(())
 }
 
-fn switch_angle(p: &mut Project, id: ClipId, angle: u32, at: Option<Time>) -> Result<(), EditError> {
+fn switch_angle(p: &mut Project, id: ClipId, angle: u32, at: Option<Time>, cx: &mut Ctx) -> Result<(), EditError> {
     let fr = frame(p);
     let (ti, ci) = locate_unlocked(p, id)?;
     let c = p.timeline.tracks[ti].clips[ci].clone();
@@ -1359,12 +926,8 @@ fn switch_angle(p: &mut Project, id: ClipId, angle: u32, at: Option<Time>) -> Re
     // Cut first when switching in the middle of the clip.
     let target = match at {
         Some(t) if t >= c.start + fr && t <= c.end() - fr => {
-            let (l, rt) = split_clip(&c, t);
-            let rid = rt.id;
-            let track = &mut p.timeline.tracks[ti];
-            track.clips[ci] = l;
-            track.clips.insert(ci + 1, rt);
-            rid
+            let cut = trim::across(p, t, &[id], false)?;
+            trim::split_at(p, t, &cut, cx)?.first().copied().unwrap_or(id)
         }
         _ => id,
     };
@@ -1383,110 +946,63 @@ fn switch_angle(p: &mut Project, id: ClipId, angle: u32, at: Option<Time>) -> Re
     Ok(())
 }
 
-fn replace_media(p: &mut Project, id: ClipId, media: cl_core::MediaId) -> Result<(), EditError> {
-    let asset = p.media.get(&media).ok_or_else(|| not_found("media", media))?.clone();
-    let fr = frame(p);
-    let c = clip_mut(p, id)?;
-    let old_dur = c.duration;
-    let name = asset.name.clone();
-    let m = c.media_mut().ok_or_else(|| EditError::Invalid("only media clips can be replaced".into()))?;
-    m.media = media;
-    m.source_in = Time::ZERO;
-    m.freeze = None;
-    let mut dur = old_dur;
-    if asset.is_time_limited() {
-        let need = m.speed.source_offset(old_dur, old_dur);
-        if need > asset.info.duration {
-            dur = Time((asset.info.duration.0 as f64 / m.speed.mean_rate().max(1e-6)) as i64).max(fr);
-        }
-    }
-    c.name = name;
-    c.duration = dur;
-    clamp_fades(c);
-    Ok(())
-}
-
-fn paste_attributes(p: &mut Project, id: ClipId, src: &Clip, mask: AttrMask) -> Result<(), EditError> {
-    if src.id == id {
-        return Ok(());
-    }
-    let speed_change = {
-        let c = clip_mut(p, id)?;
-        if let (Some(sv), Some(tv)) = (src.visual().cloned(), c.visual_mut()) {
-            if mask.transform {
-                tv.position = sv.position;
-                tv.scale = sv.scale;
-                tv.uniform_scale = sv.uniform_scale;
-                tv.rotation = sv.rotation;
-                tv.crop = sv.crop;
-                tv.flip_h = sv.flip_h;
-                tv.flip_v = sv.flip_v;
-                tv.rotate90 = sv.rotate90;
-                tv.motion_blur = sv.motion_blur;
-            }
-            if mask.blend {
-                tv.opacity = sv.opacity;
-                tv.blend_mode = sv.blend_mode;
-            }
-        }
-        let mut speed_change = None;
-        match (&src.kind, &mut c.kind) {
-            (ClipKind::Media(s), ClipKind::Media(t)) => {
-                if mask.mask {
-                    t.mask.clone_from(&s.mask);
-                    t.chroma_key = s.chroma_key;
-                }
-                if mask.adjustment {
-                    t.adjustment = s.adjustment.clone();
-                }
-                if mask.filter {
-                    t.filter.clone_from(&s.filter);
-                }
-                if mask.effects {
-                    t.effects.clone_from(&s.effects);
-                }
-                if mask.animation {
-                    t.animation = s.animation.clone();
-                }
-                if mask.audio {
-                    let muted = t.audio.muted;
-                    let beats = std::mem::take(&mut t.audio.beats);
-                    t.audio = s.audio.clone();
-                    t.audio.muted = muted;
-                    t.audio.beats = beats;
-                }
-                if mask.speed && t.freeze.is_none() && s.speed != t.speed {
-                    speed_change = Some(s.speed.clone());
-                }
-            }
-            (ClipKind::Text(s), ClipKind::Text(t)) => {
-                if mask.animation {
-                    t.animation = s.animation.clone();
-                }
-                if mask.effects {
-                    t.style = s.style.clone();
-                }
-            }
-            (ClipKind::Sticker(s), ClipKind::Sticker(t)) if mask.animation => t.animation = s.animation.clone(),
-            (ClipKind::Adjustment(s), ClipKind::Adjustment(t)) if mask.adjustment => {
-                t.adjustment = s.adjustment.clone();
-            }
-            _ => {}
-        }
-        clamp_fades(c);
-        speed_change
-    };
-    if let Some(s) = speed_change {
-        set_speed(p, id, &s)?;
-    }
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // normalization
 
+/// Transitions need a next clip that touches, and fit into both. Returns
+/// whether one was removed.
+fn tidy_transitions(t: &mut Track) -> bool {
+    let mut removed = false;
+    for i in 0..t.clips.len() {
+        let next = t.clips.get(i + 1).map(|c| (c.start, c.duration));
+        let video = matches!(t.kind, TrackKind::Video | TrackKind::Audio);
+        let c = &mut t.clips[i];
+        match next.filter(|(s, _)| video && *s == c.end()) {
+            None => removed |= c.transition_out.take().is_some(),
+            Some((_, nd)) => {
+                let max = c.duration.min(nd);
+                if let Some(tr) = &mut c.transition_out {
+                    tr.duration = tr.duration.clamp_to(Time::from_millis(100).min(max), max);
+                }
+            }
+        }
+    }
+    removed
+}
+
 /// Enforces editing semantics after a command.
-pub fn normalize(p: &mut Project, before: &Project) {
+fn normalize(p: &mut Project, cx: &mut Ctx) -> Result<(), EditError> {
+    settle(p, cx)?;
+    if p.settings.arrange_layers {
+        sync::arrange_layers(p, cx);
+    }
+    let ids: HashSet<_> = p.timeline.tracks.iter().map(|t| t.id).collect();
+    for t in &mut p.timeline.tracks {
+        t.duck = t.duck.filter(|d| ids.contains(&d.source));
+        if tidy_transitions(t) {
+            cx.notice("Transition removed");
+        }
+    }
+    // Remove tracks this edit emptied (explicitly added empty tracks stay).
+    p.timeline.tracks.retain(|t| t.is_main || !t.clips.is_empty() || !cx.before.nonempty.contains(&t.id));
+    // Groups and links hygiene.
+    let ids: HashSet<ClipId> = p.timeline.clips().map(|c| c.id).collect();
+    for g in &mut p.timeline.groups {
+        g.clips.retain(|c| ids.contains(c));
+    }
+    p.timeline.groups.retain(|g| g.clips.len() >= 2);
+    let mut link_count: HashMap<ClipLinkId, usize> = HashMap::new();
+    for l in p.timeline.clips().filter_map(|c| c.link) {
+        *link_count.entry(l).or_default() += 1;
+    }
+    for c in p.timeline.tracks.iter_mut().flat_map(|t| &mut t.clips) {
+        c.link = c.link.filter(|l| link_count.get(l).is_some_and(|n| *n > 1));
+    }
+    Ok(())
+}
+
+/// Puts everything a command did not place itself where it belongs.
+fn settle(p: &mut Project, cx: &mut Ctx) -> Result<(), EditError> {
     for t in &mut p.timeline.tracks {
         t.sort();
     }
@@ -1494,8 +1010,12 @@ pub fn normalize(p: &mut Project, before: &Project) {
         let pos = p.timeline.tracks.iter().position(|t| t.kind == TrackKind::Audio).unwrap_or(p.timeline.tracks.len());
         p.timeline.tracks.insert(pos, Track::main());
     }
-    // 1. Main track magnet compaction.
+    cx.adopt(p);
+    // The magnet closes gaps when this command touched the main track or has
+    // just turned the magnet on. Undo can bring gaps back while the magnet is
+    // on; an unrelated edit must not close them.
     if p.settings.edit.magnet
+        && (!cx.before.magnet || main_layout(p) != cx.before.main)
         && let Some(mi) = p.timeline.main_index()
     {
         let mut t = Time::ZERO;
@@ -1504,153 +1024,15 @@ pub fn normalize(p: &mut Project, before: &Project) {
             t += c.duration;
         }
     }
-    // 2. Linkage: attached clips follow their main clip.
+    sync::settle_links(p, cx)?;
     if p.settings.edit.linkage {
-        follow_main(p, before);
+        sync::follow_main(p, cx);
+        // Followers may have partners of their own.
+        sync::settle_links(p, cx)?;
     }
-    // 3. Re-attach.
-    reattach(p);
-    // 4. Arrange layers.
-    if p.settings.arrange_layers {
-        arrange_layers(p);
-    }
-    // 5. Transitions: require adjacency, clamp duration.
-    for t in &mut p.timeline.tracks {
-        let n = t.clips.len();
-        for i in 0..n {
-            let next = t.clips.get(i + 1).map(|c| (c.start, c.duration));
-            let c = &mut t.clips[i];
-            let keep = t.kind == TrackKind::Video && next.is_some_and(|(s, _)| s == c.end());
-            if !keep {
-                c.transition_out = None;
-            } else if let (Some(tr), Some((_, nd))) = (&mut c.transition_out, next) {
-                let max = c.duration.min(nd);
-                tr.duration = tr.duration.clamp_to(Time::from_millis(100).min(max), max);
-            }
-        }
-    }
-    // 6. Remove tracks this edit emptied (explicitly added empty tracks stay).
-    let was_nonempty: HashSet<TrackId> =
-        before.timeline.tracks.iter().filter(|t| !t.clips.is_empty()).map(|t| t.id).collect();
-    p.timeline.tracks.retain(|t| t.is_main || !t.clips.is_empty() || !was_nonempty.contains(&t.id));
-    // 7. Groups and links hygiene.
-    let ids: HashSet<ClipId> = p.timeline.clips().map(|c| c.id).collect();
-    for g in &mut p.timeline.groups {
-        g.clips.retain(|c| ids.contains(c));
-    }
-    p.timeline.groups.retain(|g| g.clips.len() >= 2);
-    let mut link_count: HashMap<ClipLinkId, usize> = HashMap::new();
-    for c in p.timeline.clips() {
-        if let Some(l) = c.link {
-            *link_count.entry(l).or_default() += 1;
-        }
-    }
-    for t in &mut p.timeline.tracks {
-        for c in &mut t.clips {
-            if c.link.is_some_and(|l| link_count.get(&l).copied().unwrap_or(0) < 2) {
-                c.link = None;
-            }
-        }
-    }
-}
-
-fn is_attachable(t: &Track) -> bool {
-    !t.is_main && t.kind != TrackKind::Audio
-}
-
-fn follow_main(p: &mut Project, before: &Project) {
-    let Some(mi) = p.timeline.main_index() else { return };
-    let before_starts: HashMap<ClipId, Time> = before.timeline.clips().map(|c| (c.id, c.start)).collect();
-    let main_delta: HashMap<ClipId, Time> = p.timeline.tracks[mi]
-        .clips
-        .iter()
-        .filter_map(|c| before_starts.get(&c.id).map(|b| (c.id, c.start - *b)))
-        .filter(|(_, d)| *d != Time::ZERO)
-        .collect();
-    if main_delta.is_empty() {
-        return;
-    }
-    let mut relocate: Vec<(usize, ClipId)> = Vec::new();
-    for (ti, t) in p.timeline.tracks.iter_mut().enumerate() {
-        if !is_attachable(t) || t.locked {
-            continue;
-        }
-        for c in &mut t.clips {
-            let Some(anchor) = c.attached_to else { continue };
-            let Some(d) = main_delta.get(&anchor) else { continue };
-            // Only clips the command itself did not move follow.
-            if before_starts.get(&c.id) != Some(&c.start) {
-                continue;
-            }
-            c.start = (c.start + *d).max(Time::ZERO);
-            relocate.push((ti, c.id));
-        }
-        t.sort();
-    }
-    // Resolve overlaps created by following.
-    for (ti, id) in relocate {
-        let Some(t) = p.timeline.tracks.get(ti) else { continue };
-        let Some(ci) = t.clips.iter().position(|c| c.id == id) else { continue };
-        let range = t.clips[ci].range();
-        if t.is_free(range, &[id]) {
-            continue;
-        }
-        let c = p.timeline.tracks[ti].clips.remove(ci);
-        let kind = p.timeline.tracks[ti].kind;
-        let dest = free_track(p, kind, range, Some(ti), &[]);
-        let track = &mut p.timeline.tracks[dest];
-        track.clips.push(c);
-        track.sort();
-    }
-}
-
-fn reattach(p: &mut Project) {
-    let linkage = p.settings.edit.linkage;
-    let main: Vec<(ClipId, TimeRange)> = p
-        .timeline
-        .main_index()
-        .map_or_default(|mi| p.timeline.tracks[mi].clips.iter().map(|c| (c.id, c.range())).collect());
-    for t in &mut p.timeline.tracks {
-        let attachable = is_attachable(t);
-        for c in &mut t.clips {
-            c.attached_to = if linkage && attachable {
-                let i = main.partition_point(|(_, r)| r.start <= c.start);
-                i.checked_sub(1).and_then(|i| main.get(i)).filter(|(_, r)| r.contains(c.start)).map(|(id, _)| *id)
-            } else {
-                None
-            };
-        }
-    }
-}
-
-/// Packs overlay clips onto the lowest free track of their kind (towards the
-/// main track), mirroring CapCut's "Arrange layers".
-fn arrange_layers(p: &mut Project) {
-    let Some(mi) = p.timeline.main_index() else { return };
-    // Tracks above main, from nearest-to-main upward.
-    for upper in (0..mi).rev() {
-        let kind = p.timeline.tracks[upper].kind;
-        if p.timeline.tracks[upper].locked {
-            continue;
-        }
-        let mut ci = 0;
-        while ci < p.timeline.tracks[upper].clips.len() {
-            let range = p.timeline.tracks[upper].clips[ci].range();
-            // Lower tracks of the same kind are those with index in (upper, mi).
-            let dest = (upper + 1..mi).rev().find(|&j| {
-                let t = &p.timeline.tracks[j];
-                t.kind == kind && !t.locked && t.is_free(range, &[])
-            });
-            if let Some(j) = dest {
-                let c = p.timeline.tracks[upper].clips.remove(ci);
-                let t = &mut p.timeline.tracks[j];
-                t.clips.push(c);
-                t.sort();
-            } else {
-                ci += 1;
-            }
-        }
-    }
+    sync::settle_overlaps(p, cx);
+    sync::reattach(p);
+    Ok(())
 }
 
 #[cfg(test)]

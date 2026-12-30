@@ -53,7 +53,8 @@ pub fn media(ctx: UriSchemeContext<'_, Wry>, req: Request<Vec<u8>>, responder: U
         return;
     };
     let path = req.uri().path().to_owned();
-    let cache = !path.trim_start_matches('/').starts_with("cover/");
+    let rel = path.trim_start_matches('/');
+    let cache = !rel.starts_with("cover/") && !rel.starts_with("frame/");
     tauri::async_runtime::spawn_blocking(move || {
         let res = match app.read_media(&path) {
             Ok(r) => reply(StatusCode::OK, r.mime, r.bytes, cache),

@@ -3,8 +3,14 @@
 // rules so imported fonts preview in the UI exactly as they render.
 import { createSignal } from 'solid-js';
 import { api } from './ipc';
+import { t } from './i18n';
 import type { FontInfo } from './ipc/backend';
+import type { Command, SpanStyle, TextSpan, TextStyle } from './ipc/model';
+import { patchAll } from './path';
+import { project } from './store/project';
 import { toast } from './store/ui';
+import { forgetLayouts } from './scene';
+import { run } from './actions';
 
 export const GENERIC_FONTS: FontInfo[] = [
   { family: 'Sans', scripts: ['latin'], monospace: false, userFile: null, faces: 1 },
@@ -97,6 +103,7 @@ export function loadFonts(force = false): Promise<void> {
       const all = merge(list);
       injectFaces(all);
       setCatalog(all);
+      forgetLayouts();
       setLoaded(true);
     })
     .catch(() => {
@@ -110,7 +117,11 @@ export async function importFonts(): Promise<string[]> {
     const fams = await api().importFonts();
     if (fams.length) {
       await loadFonts(true);
-      toast(`Imported ${fams.length === 1 ? `font "${fams[0]}"` : `${fams.length} font families`}`);
+      toast(
+        fams.length === 1
+          ? t('Imported font "{name}"', { name: fams[0] })
+          : t('Imported {n} font families', { n: fams.length }),
+      );
     }
     return fams;
   } catch (e) {
@@ -123,10 +134,41 @@ export async function reloadFonts(): Promise<void> {
   try {
     const n = await api().reloadFonts();
     await loadFonts(true);
-    toast(`Fonts refreshed (${n} families)`);
+    toast(t('Fonts refreshed ({n} families)', { n }));
   } catch (e) {
     toast(String(e), 'error');
   }
+}
+
+/** Families the project uses that are not installed here. */
+export function missingFonts(): string[] {
+  if (!loaded()) return [];
+  const have = new Set(catalog().map((f) => f.family));
+  const used = new Set<string>();
+  for (const c of Object.values(project.clips)) {
+    if (c.kind.type !== 'text' && c.kind.type !== 'caption') continue;
+    used.add(c.kind.style.fontFamily);
+    for (const s of c.kind.spans) if (s.style.fontFamily) used.add(s.style.fontFamily);
+  }
+  return [...used].filter((f) => f && !have.has(f)).sort();
+}
+
+/** Uses another family wherever the project uses `from`, as one step. */
+export async function replaceFont(from: string, to: string): Promise<void> {
+  const commands = Object.values(project.clips).flatMap((c): Command[] => {
+    if (c.kind.type !== 'text' && c.kind.type !== 'caption') return [];
+    const style: TextStyle = c.kind.style;
+    const spans: TextSpan[] = c.kind.spans;
+    const swap = (s: SpanStyle): SpanStyle => (s.fontFamily === from ? { ...s, fontFamily: to } : s);
+    if (style.fontFamily !== from && !spans.some((s) => s.style.fontFamily === from)) return [];
+    const patch = {
+      ...(style.fontFamily === from && { 'kind.style.fontFamily': to }),
+      'kind.spans': spans.map((s) => ({ ...s, style: swap(s.style) })),
+    };
+    return [{ type: 'setClipProps', id: c.id, patch: patchAll(patch) }];
+  });
+  if (commands.length && (await run({ type: 'batch', label: 'Replace font', commands })))
+    toast(t('{from} replaced by {to} in {n} clips', { from, to, n: commands.length }));
 }
 
 /** CSS font-family value for a family name. */

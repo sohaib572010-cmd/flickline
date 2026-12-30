@@ -30,6 +30,10 @@ fn asset(kind: MediaKind, secs: i64, seed: u128) -> MediaAsset {
         content_hash: "x".into(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     }
 }
 
@@ -69,9 +73,45 @@ enum Op {
     Opacity { pick: u16, v: u8 },
     Keyframe { pick: u16, t: u8, v: u8 },
     Lock { track: u8, lock: bool },
+    Slide { pick: u16, delta: i16 },
+    Curve { pick: u16, preset: u8 },
+    Range { at: u16, len: u8, ripple: bool },
+    Gap { at: u16, len: u8 },
+    CloseGaps { track: u8 },
+    Paste { a: u16, b: u16, at: u16, mode: u8 },
+    Replace { pick: u16, media: u8 },
+    Mode { op: Box<Op>, mode: u8, unlinked: bool },
+}
+
+fn mode(m: u8) -> PlaceMode {
+    [PlaceMode::Auto, PlaceMode::Insert, PlaceMode::Overwrite, PlaceMode::Replace][m as usize % 4]
 }
 
 fn op() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        3 => plain_op(),
+        1 => (plain_op(), 0u8..4, any::<bool>()).prop_map(|(o, mode, unlinked)| Op::Mode { op: Box::new(o), mode, unlinked }),
+    ]
+}
+
+/// Edits that keep linked clips together.
+fn plain_op() -> impl Strategy<Value = Op> {
+    prop_oneof![more_ops(), basic_op(), basic_op(), basic_op()]
+}
+
+fn more_ops() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        (any::<u16>(), -50i16..50).prop_map(|(pick, delta)| Op::Slide { pick, delta }),
+        (any::<u16>(), 0u8..7).prop_map(|(pick, preset)| Op::Curve { pick, preset }),
+        (0u16..400, 1u8..100, any::<bool>()).prop_map(|(at, len, ripple)| Op::Range { at, len, ripple }),
+        (0u16..400, 1u8..50).prop_map(|(at, len)| Op::Gap { at, len }),
+        any::<u8>().prop_map(|track| Op::CloseGaps { track }),
+        (any::<u16>(), any::<u16>(), 0u16..400).prop_map(|(a, b, at)| Op::Paste { a, b, at, mode: 0 }),
+        (any::<u16>(), 0u8..4).prop_map(|(pick, media)| Op::Replace { pick, media }),
+    ]
+}
+
+fn basic_op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (0u8..4, 0u16..400, 0u8..4).prop_map(|(media, at, target)| Op::Insert { media, at, target }),
         (0u16..400, 1u8..60).prop_map(|(at, dur)| Op::InsertText { at, dur }),
@@ -122,61 +162,74 @@ fn to_command(p: &Project, op: &Op) -> Option<Command> {
                 at: ds(i64::from(*at)),
                 track: target(*t),
                 clips: vec![Clip::from_media(a, Time::ZERO)],
+                mode: Default::default(),
             }
         }
         Op::InsertText { at, dur } => Command::InsertClips {
             at: ds(i64::from(*at)),
             track: TrackTarget::Auto,
             clips: vec![Clip::new("t", Time::ZERO, ds(i64::from(*dur)), ClipKind::Text(TextClip::new("x")))],
+            mode: Default::default(),
         },
         Op::Move { pick: i, delta, target: t } => Command::MoveClips {
             ids: vec![pick(p, *i)?],
             delta: ds(i64::from(*delta)),
             track: if *t == 0 { None } else { Some(target(*t)) },
+            mode: Default::default(),
+            unlinked: false,
         },
         Op::Trim { pick: i, start, to } => Command::TrimClip {
             id: pick(p, *i)?,
             edge: if *start { Edge::Start } else { Edge::End },
             new_time: ds(i64::from(*to)),
             ripple: *to % 2 == 0,
+            unlinked: false,
         },
         Op::Split { at, all } => Command::Split {
             time: ds(i64::from(*at)),
             scope: if *all { SplitScope::AllTracks } else { SplitScope::Main },
+            unlinked: false,
         },
-        Op::Delete { pick: i, ripple } => Command::DeleteClips { ids: vec![pick(p, *i)?], ripple: *ripple },
+        Op::Delete { pick: i, ripple } => {
+            Command::DeleteClips { ids: vec![pick(p, *i)?], ripple: *ripple, unlinked: false }
+        }
         Op::DeleteSide { at, left } => {
             if *left {
-                Command::DeleteLeft { time: ds(i64::from(*at)), ids: vec![] }
+                Command::DeleteLeft { time: ds(i64::from(*at)), ids: vec![], unlinked: false }
             } else {
-                Command::DeleteRight { time: ds(i64::from(*at)), ids: vec![] }
+                Command::DeleteRight { time: ds(i64::from(*at)), ids: vec![], unlinked: false }
             }
         }
         Op::Speed { pick: i, rate } => {
-            Command::SetSpeed { id: pick(p, *i)?, speed: Speed::constant(f64::from(*rate) / 10.0) }
+            Command::SetSpeed { id: pick(p, *i)?, speed: Speed::constant(f64::from(*rate) / 10.0), unlinked: false }
         }
         Op::Transition { pick: i, dur } => {
             Command::SetTransition { clip: pick(p, *i)?, transition: Some(Transition::new("mix", ds(i64::from(*dur)))) }
         }
         Op::Separate { pick: i } => Command::SeparateAudio { id: pick(p, *i)? },
-        Op::Freeze { pick: i, at } => {
-            Command::Freeze { clip: pick(p, *i)?, at: ds(i64::from(*at)), duration: Time::from_secs(1) }
-        }
+        Op::Freeze { pick: i, at } => Command::Freeze {
+            clip: pick(p, *i)?,
+            at: ds(i64::from(*at)),
+            duration: Time::from_secs(1),
+            unlinked: false,
+        },
         Op::Compound { a, b } => Command::CreateCompound { ids: vec![pick(p, *a)?, pick(p, *b)?] },
         Op::Explode { pick: i } => Command::ExplodeCompound { id: pick(p, *i)? },
         Op::Flags { magnet, linkage } => {
-            Command::SetEditFlags { flags: EditFlags { magnet: *magnet, linkage: *linkage } }
+            Command::SetEditFlags { flags: EditFlags { magnet: *magnet, linkage: *linkage, ripple_all: false } }
         }
         Op::Group { a, b } => Command::Group { ids: vec![pick(p, *a)?, pick(p, *b)?] },
-        Op::Reverse { pick: i } => Command::Reverse { ids: vec![pick(p, *i)?] },
+        Op::Reverse { pick: i } => Command::Reverse { ids: vec![pick(p, *i)?], unlinked: false },
         Op::Roll { pick: i, delta } => {
             let id = pick(p, *i)?;
             let (ti, ci) = p.timeline.locate(id)?;
             let next = p.timeline.tracks[ti].clips.get(ci + 1)?;
             let c = &p.timeline.tracks[ti].clips[ci];
-            Command::RollEdit { left: id, right: next.id, cut: c.end() + ds(i64::from(*delta)) }
+            Command::RollEdit { left: id, right: next.id, cut: c.end() + ds(i64::from(*delta)), unlinked: false }
         }
-        Op::Slip { pick: i, delta } => Command::SlipClip { id: pick(p, *i)?, delta: ds(i64::from(*delta)) },
+        Op::Slip { pick: i, delta } => {
+            Command::SlipClip { id: pick(p, *i)?, delta: ds(i64::from(*delta)), unlinked: false }
+        }
         Op::Opacity { pick: i, v } => Command::SetClipProps {
             id: pick(p, *i)?,
             patch: serde_json::json!({"kind": {"visual": {"opacity": {"base": f32::from(*v) / 100.0}}}}),
@@ -194,11 +247,84 @@ fn to_command(p: &Project, op: &Op) -> Option<Command> {
                 interp: None,
             }
         }
+        Op::Slide { pick: i, delta } => {
+            Command::SlideClip { id: pick(p, *i)?, delta: ds(i64::from(*delta)), unlinked: false }
+        }
+        Op::Curve { pick: i, preset } => {
+            let name = cl_model::speed::CURVE_PRESETS[*preset as usize % 7];
+            let speed = Speed::curve(cl_model::speed::curve_preset(name)?, Some(name.into()));
+            Command::SetSpeed { id: pick(p, *i)?, speed, unlinked: false }
+        }
+        Op::Range { at, len, ripple } => Command::DeleteRange {
+            start: ds(i64::from(*at)),
+            end: ds(i64::from(*at) + i64::from(*len)),
+            ripple: *ripple,
+        },
+        Op::Gap { at, len } => Command::InsertTime { at: ds(i64::from(*at)), duration: ds(i64::from(*len)) },
+        Op::CloseGaps { track } => {
+            Command::CloseGaps { track: p.timeline.tracks[*track as usize % p.timeline.tracks.len()].id, at: None }
+        }
+        Op::Paste { a, b, at, mode: m } => {
+            let ids = [pick(p, *a)?, pick(p, *b)?];
+            let from = ids.iter().filter_map(|id| p.timeline.clip(*id)).map(|c| c.start).min()?;
+            // Whole links, as the editor copies them.
+            let links: Vec<_> = ids.iter().filter_map(|id| p.timeline.clip(*id)?.link).collect();
+            let takes = |c: &Clip| ids.contains(&c.id) || c.link.is_some_and(|l| links.contains(&l));
+            let lanes = p.timeline.tracks.iter().map(|t| PasteLane {
+                track: Some(t.id),
+                clips: t
+                    .clips
+                    .iter()
+                    .filter(|c| takes(c))
+                    .map(|c| Clip { id: ClipId::new(), start: (c.start - from).max(Time::ZERO), ..c.clone() })
+                    .collect(),
+            });
+            Command::PasteClips { at: ds(i64::from(*at)), lanes: lanes.collect(), groups: vec![], mode: mode(*m) }
+        }
+        Op::Replace { pick: i, media } => {
+            let media = p.media.get_index(*media as usize % p.media.len())?.1.id;
+            Command::ReplaceClipMedia { clip: pick(p, *i)?, media }
+        }
+        Op::Mode { op, mode: m, unlinked: alone } => {
+            let mut cmd = to_command(p, op)?;
+            match &mut cmd {
+                Command::InsertClips { mode: x, .. } | Command::PasteClips { mode: x, .. } => *x = mode(*m),
+                Command::MoveClips { mode: x, unlinked, .. } => (*x, *unlinked) = (mode(*m), *alone),
+                Command::TrimClip { unlinked, .. }
+                | Command::RollEdit { unlinked, .. }
+                | Command::SlideClip { unlinked, .. }
+                | Command::SlipClip { unlinked, .. }
+                | Command::DeleteClips { unlinked, .. }
+                | Command::SetSpeed { unlinked, .. }
+                | Command::Freeze { unlinked, .. }
+                | Command::Reverse { unlinked, .. }
+                | Command::DeleteLeft { unlinked, .. }
+                | Command::DeleteRight { unlinked, .. }
+                | Command::Split { unlinked, .. } => *unlinked = *alone,
+                _ => {}
+            }
+            cmd
+        }
         Op::Lock { track, lock } => {
             let t = &p.timeline.tracks[*track as usize % p.timeline.tracks.len()];
             Command::SetTrackFlags { id: t.id, flags: TrackFlags { locked: Some(*lock), ..Default::default() } }
         }
     })
+}
+
+/// The timeline in a few lines.
+fn brief(p: &Project) -> String {
+    use std::fmt::Write as _;
+    let mut s = format!("{:?}\n", p.settings.edit);
+    for t in &p.timeline.tracks {
+        let _ = write!(s, "{:?} main:{} locked:{} ", t.kind, t.is_main, t.locked);
+        for c in &t.clips {
+            let l = c.link.map_or(String::new(), |l| l.to_string().split_off(30));
+            let _ = write!(s, " {}..{}({l})", c.start.0 / 70_560_000, c.end().0 / 70_560_000);
+        }
+        s.push('\n');
+    }
+    s
 }
 
 fn cases() -> u32 {
@@ -215,7 +341,11 @@ proptest! {
         for o in &ops {
             let Some(cmd) = to_command(&p, o) else { continue };
             let before = p.clone();
-            if let Ok(applied) = apply(&mut p, &cmd) {
+            let done = apply(&mut p, &cmd);
+            if let Err(e @ EditError::Invariant(_)) = &done {
+                return Err(TestCaseError::fail(format!("{cmd:?} broke the project: {e:?}")));
+            }
+            if let Ok(applied) = done {
                 OK.fetch_add(1, Ordering::Relaxed);
                 if let Ok(mut k) = OK_KINDS.lock() { let l = cmd.label(); if !k.contains(&l) { k.push(l); } }
                 let v = validate(&p);
@@ -240,27 +370,98 @@ proptest! {
         prop_assert_eq!(back, p);
     }
 
+    /// Without Alt, picture and sound of a clip never drift apart.
+    #[test]
+    fn linked_clips_stay_in_sync(ops in proptest::collection::vec(plain_op(), 1..24)) {
+        let mut p = base();
+        let (v, w) = (Clip::from_media(&p.media[0], Time::ZERO), Clip::from_media(&p.media[3], Time::ZERO));
+        let ids = [v.id, w.id];
+        for c in [v, w] {
+            let cmd = Command::InsertClips { at: Time::from_secs(90), track: TrackTarget::Main, clips: vec![c], mode: PlaceMode::Auto };
+            prop_assert!(apply(&mut p, &cmd).is_ok());
+        }
+        for id in ids {
+            let done = apply(&mut p, &Command::SeparateAudio { id });
+            prop_assert!(done.is_ok());
+        }
+        for o in &ops {
+            let Some(cmd) = to_command(&p, o) else { continue };
+            // Compounds may hold both members.
+            if matches!(cmd, Command::ExplodeCompound { .. }) { continue }
+            let before = p.clone();
+            if apply(&mut p, &cmd).is_err() { continue }
+            let mut seen: std::collections::HashMap<_, &Clip> = Default::default();
+            for c in p.timeline.clips() {
+                let Some(l) = c.link else { continue };
+                let Some(d) = seen.insert(l, c) else { continue };
+                let (Some(a), Some(b)) = (c.media(), d.media()) else { continue };
+                prop_assert_eq!((c.start, c.duration), (d.start, d.duration), "{:?} on\n{}gives\n{}", &cmd, brief(&before), brief(&p));
+                prop_assert_eq!((a.source_in, &a.speed, a.reversed), (b.source_in, &b.speed, b.reversed), "{:?}", &cmd);
+            }
+        }
+    }
+
     #[test]
     fn editor_undo_redo_full_history(ops in proptest::collection::vec(op(), 1..16)) {
         let mut ed = Editor::new(base());
         let start = ed.project().clone();
-        let mut applied = 0;
         for o in &ops {
             let Some(cmd) = to_command(ed.project(), o) else { continue };
-            if ed.apply(&cmd).is_ok() { applied += 1; }
+            let _ = ed.apply(&cmd);
         }
         let end = ed.project().clone();
         while ed.undo().is_ok() {}
-        // Non-undoable commands (edit flags) may remain; compare timelines when none were applied.
-        let only_undoable = ops.iter().all(|o| !matches!(o, Op::Flags { .. }));
-        if only_undoable {
-            prop_assert_eq!(ed.project(), &start);
-        }
+        // Everything the user can see on the timeline is undone, whatever the
+        // flags do; only the flags themselves stay as they are now.
+        prop_assert_eq!(&ed.project().timeline, &start.timeline);
+        prop_assert_eq!(ed.project().settings.edit, end.settings.edit);
         while ed.redo().is_ok() {}
-        if only_undoable {
-            prop_assert_eq!(ed.project(), &end);
+        prop_assert_eq!(ed.project(), &end);
+    }
+
+    /// The preview of a gesture is exactly what committing it gives, and a
+    /// gesture is one undo step (none when nothing changed).
+    #[test]
+    fn live_view_equals_commit(setup in proptest::collection::vec(op(), 1..12), o in op()) {
+        let mut ed = Editor::new(base());
+        for s in &setup {
+            if let Some(cmd) = to_command(ed.project(), s) { let _ = ed.apply(&cmd); }
         }
-        let _ = applied;
+        let Some(cmd) = to_command(ed.project(), &o) else { return Ok(()) };
+        // Commands that create ids differ between runs.
+        let creates = matches!(o, Op::Mode { .. } | Op::Range { .. } | Op::Gap { .. } | Op::Paste { .. } | Op::Split { .. } | Op::Separate { .. } | Op::Freeze { .. } | Op::Compound { .. }
+            | Op::Explode { .. } | Op::Group { .. } | Op::Insert { .. } | Op::InsertText { .. } | Op::Move { .. } | Op::Keyframe { .. });
+        let before = ed.project().clone();
+        let (rev, steps) = (ed.rev(), ed.undo_stack().len());
+        let mut live = LiveSession::new(1, ed.snapshot());
+        let shown = live.update(1, vec![cmd.clone()], true);
+        prop_assert_eq!(ed.project(), &before);
+        match ed.commit_gesture("g".into(), vec![cmd]) {
+            Err(_) => prop_assert!(shown.is_err()),
+            Ok(r) => {
+                prop_assert!(shown.is_ok(), "{:?}", shown);
+                // Tracks made on the way get an id of their own each time.
+                let known = |p: &Project| {
+                    let mut p = p.clone();
+                    for (i, t) in p.timeline.tracks.iter_mut().enumerate() {
+                        if before.timeline.track(t.id).is_none() { t.id = before.timeline.tracks[0].id; t.name = Some(format!("new {i}")); }
+                    }
+                    p
+                };
+                if !creates { prop_assert!(known(live.view()) == known(ed.project()), "preview differs from commit"); }
+                if ed.project() == &before {
+                    prop_assert_eq!(r.rev, rev);
+                    prop_assert_eq!(ed.undo_stack().len(), steps);
+                } else {
+                    prop_assert_eq!(r.rev, rev + 1);
+                    // Flags alone are not an undo step.
+                    if ed.undo_stack().len() > steps {
+                        prop_assert!(ed.undo().is_ok());
+                    }
+                    prop_assert!(ed.project().timeline == before.timeline, "one undo does not restore");
+                }
+            }
+        }
     }
 }
 

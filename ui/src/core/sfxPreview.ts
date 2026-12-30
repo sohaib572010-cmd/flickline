@@ -3,6 +3,7 @@
 // clip is instantaneous, and toggling stops playback cleanly.
 import { createSignal } from 'solid-js';
 import { api } from './ipc';
+import { t } from './i18n';
 import { toast } from './store/ui';
 
 const [playingSfxId, setPlayingSfxId] = createSignal<string | null>(null);
@@ -50,7 +51,7 @@ export async function toggleSfxPreview(id: string, file: string): Promise<void> 
   const gen = playGen;
   const ctx = getAudioContext();
   if (!ctx) {
-    toast('Audio preview unavailable in this environment', 'error');
+    toast(t('Audio preview unavailable in this environment'), 'error');
     return;
   }
   if (ctx.state === 'suspended') {
@@ -113,7 +114,7 @@ export async function toggleSfxPreview(id: string, file: string): Promise<void> 
     if (playGen === gen) {
       setLoadingSfxId(null);
       setPlayingSfxId(null);
-      toast(`Could not preview sound: ${String(err)}`, 'error');
+      toast(t('Could not preview sound: {err}', { err: String(err) }), 'error');
     }
   }
 }

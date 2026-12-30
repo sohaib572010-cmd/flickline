@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyResult, clipsOf, loadSnapshot, project, trackList } from '../src/core/store/project';
 import type { ApplyResult, Project } from '../src/core/ipc/model';
 import { decodePacket } from '../src/core/ipc/tauri';
-import { formatSrt, parseCaptions } from '../src/core/captions';
+import { formatSrt, parseCaptions } from './captionFiles';
 import { evalV } from '../src/core/props';
 import { FrameRing } from '../src/features/player/presenter';
 
@@ -185,6 +185,31 @@ describe('frame packet decode', () => {
     expect(ring.push(make(4, 100, true))).toBe(true);
     expect(ring.length).toBe(1);
     expect(ring.pick(250, true)?.seq).toBe(4);
+  });
+
+  it('paused: always shows the frame rendered for the paused playhead', () => {
+    const make = (seq: number, pts: number, still: boolean) => ({
+      kind: 'i420' as const,
+      seq,
+      pts,
+      width: 4,
+      height: 2,
+      yStride: 8,
+      cStride: 4,
+      renderUs: 100,
+      still,
+      data: new Uint8Array(6),
+    });
+    const ring = new FrameRing(8);
+    // Look-ahead frames left from playback stay hidden after a pause…
+    ring.push(make(1, 100, false));
+    ring.push(make(2, 200, false));
+    expect(ring.pick(150, false)?.seq).toBe(1);
+    // …but an exact paused frame is shown even when it is past the UI's playhead.
+    ring.push(make(3, 300, true));
+    expect(ring.pick(150, false)?.seq).toBe(3);
+    ring.push(make(4, 50, true));
+    expect(ring.pick(10, false)?.seq).toBe(4);
   });
 });
 

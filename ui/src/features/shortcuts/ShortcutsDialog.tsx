@@ -2,6 +2,7 @@ import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } fro
 import { Dialog, Select } from '../../components/Controls';
 import { allCommands, contextOf, keymap, overrides, setKeymapOverrides } from '../../core/commands/registry';
 import { KEYMAP_PRESETS, chordOf, findConflicts } from '../../core/commands/keymap';
+import { t } from '../../core/i18n';
 import { api } from '../../core/ipc';
 
 export function ShortcutsDialog(props: { onClose: () => void }): JSX.Element {
@@ -10,7 +11,7 @@ export function ShortcutsDialog(props: { onClose: () => void }): JSX.Element {
   const conflicts = createMemo(() => findConflicts(keymap(), contextOf));
   const conflictOf = (id: string): string | undefined => {
     const c = conflicts().find((x) => x.commands.includes(id));
-    return c ? `Conflicts with ${c.commands.find((x) => x !== id)} (${c.chord})` : undefined;
+    return c ? t('Conflicts with {id} ({chord})', { id: c.commands.find((x) => x !== id), chord: c.chord }) : undefined;
   };
   const save = (o: Record<string, string[]>): void => {
     setKeymapOverrides(o);
@@ -32,28 +33,29 @@ export function ShortcutsDialog(props: { onClose: () => void }): JSX.Element {
   const cats = createMemo(() => [...new Set(allCommands().map((c) => c.category))]);
   return (
     <Dialog
-      title="Shortcuts"
+      title={t('Shortcuts')}
       width={680}
       onClose={props.onClose}
       footer={
         <>
           <Select
+            aria-label={t('Set of shortcuts')}
             value="Flickline default"
             options={Object.keys(KEYMAP_PRESETS).map((k) => ({ value: k, label: k }))}
             onChange={(k) => save({ ...(KEYMAP_PRESETS[k] ?? {}) })}
           />
           <button class="btn" onClick={() => save({})}>
-            Reset all
+            {t('Reset all')}
           </button>
           <button class="btn primary" onClick={props.onClose}>
-            Done
+            {t('Done')}
           </button>
         </>
       }
     >
       <input
         class="field"
-        placeholder="Search commands"
+        placeholder={t('Search commands')}
         style={{ width: '100%', 'margin-bottom': '10px' }}
         value={q()}
         onInput={(e) => setQ(e.currentTarget.value)}
@@ -86,9 +88,9 @@ export function ShortcutsDialog(props: { onClose: () => void }): JSX.Element {
                   <span
                     class={`key ${recording() === c.id ? 'rec' : ''}`}
                     onClick={() => setRecording(c.id)}
-                    title="Click and press a key combination (Backspace clears)"
+                    title={t('Click and press a key combination (Backspace clears)')}
                   >
-                    {recording() === c.id ? 'Press keys…' : (keymap()[c.id] ?? []).join(', ') || '—'}
+                    {recording() === c.id ? t('Press keys…') : (keymap()[c.id] ?? []).join(', ') || '—'}
                   </span>
                   <span class="muted" style={{ 'font-size': '11px' }}>
                     {contextOf(c.id)}

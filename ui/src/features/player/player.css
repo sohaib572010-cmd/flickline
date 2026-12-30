@@ -39,7 +39,7 @@
   stroke-width: 1;
 }
 .dim-pill {
-  margin-left: 10px;
+  margin-inline-start: 10px;
   font-size: 10.5px;
   color: var(--text-2);
   background: var(--well);
@@ -48,25 +48,66 @@
   border: 1px solid var(--border);
 }
 .stage .overlay .bbox {
-  fill: transparent;
+  fill: none;
   stroke: #fff;
   stroke-width: 1.4;
+}
+.stage .overlay .bbox.locked {
+  stroke-dasharray: 4 3;
+  opacity: 0.6;
+}
+.stage .overlay .gizmo.editing .bbox {
+  stroke: var(--accent);
+}
+.stage .overlay .hover-box,
+.stage .overlay .part-box {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.25;
+}
+.stage .overlay .part-box {
+  opacity: 0.7;
+}
+.stage .overlay .wrap-box {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.8;
+}
+.stage .overlay .marquee {
+  fill: rgb(var(--accent-rgb) / 0.14);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+.stage .overlay .handle,
+.stage .overlay .rotate {
   pointer-events: all;
-  cursor: move;
 }
 .stage .overlay .handle {
   fill: #fff;
   stroke: var(--handle-stroke);
   stroke-width: 1;
-  pointer-events: all;
-  cursor: nwse-resize;
 }
 .stage .overlay .rotate {
-  pointer-events: all;
   cursor: grab;
 }
 .stage .overlay .rotate circle {
   fill: #fff;
+}
+/* Larger than what is drawn, so handles are easy to hit. */
+.stage .overlay .handle .hit,
+.stage .overlay .rotate .hit {
+  fill: transparent;
+  stroke: none;
+}
+.stage .overlay .hud-bg {
+  fill: rgba(0, 0, 0, 0.78);
+}
+.stage .overlay .hud {
+  fill: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .stage .overlay .guide {
   stroke: var(--magenta);
@@ -83,7 +124,7 @@
 }
 .stage .debug {
   position: absolute;
-  left: 8px;
+  inset-inline-start: 8px;
   top: 8px;
   background: rgba(0, 0, 0, 0.6);
   padding: 3px 7px;
@@ -118,15 +159,15 @@
 }
 .pscrub-ticks {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 8px;
   background: repeating-linear-gradient(90deg, rgb(var(--fg-rgb) / 0.18) 0 1px, transparent 1px 10px);
   border-bottom: 1px solid rgb(var(--fg-rgb) / 0.08);
 }
 .pscrub-fill {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   height: 2px;
   bottom: 5px;
   background: var(--accent);
@@ -137,7 +178,7 @@
   top: 2px;
   width: 2px;
   height: 13px;
-  margin-left: -1px;
+  margin-inline-start: -1px;
   background: var(--accent);
   border-radius: 1px;
   box-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.6);
@@ -197,7 +238,7 @@
 .pmeters {
   display: inline-flex;
   gap: 2px;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   height: 16px;
   align-items: flex-end;
 }
@@ -222,7 +263,7 @@
   background: #ff453a;
 }
 .pfooter .pright {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   gap: 5px;
   align-items: center;
@@ -269,11 +310,31 @@
   pointer-events: all;
   cursor: ns-resize;
 }
+.stage .overlay .mask-handle.move {
+  cursor: move;
+}
+.stage .overlay .motion-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  cursor: copy;
+}
 .stage .overlay .motion-path {
   fill: none;
   stroke: rgb(var(--accent-rgb) / 0.85);
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
+}
+.stage .overlay .motion-arm {
+  stroke: rgb(var(--accent-rgb) / 0.7);
+}
+.stage .overlay .motion-handle {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: all;
+  cursor: pointer;
 }
 .stage .overlay .motion-dot {
   fill: var(--accent);
@@ -282,44 +343,45 @@
   pointer-events: all;
   cursor: pointer;
 }
-.inline-text-edit {
+/* The invisible field that owns the keyboard while text is edited on the canvas. */
+.text-input {
   position: absolute;
-  z-index: 20;
-  /* Opaque enough to hide the rendered text underneath while editing. */
-  background: var(--popover);
-  border: 1.5px solid var(--accent);
-  border-radius: 6px;
-  box-shadow:
-    0 0 0 3px rgb(var(--accent-rgb) / 0.18),
-    0 10px 30px rgba(0, 0, 0, 0.55);
-  color: #fff;
-  padding: 6px 10px;
-  font-size: 16px;
-  line-height: 1.25;
-  text-align: center;
-  outline: none;
-  white-space: pre-wrap;
-  word-break: break-word;
-  caret-color: var(--accent);
-  cursor: text;
-  user-select: text;
-  -webkit-user-select: text;
-}
-.inline-text-edit::selection {
-  background: rgb(var(--accent-rgb) / 0.4);
-}
-.inline-text-hint {
-  position: absolute;
-  z-index: 21;
-  transform: translate(-50%, calc(-100% - 10px));
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--popover);
-  border: 1px solid var(--border-strong);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
+  z-index: 5;
+  width: 2px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  resize: none;
+  overflow: hidden;
+  opacity: 0;
   pointer-events: none;
+  outline: none;
+  white-space: pre;
+}
+.stage .overlay .text-selection {
+  fill: rgb(var(--accent-rgb) / 0.38);
+}
+.stage .overlay .text-composing {
+  fill: var(--accent);
+}
+.stage .overlay .text-caret,
+.stage .overlay .text-caret-edge {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.75;
+}
+/* Dark rim: the caret stays visible on white text. */
+.stage .overlay .text-caret-edge {
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 3.5;
+}
+.stage .overlay .blink {
+  animation: caret-blink 1.06s steps(1) infinite;
+}
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
 }
 .src-banner {
   display: inline-flex;
@@ -343,93 +405,88 @@
   font-size: 11.5px;
 }
 .zoom-badge {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-size: 11px;
   color: var(--accent);
   cursor: pointer;
 }
-.crop-wrap {
+/* Cropping and pinning on the canvas. */
+.stage .overlay .crop-shade {
+  fill: rgb(0 0 0 / 0.55);
+  pointer-events: all;
+}
+.stage .overlay .crop-frame {
+  fill: transparent;
+  stroke: #fff;
+  stroke-width: 1.5;
+  pointer-events: all;
+  cursor: move;
+}
+.stage .overlay .crop-third {
+  stroke: rgb(255 255 255 / 0.4);
+}
+.stage .overlay .crop-grip {
+  pointer-events: all;
+  cursor: grab;
+  fill: #fff;
+  stroke: var(--handle-stroke);
+}
+.stage .overlay .crop-grip .hit {
+  fill: transparent;
+  stroke: none;
+}
+.stage .overlay .corner-pin polygon {
+  fill: none;
+  stroke: var(--marker);
+  stroke-width: 1.5;
+}
+.stage .overlay .corner-pin .crop-grip {
+  fill: var(--marker);
+}
+.stage .overlay .pen-area {
+  fill: transparent;
+  pointer-events: all;
+  cursor: crosshair;
+}
+.stage .overlay .mask-outline.drawing {
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+}
+.stage .overlay path.mask-outline,
+.stage .overlay ellipse.mask-outline,
+.stage .overlay rect.mask-outline,
+.stage .overlay line.mask-outline {
+  vector-effect: non-scaling-stroke;
+}
+.stage .overlay .mask-tangent {
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+.stage .overlay .mask-handle.first {
+  fill: var(--marker);
+}
+.crop-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 16px);
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  background: var(--player-bg);
-  border-radius: 6px;
-  padding: 18px;
-  height: 380px;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  z-index: 6;
 }
-.crop-stage {
-  position: relative;
-  max-width: 100%;
-  max-height: 100%;
-  height: 100%;
-  background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 20px 20px;
-  background-size: cover;
-  background-position: center;
-}
-.crop-rect {
-  position: absolute;
-  border: 1.5px solid #fff;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
-  cursor: move;
-  touch-action: none;
-}
-.crop-rect .third {
-  position: absolute;
-  background: rgb(var(--fg-rgb) / 0.35);
-}
-.crop-rect .third.v {
-  top: 0;
-  bottom: 0;
-  width: 1px;
-}
-.crop-rect .third.h {
-  left: 0;
-  right: 0;
-  height: 1px;
-}
-.crop-handle {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 3px solid #fff;
-}
-.crop-handle.nw {
-  left: -3px;
-  top: -3px;
-  border-right: 0;
-  border-bottom: 0;
-  cursor: nwse-resize;
-}
-.crop-handle.ne {
-  right: -3px;
-  top: -3px;
-  border-left: 0;
-  border-bottom: 0;
-  cursor: nesw-resize;
-}
-.crop-handle.sw {
-  left: -3px;
-  bottom: -3px;
-  border-right: 0;
-  border-top: 0;
-  cursor: nesw-resize;
-}
-.crop-handle.se {
-  right: -3px;
-  bottom: -3px;
-  border-left: 0;
-  border-top: 0;
-  cursor: nwse-resize;
-}
-.crop-tools {
-  display: flex;
+.crop-bar .straighten {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-.crop-tools .slider {
-  width: 160px;
+  width: 170px;
 }
 .chip.on {
   border-color: var(--accent);
@@ -512,7 +569,7 @@
 }
 .angle-label {
   position: absolute;
-  left: 6px;
+  inset-inline-start: 6px;
   bottom: 6px;
   max-width: calc(100% - 12px);
   padding: 2px 7px;
@@ -526,4 +583,110 @@
 }
 .angle-cell.active .angle-label {
   background: var(--danger);
+}
+
+/* Before/after comparison. */
+.compare-line {
+  position: absolute;
+  width: 15px;
+  margin-inline-start: -7px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.compare-line::before {
+  content: '';
+  position: absolute;
+  inset: 0 6px;
+  background: #fff;
+  box-shadow: 0 0 3px rgb(0 0 0 / 0.7);
+}
+.compare-line .tag {
+  position: absolute;
+  top: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+  pointer-events: none;
+}
+.compare-line .before {
+  inset-inline-end: 14px;
+}
+.compare-line .after {
+  inset-inline-start: 14px;
+}
+
+/* The marked part of a source file. */
+.pscrub .marked {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  background: rgb(var(--accent-rgb) / 0.2);
+  border-block: 1px solid rgb(var(--accent-rgb) / 0.6);
+  pointer-events: none;
+}
+.pscrub .marked.whole {
+  opacity: 0;
+}
+.pscrub .mark-end {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 11px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.pscrub .mark-end::after {
+  content: '';
+  position: absolute;
+  inset-block: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-2);
+}
+.pscrub .mark-end.start {
+  margin-inline-start: -8px;
+}
+.pscrub .mark-end.start::after {
+  inset-inline-end: 3px;
+}
+.pscrub .mark-end.end {
+  margin-inline-start: -3px;
+}
+.pscrub .mark-end.end::after {
+  inset-inline-start: 3px;
+}
+.source-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: none;
+  padding: 4px 12px;
+}
+.source-bar .grow {
+  flex: 1;
+}
+.source-bar .seg-group {
+  display: inline-flex;
+}
+.source-bar .icon-btn.active {
+  color: var(--accent-2);
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+.source-grab {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px 3px 3px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 11.5px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.source-grab:hover {
+  border-color: var(--accent);
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.10">
+<resources>
+<format id="r1" frameDuration="1/25s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+<effect id="r2" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>
+<effect id="r3" name="Cross Dissolve" uid="FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265"/>
+<asset id="r10" name="song.mp3" start="0s" duration="60s" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"><media-rep kind="original-media" src="file:///videos/my%20files/song.mp3"/></asset>
+<format id="r10011" frameDuration="1/25s" width="1920" height="1080"/>
+<asset id="r11" name="a é.mp4" start="0s" duration="20s" hasVideo="1" videoSources="1" format="r10011" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"><media-rep kind="original-media" src="file:///videos/my%20files/a%20%C3%A9.mp4"/></asset>
+<format id="r10012" frameDuration="1/25s" width="1920" height="1080"/>
+<asset id="r12" name="b.mp4" start="0s" duration="30s" hasVideo="1" videoSources="1" format="r10012" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000"><media-rep kind="original-media" src="file:///videos/my%20files/b.mp4"/></asset>
+</resources>
+<library><event name="Trip &amp; more"><project name="Trip &amp; more">
+<sequence format="r1" tcStart="0s" tcFormat="NDF" duration="9s" audioLayout="stereo" audioRate="48k">
+<spine>
+<asset-clip ref="r11" start="2s" offset="0s" name="a é.mp4" duration="4s"><asset-clip ref="r10" start="10s" offset="3s" name="song.mp3" duration="8s" lane="-1" srcEnable="audio"></asset-clip>
+</asset-clip>
+<transition name="Cross Dissolve" offset="88/25s" duration="1s"><filter-video ref="r3" name="Cross Dissolve"/></transition>
+<asset-clip ref="r12" start="63/25s" offset="4s" name="b.mp4" duration="3s"><timeMap><timept time="0s" value="0s" interp="linear"/><timept time="15s" value="30s" interp="linear"/></timeMap><adjust-transform position="44.444 0.000" scale="1.0000 1.0000" rotation="0.00"/><adjust-volume amount="-6.0dB"/><title ref="r2" start="3600s" offset="88/25s" name="Hi" duration="2s" lane="1"><text><text-style ref="ts1">A &lt; B</text-style></text><text-style-def id="ts1"><text-style font="Sans" fontSize="72" fontColor="1.000 1.000 1.000 1.000" alignment="center"/></text-style-def></title>
+</asset-clip>
+<gap name="Gap" offset="7s" start="0s" duration="2s"></gap>
+</spine>
+</sequence>
+</project></event></library>
+</fcpxml>

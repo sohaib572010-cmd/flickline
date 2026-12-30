@@ -21,6 +21,10 @@ const PREFETCH_AHEAD: Duration = Duration::from_millis(600);
 /// frame (scrub frames may show the nearest already-decoded source frame).
 const SCRUB_SETTLE: Duration = Duration::from_millis(120);
 
+/// Gesture steps that take longer than this on average are shown at half size.
+const SLOW_STEP_MS: f32 = 25.0;
+const MIN_REDUCED_WIDTH: u32 = 640;
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum PlaybackState {
@@ -46,12 +50,27 @@ pub struct PlaybackStats {
 }
 
 enum Msg {
-    Project(Arc<Project>),
-    Seek { t: Time, scrub: bool },
-    Play { rate: f32 },
+    /// The project to show and the gesture step it contains (0 = committed).
+    Project(Arc<Project>, u32),
+    /// Paused picture at another moment than the playhead.
+    Preview(Option<Time>),
+    Seek {
+        t: Time,
+        scrub: bool,
+    },
+    Play {
+        rate: f32,
+    },
     Pause,
-    Configure { width: u32, height: u32, quality: Quality },
+    Configure {
+        width: u32,
+        height: u32,
+        quality: Quality,
+    },
     Loop(Option<TimeRange>),
+    /// Shows the picture without colour changes left of this place (0 to 1).
+    Compare(Option<f32>),
+    StepBudget(f32),
     Shutdown,
 }
 
@@ -82,6 +101,17 @@ struct Worker {
     state: PlaybackState,
     loop_range: Option<TimeRange>,
     seq: u64,
+    live_seq: u32,
+    preview: Option<Time>,
+    compare: Option<f32>,
+    /// Recent render time of gesture steps, in ms (0 = no gesture).
+    live_ms: f32,
+    step_budget_ms: f32,
+    /// Gesture steps are rendered at half size, because full size is too slow
+    /// to follow the pointer. Lasts until the gesture ends.
+    reduced: bool,
+    /// The last picture was a half-size one; a sharp one is due.
+    unsharp: bool,
     dirty: bool,
     lookahead: i64,
     /// Upcoming-clip decode requests for the prefetch thread.
@@ -102,9 +132,20 @@ struct PlayPass {
     k: i64,
 }
 
+/// Half the preview size, never below [`MIN_REDUCED_WIDTH`], even numbers.
+fn half_size(w: u32, h: u32) -> (u32, u32) {
+    let hw = (w / 2).max(MIN_REDUCED_WIDTH).min(w);
+    ((hw & !1).max(16), ((u64::from(h) * u64::from(hw) / u64::from(w.max(1))) as u32 & !1).max(16))
+}
+
 impl Worker {
     fn fps(&self) -> Rational {
         self.project.settings.fps
+    }
+
+    /// The frame shown while paused.
+    fn shown_time(&self) -> Time {
+        self.preview.unwrap_or(self.position).max(Time::ZERO).floor_to_frame(self.fps())
     }
 
     /// Starts decoders for video clips that become visible within
@@ -153,14 +194,53 @@ impl Worker {
     }
 
     fn publish(&mut self, t: Time, flags: u32) -> bool {
+        self.publish_as(t, flags, false)
+    }
+
+    /// Notes how long a gesture step took and decides on half-size steps.
+    fn note_live(&mut self, ms: f32) {
+        if self.live_seq == 0 || self.reduced {
+            return;
+        }
+        self.live_ms = if self.live_ms == 0.0 { ms.min(self.step_budget_ms) } else { self.live_ms * 0.8 + ms * 0.2 };
+        self.reduced = self.live_ms > self.step_budget_ms && self.width >= MIN_REDUCED_WIDTH * 2;
+    }
+
+    /// `settle`: a sharp picture after half-size gesture steps.
+    fn publish_as(&mut self, t: Time, flags: u32, settle: bool) -> bool {
         self.seq += 1;
         // Scrub frames keep the preview's resolution (rendering them at half
         // size made scrubbing look pixelated and, by changing the decode size
         // bucket, restarted decoders on every scrub start/stop). Responsiveness
         // comes from the media pool's scrub mode instead.
         let scrub = (flags & FLAG_SCRUB) != 0;
+        if self.live_seq == 0
+            && self.compare.is_none()
+            && matches!(self.state, PlaybackState::Playing { .. })
+            && let Some(p) = self.services.rendered.packet(t, self.seq, flags)
+        {
+            self.slot.push(p);
+            if let Ok(mut s) = self.stats.lock() {
+                s.rendered += 1;
+                s.position = t.0;
+            }
+            return true;
+        }
         self.services.media.set_scrubbing(scrub);
-        let res = self.services.render_packet(&self.project, t, self.width, self.height, self.quality, self.seq, flags);
+        let half = self.reduced && !settle;
+        let (width, height) = if half { half_size(self.width, self.height) } else { (self.width, self.height) };
+        self.unsharp = half;
+        let res = self.services.render_packet(
+            &self.project,
+            t,
+            width,
+            height,
+            self.quality,
+            self.seq,
+            flags,
+            self.live_seq,
+            self.compare,
+        );
         if scrub {
             self.services.media.set_scrubbing(false);
         }
@@ -169,6 +249,7 @@ impl Worker {
                 let ms =
                     p.bytes.get(40..44).and_then(|b| b.try_into().ok()).map_or(0, u32::from_le_bytes) as f32 / 1000.0;
                 self.slot.push(p);
+                self.note_live(ms);
                 if let Ok(mut s) = self.stats.lock() {
                     s.rendered += 1;
                     s.last_render_ms = ms;
@@ -186,13 +267,30 @@ impl Worker {
 
     fn handle(&mut self, m: Msg) -> bool {
         match m {
-            Msg::Project(p) => {
+            Msg::Project(p, live_seq) => {
                 self.services.sync_project(&p);
+                if live_seq == 0 && self.live_seq != 0 {
+                    // The gesture is over: back to the playhead, at full size.
+                    self.preview = None;
+                    self.reduced = false;
+                    self.live_ms = 0.0;
+                }
+                if live_seq == 0 {
+                    self.services.rendered.check(&p);
+                }
                 self.project = p;
+                self.live_seq = live_seq;
                 self.dirty = true;
+            }
+            Msg::Preview(t) => {
+                if self.preview != t {
+                    self.preview = t;
+                    self.dirty = !matches!(self.state, PlaybackState::Playing { .. }) || self.dirty;
+                }
             }
             Msg::Seek { t, scrub } => {
                 self.position = t.max(Time::ZERO);
+                self.preview = None;
                 self.dirty = true;
                 self.pass = None;
                 if !matches!(self.state, PlaybackState::Playing { .. }) {
@@ -206,6 +304,7 @@ impl Worker {
             }
             Msg::Play { rate } => {
                 self.state = PlaybackState::Playing { rate };
+                self.preview = None;
                 self.pass = None;
             }
             Msg::Pause => {
@@ -220,6 +319,11 @@ impl Worker {
                 self.dirty = true;
             }
             Msg::Loop(r) => self.loop_range = r,
+            Msg::Compare(x) => {
+                self.dirty |= self.compare != x;
+                self.compare = x;
+            }
+            Msg::StepBudget(ms) => self.step_budget_ms = ms,
             Msg::Shutdown => return false,
         }
         true
@@ -229,7 +333,7 @@ impl Worker {
         loop {
             // Paused / scrubbing: render the latest requested frame only.
             if !matches!(self.state, PlaybackState::Playing { .. }) {
-                let m = if self.state == PlaybackState::Scrubbing {
+                let m = if self.state == PlaybackState::Scrubbing || self.unsharp {
                     match rx.recv_timeout(SCRUB_SETTLE) {
                         Ok(m) => Some(m),
                         Err(RecvTimeoutError::Timeout) => None,
@@ -242,9 +346,14 @@ impl Worker {
                     }
                 };
                 let Some(m) = m else {
+                    if self.state != PlaybackState::Scrubbing {
+                        let t = self.shown_time();
+                        self.publish_as(t, FLAG_PAUSED, true);
+                        continue;
+                    }
                     // Scrubbing went idle: show the exact frame at full quality.
                     self.state = PlaybackState::Stopped;
-                    let t = self.position.floor_to_frame(self.fps());
+                    let t = self.shown_time();
                     self.publish(t, FLAG_PAUSED);
                     continue;
                 };
@@ -265,7 +374,7 @@ impl Worker {
                 }
                 if self.dirty && !matches!(self.state, PlaybackState::Playing { .. }) {
                     self.dirty = false;
-                    let t = self.position.floor_to_frame(self.fps());
+                    let t = self.shown_time();
                     let flags = if self.state == PlaybackState::Scrubbing { FLAG_SCRUB } else { FLAG_PAUSED };
                     self.publish(t, flags);
                 }
@@ -413,6 +522,13 @@ impl Playback {
                     state: PlaybackState::Stopped,
                     loop_range: None,
                     seq: 0,
+                    live_seq: 0,
+                    preview: None,
+                    compare: None,
+                    live_ms: 0.0,
+                    step_budget_ms: SLOW_STEP_MS,
+                    reduced: false,
+                    unsharp: false,
                     dirty: true,
                     lookahead: 4,
                     prefetch_tx,
@@ -425,8 +541,18 @@ impl Playback {
         Self { tx, stats, slot, handle }
     }
 
-    pub fn set_project(&self, p: Arc<Project>) {
-        let _ = self.tx.send(Msg::Project(p));
+    /// Average render time above which gesture steps are shown at half size.
+    pub fn set_step_budget_ms(&self, ms: f32) {
+        let _ = self.tx.send(Msg::StepBudget(ms));
+    }
+
+    /// Shows `p`. `live_seq` is the gesture step it contains (0 = committed).
+    pub fn set_project(&self, p: Arc<Project>, live_seq: u32) {
+        let _ = self.tx.send(Msg::Project(p, live_seq));
+    }
+    /// While paused, shows the frame at `t` instead of the playhead's.
+    pub fn preview_at(&self, t: Option<Time>) {
+        let _ = self.tx.send(Msg::Preview(t));
     }
     pub fn seek(&self, t: Time, scrub: bool) {
         let _ = self.tx.send(Msg::Seek { t, scrub });
@@ -442,6 +568,10 @@ impl Playback {
     }
     pub fn set_loop(&self, r: Option<TimeRange>) {
         let _ = self.tx.send(Msg::Loop(r));
+    }
+    /// Left of `x` (0 to 1) the picture is shown without colour changes.
+    pub fn compare(&self, x: Option<f32>) {
+        let _ = self.tx.send(Msg::Compare(x));
     }
     pub fn stats(&self) -> PlaybackStats {
         self.stats.lock().map_or_default(|s| s.clone())

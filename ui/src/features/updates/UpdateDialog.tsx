@@ -2,6 +2,7 @@ import { For, Show, onMount, type JSX } from 'solid-js';
 import { Dialog } from '../../components/Controls';
 import { Icon } from '../../components/Icon';
 import type { UpdateAsset, UpdateInstallKind, UpdateProgress } from '../../core/ipc/backend';
+import { t } from '../../core/i18n';
 import {
   canInstallInApp,
   installUpdate,
@@ -30,14 +31,14 @@ function formatDate(iso: string | null): string | null {
 
 function assetLabel(asset: UpdateAsset): string {
   const lower = asset.name.toLowerCase();
-  if (lower.endsWith('.appimage')) return 'Linux AppImage (Universal)';
-  if (lower.endsWith('.deb')) return 'Debian / Ubuntu (.deb)';
-  if (lower.endsWith('.rpm')) return 'Fedora / RHEL (.rpm)';
-  if (lower.endsWith('.tar.gz')) return 'Portable Archive (.tar.gz)';
-  if (lower.endsWith('.exe')) return 'Windows Installer (.exe)';
-  if (lower.endsWith('.msi')) return 'Windows Installer (.msi)';
-  if (lower.endsWith('.zip')) return 'Windows Portable (.zip)';
-  if (lower.endsWith('.dmg')) return 'macOS Disk Image (.dmg)';
+  if (lower.endsWith('.appimage')) return t('Linux AppImage (Universal)');
+  if (lower.endsWith('.deb')) return t('Debian / Ubuntu (.deb)');
+  if (lower.endsWith('.rpm')) return t('Fedora / RHEL (.rpm)');
+  if (lower.endsWith('.tar.gz')) return t('Portable Archive (.tar.gz)');
+  if (lower.endsWith('.exe')) return t('Windows Installer (.exe)');
+  if (lower.endsWith('.msi')) return t('Windows Installer (.msi)');
+  if (lower.endsWith('.zip')) return t('Windows Portable (.zip)');
+  if (lower.endsWith('.dmg')) return t('macOS Disk Image (.dmg)');
   return asset.name;
 }
 
@@ -45,12 +46,16 @@ function assetLabel(asset: UpdateAsset): string {
 function installCopy(kind: UpdateInstallKind): string {
   switch (kind) {
     case 'nsis':
-      return 'Flickline will download the update, verify its signature, save your project and run the installer. The app reopens automatically when it finishes.';
+      return t(
+        'Flickline will download the update, verify its signature, save your project and run the installer. The app reopens automatically when it finishes.',
+      );
     case 'deb':
     case 'rpm':
-      return 'Flickline will download the update, verify its signature and install the system package. You will be asked for your password, then the app restarts.';
+      return t(
+        'Flickline will download the update, verify its signature and install the system package. You will be asked for your password, then the app restarts.',
+      );
     default:
-      return 'Flickline will download the update, verify its signature, save your project and restart itself.';
+      return t('Flickline will download the update, verify its signature, save your project and restart itself.');
   }
 }
 
@@ -62,16 +67,19 @@ function progressPercent(p: UpdateProgress | null): number | null {
 }
 
 function progressLabel(p: UpdateProgress | null): string {
-  if (!p) return 'Preparing update…';
+  if (!p) return t('Preparing update…');
   switch (p.phase) {
     case 'downloading':
       return p.total
-        ? `Downloading… ${formatBytes(p.downloaded)} of ${formatBytes(p.total)}`
-        : `Downloading… ${formatBytes(p.downloaded)}`;
+        ? t('Downloading… {downloaded} of {total}', {
+            downloaded: formatBytes(p.downloaded),
+            total: formatBytes(p.total),
+          })
+        : t('Downloading… {downloaded}', { downloaded: formatBytes(p.downloaded) });
     case 'installing':
-      return 'Installing…';
+      return t('Installing…');
     case 'restarting':
-      return 'Restarting Flickline…';
+      return t('Restarting Flickline…');
   }
 }
 
@@ -127,16 +135,16 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
 
   return (
     <Dialog
-      title="Update available"
+      title={t('Update available')}
       width={520}
       onClose={onClose}
       footer={
         <>
-          <button class="btn ghost" style={{ 'margin-right': 'auto' }} disabled={busy()} onClick={onSkip}>
-            Skip this version
+          <button class="btn ghost" style={{ 'margin-inline-end': 'auto' }} disabled={busy()} onClick={onSkip}>
+            {t('Skip this version')}
           </button>
           <button class="btn" disabled={busy()} onClick={onClose}>
-            Remind me later
+            {t('Remind me later')}
           </button>
           <Show when={info()}>
             <Show
@@ -144,13 +152,13 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
               fallback={
                 <button class="btn primary" onClick={() => onDownload(primaryUrl())}>
                   <Icon name="Download" size={14} />
-                  {updateInstallError() ? 'Download manually' : 'Download update'}
+                  {updateInstallError() ? t('Download manually') : t('Download update')}
                 </button>
               }
             >
               <button class="btn primary" disabled={busy()} onClick={() => void installUpdate()}>
                 <Icon name="RefreshCw" size={14} />
-                {busy() ? 'Updating…' : 'Update now'}
+                {busy() ? t('Updating…') : t('Update now')}
               </button>
             </Show>
           </Show>
@@ -165,12 +173,14 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
                 <Icon name="ArrowUpCircle" size={22} />
               </span>
               <div class="update-meta">
-                <div class="update-heading">{u().releaseName ?? `Flickline ${u().tagName}`}</div>
+                <div class="update-heading">
+                  {u().releaseName ?? t('Flickline {tagName}', { tagName: u().tagName })}
+                </div>
                 <div class="update-versions muted">
                   <span class="mono">v{u().currentVersion}</span>
                   <span aria-hidden="true">→</span>
                   <span class="mono update-new">v{u().latestVersion}</span>
-                  <Show when={published()}>{(d) => <span>· Released {d()}</span>}</Show>
+                  <Show when={published()}>{(d) => <span>{t('· Released {d}', { d: d() })}</span>}</Show>
                 </div>
               </div>
             </div>
@@ -179,8 +189,9 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
               when={canInstallInApp()}
               fallback={
                 <p class="update-copy">
-                  A newer version of Flickline is available on GitHub. Download the latest release to get bug fixes and
-                  new features.
+                  {t(
+                    'A newer version of Flickline is available on GitHub. Download the latest release to get bug fixes and new features.',
+                  )}
                 </p>
               }
             >
@@ -204,10 +215,10 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
                 <div class="update-error" role="alert">
                   <Icon name="TriangleAlert" size={14} />
                   <div>
-                    <div>The update could not be installed automatically.</div>
+                    <div>{t('The update could not be installed automatically.')}</div>
                     <div class="muted">{err()}</div>
                     <button class="btn ghost sm" onClick={() => void installUpdate()}>
-                      Try again
+                      {t('Try again')}
                     </button>
                   </div>
                 </div>
@@ -216,7 +227,7 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
 
             <Show when={notes().length > 0}>
               <div class="update-section">
-                <div class="update-section-title">What’s new</div>
+                <div class="update-section-title">{t('What’s new')}</div>
                 <div class="update-notes">
                   <For each={notes()}>{(line) => <div class="update-note-line">{line}</div>}</For>
                 </div>
@@ -225,7 +236,7 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
 
             <Show when={u().assets.length > 0}>
               <div class="update-section">
-                <div class="update-section-title">Direct downloads</div>
+                <div class="update-section-title">{t('Direct downloads')}</div>
                 <div class="update-assets">
                   <For each={u().assets}>
                     {(asset) => (
@@ -245,7 +256,7 @@ export function UpdateDialog(props: { onClose: () => void }): JSX.Element {
             <div class="update-release-link">
               <button class="btn ghost sm" onClick={() => onDownload(u().releaseUrl)}>
                 <Icon name="ExternalLink" size={13} />
-                View release page on GitHub
+                {t('View release page on GitHub')}
               </button>
             </div>
           </div>

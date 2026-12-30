@@ -1,7 +1,7 @@
 // Normalized mirror of the Rust project (ADR-0005), updated by revisioned
 // entity patches. Reads are cheap; hot paths (timeline canvas) read the store
 // imperatively inside their render loops.
-import { batch } from 'solid-js';
+import { batch, createMemo, createRoot, on } from 'solid-js';
 import { createStore, produce, reconcile } from 'solid-js/store';
 import type {
   ApplyResult,
@@ -9,11 +9,14 @@ import type {
   ClipGroup,
   MulticamGroup,
   EntityChange,
+  Bin,
   Marker,
   MediaAsset,
   Preset,
   Project,
   ProjectSettings,
+  ProjectSnapshot,
+  ScopeStep,
   TrackHeader,
 } from '../ipc/model';
 
@@ -40,6 +43,12 @@ export interface ProjectState {
   groups: ClipGroup[];
   multicam: MulticamGroup[];
   presets: Preset[];
+  bins: Bin[];
+  notes: string;
+  /** The compound clips that lead to the open timeline; empty = the project's own. */
+  scope: ScopeStep[];
+  /** Files that clips outside the open compound clip use. */
+  usedOutside: string[];
   undoLabel: string | null;
   redoLabel: string | null;
   /** Bumped on every applied patch (cheap change signal for canvases). */
@@ -61,6 +70,10 @@ const empty = (): ProjectState => ({
   groups: [],
   multicam: [],
   presets: [],
+  bins: [],
+  notes: '',
+  scope: [],
+  usedOutside: [],
   undoLabel: null,
   redoLabel: null,
   version: 0,
@@ -68,13 +81,26 @@ const empty = (): ProjectState => ({
 
 export const [project, setProject] = createStore<ProjectState>(empty());
 
-/** Replaces the mirror with a full snapshot. */
-export function loadSnapshot(p: Project, rev = 0): void {
+/** Replaces the mirror with a full snapshot (or a freshly opened project). */
+export function loadSnapshot(from: Project | ProjectSnapshot): void {
+  const full: ProjectSnapshot =
+    'project' in from ? from : { project: from, rev: 0, undoLabel: null, redoLabel: null, scope: [] };
+  const p = full.project;
   const tracks: Record<string, TrackState> = {};
   const clips: Record<string, ClipState> = {};
   for (const t of p.timeline.tracks) {
     const { clips: tc, ...header } = t;
-    tracks[t.id] = { ...header, clipIds: tc.map((c) => c.id) };
+    tracks[t.id] = {
+      ...header,
+      solo: header.solo ?? false,
+      height: header.height ?? null,
+      color: header.color ?? null,
+      volumeDb: header.volumeDb ?? 0,
+      pan: header.pan ?? 0,
+      audioFx: header.audioFx ?? [],
+      duck: header.duck ?? null,
+      clipIds: tc.map((c) => c.id),
+    };
     for (const c of tc) clips[c.id] = { ...c, trackId: t.id };
   }
   setProject(
@@ -82,7 +108,7 @@ export function loadSnapshot(p: Project, rev = 0): void {
       open: true,
       id: p.id,
       name: p.name,
-      rev,
+      rev: full.rev,
       settings: p.settings,
       media: { ...p.media },
       mediaOrder: Object.keys(p.media),
@@ -93,8 +119,12 @@ export function loadSnapshot(p: Project, rev = 0): void {
       groups: p.timeline.groups,
       multicam: p.timeline.multicam ?? [],
       presets: p.presets,
-      undoLabel: null,
-      redoLabel: null,
+      bins: p.bins ?? [],
+      notes: p.notes ?? '',
+      scope: full.scope ?? [],
+      usedOutside: full.scope?.length ? project.usedOutside : [],
+      undoLabel: full.undoLabel,
+      redoLabel: full.redoLabel,
       version: project.version + 1,
     }),
   );
@@ -159,6 +189,12 @@ function applyChange(s: ProjectState, c: EntityChange): void {
     case 'presets':
       s.presets = c.presets;
       break;
+    case 'bins':
+      s.bins = c.bins;
+      break;
+    case 'notes':
+      s.notes = c.notes;
+      break;
   }
 }
 
@@ -166,10 +202,12 @@ function applyChange(s: ProjectState, c: EntityChange): void {
  * Applies an ApplyResult with fine-grained reconciliation so updating a single
  * clip property (e.g. dragging an adjustment slider) preserves proxy identity
  * and only notifies subscribers of the exact leaf property that changed.
- * Returns false when a revision gap was detected and the caller must reload a snapshot.
+ * Returns false when an earlier revision is still missing. A result the store
+ * already holds (an edit without effect, a repeated patch) is a success.
  */
 export function applyResult(r: ApplyResult): boolean {
-  if (project.rev !== 0 && r.rev !== project.rev + 1) return false;
+  if (r.rev <= project.rev) return true;
+  if (r.rev !== project.rev + 1) return false;
   batch(() => {
     for (const c of r.changes) {
       if (c.type === 'clipUpsert' && project.clips[c.clip.id]) {
@@ -217,14 +255,34 @@ export function mainTrack(): TrackState | undefined {
   return trackList().find((t) => t.isMain);
 }
 
-export function duration(): number {
-  let end = 0;
-  for (const c of Object.values(project.clips)) end = Math.max(end, c.start + c.duration);
-  return end;
+/** Adds the files a clip shows, also inside a compound clip. */
+export function collectMedia(k: Clip['kind'], into: Set<string>): void {
+  if (k.type === 'media') into.add(k.media);
+  else if (k.type === 'sticker' && k.media) into.add(k.media);
+  else if (k.type === 'compound')
+    for (const t of k.timeline.tracks) for (const c of t.clips) collectMedia(c.kind, into);
 }
+
+/** Values over all clips, computed once per revision (not per reader, and
+ * without subscribing to every clip). */
+const totals = createRoot(() =>
+  createMemo(
+    on([() => project.rev, () => project.id], () => {
+      let end = 0;
+      const media = new Set<string>();
+      for (const c of Object.values(project.clips)) {
+        end = Math.max(end, c.start + c.duration);
+        collectMedia(c.kind, media);
+      }
+      return { end, media };
+    }),
+  ),
+);
+
+export const duration = (): number => totals().end;
 
 export const fps = (): { num: number; den: number } => project.settings?.fps ?? { num: 30, den: 1 };
 
 export function isMediaUsed(mediaId: string): boolean {
-  return Object.values(project.clips).some((c) => c.kind.type === 'media' && c.kind.media === mediaId);
+  return totals().media.has(mediaId) || project.usedOutside.includes(mediaId);
 }

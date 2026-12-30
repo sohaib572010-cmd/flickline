@@ -1,0 +1,134 @@
+.text-panel .pad {
+  padding: 6px 14px;
+}
+.btn-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.btn-row .gap {
+  width: 10px;
+}
+.btn.small {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+.hint.letters {
+  color: var(--accent);
+}
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 6px;
+  padding: 4px 14px 8px;
+  max-height: 108px;
+  overflow-y: auto;
+}
+.preset {
+  height: 44px;
+  border-radius: 6px;
+  background: var(--well);
+  border: 1.5px solid transparent;
+  font-size: 19px;
+  overflow: hidden;
+}
+.preset:hover {
+  border-color: var(--border-strong);
+}
+.preset.active {
+  border-color: var(--accent);
+}
+.bubble-icon {
+  width: 26px;
+  height: 17px;
+  border: 1.5px solid currentColor;
+}
+.bubble-icon.rounded,
+.bubble-icon.speech,
+.bubble-icon.speechLeft {
+  border-radius: 5px;
+}
+.bubble-icon.speech,
+.bubble-icon.speechLeft {
+  position: relative;
+}
+.bubble-icon.speech::after,
+.bubble-icon.speechLeft::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  inset-inline-end: 4px;
+  border: 3px solid transparent;
+  border-top-color: currentColor;
+}
+.bubble-icon.speechLeft::after {
+  inset-inline-end: auto;
+  inset-inline-start: 4px;
+}
+.bubble-icon.pill,
+.bubble-icon.thought {
+  border-radius: 9px;
+}
+.bubble-icon.thought {
+  border-style: dotted;
+}
+.bubble-icon.circle {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.bubble-icon.underline {
+  border-width: 0 0 2.5px;
+}
+.bubble-icon.brackets {
+  border-width: 0 2px;
+  border-radius: 3px;
+}
+.bubble-icon.burst {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(
+    50% 0,
+    62% 25%,
+    90% 10%,
+    80% 40%,
+    100% 55%,
+    78% 65%,
+    85% 95%,
+    58% 78%,
+    45% 100%,
+    38% 76%,
+    12% 90%,
+    22% 62%,
+    0 50%,
+    22% 38%,
+    10% 8%,
+    38% 24%
+  );
+}
+.bubble-icon.hexagon {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(18% 0, 82% 0, 100% 50%, 82% 100%, 18% 100%, 0 50%);
+}
+.bubble-icon.tag {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(22% 0, 100% 0, 100% 100%, 22% 100%, 0 50%);
+}
+.bubble-icon.banner {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 86% 50%, 100% 100%, 0 100%, 14% 50%);
+}
+
+.font-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}

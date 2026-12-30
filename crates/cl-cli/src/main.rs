@@ -2,6 +2,7 @@
 
 mod bench;
 mod commands;
+mod showcase;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -84,6 +85,8 @@ enum Cmd {
         #[arg(long, default_value_t = 60)]
         seconds: u32,
     },
+    /// Generate a 60 s project with every kind of clip, and its media, in a folder.
+    GenShowcase { dir: PathBuf },
     /// Generate a stress project (§21.3).
     GenStress {
         #[arg(long, default_value_t = 1000)]
@@ -121,6 +124,7 @@ fn main() -> Result<()> {
         Cmd::RenderFrame { project, time, out, width } => commands::render_frame(&project, &time, &out, width),
         Cmd::Export { project, preset, out, no_hw, fps } => commands::export(&project, &preset, &out, !no_hw, fps),
         Cmd::GenMedia { out, seconds } => commands::gen_media(&out, seconds),
+        Cmd::GenShowcase { dir } => showcase::generate(&dir),
         Cmd::Proxy { project, dir } => commands::proxy(&project, dir),
         Cmd::GenStress { clips, tracks, out, media } => commands::gen_stress(clips, tracks, &out, media.as_deref()),
         Cmd::Bench { which } => bench::run(which),

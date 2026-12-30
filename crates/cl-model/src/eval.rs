@@ -6,9 +6,11 @@ use crate::anim::Animatable;
 use crate::animations::{self, AnimSample};
 use crate::project::{CanvasFill, MediaKind, Project};
 use crate::props::{
-    BlendMode, ChromaKey, ColorAdjust, ColorWheels, Crop, Curves, EffectInstance, FilterInstance, HslAdjust, Mask,
-    MaskShape, TextStyle, VisualProps,
+    BlendMode, BubbleStyle, ChromaKey, ColorAdjust, ColorWheels, Crop, Curves, EffectInstance, Fill, FilterInstance,
+    HslAdjust, Mask, MaskMode, MaskShape, MaskTarget, MatteMode, ShadowStyle, ShapeKind, StrokeStyle, TextStyle, Tint,
+    VisualProps,
 };
+use crate::spans::{ActiveWord, HighlightMode, TextSpan};
 use crate::timeline::{Clip, ClipKind, Timeline, Track, TrackKind};
 use cl_core::{ClipId, Color, MediaId, Time, TrackId, Vec2};
 use serde::{Deserialize, Serialize};
@@ -71,7 +73,7 @@ pub struct EvalAdjust {
     pub wheels: ColorWheels,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EvalMask {
@@ -82,6 +84,78 @@ pub struct EvalMask {
     pub feather: f32,
     pub roundness: f32,
     pub invert: bool,
+    pub expand: f32,
+    pub mode: MaskMode,
+    /// Outline of a drawn mask, see [`Mask::path`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<Vec2>,
+    #[serde(default)]
+    pub target: MaskTarget,
+}
+
+/// A layer that decides where another one shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct EvalMatte {
+    pub mode: MatteMode,
+    /// Nothing there at this time when `None`.
+    pub layer: Option<Box<VisualLayer>>,
+}
+
+/// Decorations of stickers and shapes.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Look {
+    pub tint: Option<Tint>,
+    pub outline: Option<StrokeStyle>,
+    pub shadow: Option<ShadowStyle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ShapeSource {
+    pub shape: ShapeKind,
+    pub size: Vec2,
+    pub fill: Option<Fill>,
+    pub stroke: StrokeStyle,
+    pub corner: f32,
+    pub points: u32,
+    pub inner: f32,
+}
+
+/// A text to draw. `content` is the source text; case mapping, spans and
+/// highlight use its offsets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct TextSource {
+    pub content: String,
+    pub style: TextStyle,
+    #[serde(default)]
+    pub spans: Vec<TextSpan>,
+    pub anim: AnimSample,
+    pub bubble: Option<String>,
+    #[serde(default)]
+    pub bubble_style: BubbleStyle,
+    #[serde(default)]
+    pub highlight: Option<ActiveWord>,
+}
+
+impl TextSource {
+    pub fn new(content: impl Into<String>, style: TextStyle) -> Self {
+        Self {
+            content: content.into(),
+            style,
+            spans: Vec::new(),
+            anim: AnimSample::default(),
+            bubble: None,
+            bubble_style: BubbleStyle::default(),
+            highlight: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,20 +168,18 @@ pub enum LayerSource {
         kind: MediaKind,
         source_time: Time,
         frame_blend: bool,
+        /// Prefers computed in-between pictures.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        smooth: bool,
     },
-    #[serde(rename_all = "camelCase")]
-    Text {
-        content: String,
-        style: TextStyle,
-        anim: AnimSample,
-        bubble: Option<String>,
-    },
+    Text(TextSource),
     #[serde(rename_all = "camelCase")]
     Sticker {
         sticker_id: String,
         media: Option<MediaId>,
         time: Time,
     },
+    Shape(ShapeSource),
     Compound {
         layers: Vec<Layer>,
         background: Option<Color>,
@@ -132,8 +204,16 @@ pub struct VisualLayer {
     pub effects: Vec<EvalEffect>,
     pub filter: Option<EvalFilter>,
     pub adjust: Option<EvalAdjust>,
-    pub mask: Option<EvalMask>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub masks: Vec<EvalMask>,
     pub chroma: Option<ChromaKey>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matte: Option<EvalMatte>,
+    /// Shift of the corners tl, tr, bl, br in layer sizes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corners: Option<[Vec2; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
     /// Seconds since clip start.
     pub time_in_clip: f32,
     pub clip_duration: f32,
@@ -174,6 +254,9 @@ pub struct PostLayer {
     pub clip: ClipId,
     pub track: TrackId,
     pub kind: PostKind,
+    /// Part of the canvas it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<EvalMask>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -184,6 +267,8 @@ pub struct TransitionLayer {
     /// Eased progress 0..1.
     pub progress: f32,
     pub params: BTreeMap<String, f32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub colors: BTreeMap<String, Color>,
     pub a: Box<VisualLayer>,
     pub b: Box<VisualLayer>,
 }
@@ -208,6 +293,38 @@ pub struct FrameEval {
     pub background: CanvasFill,
     /// Bottom-to-top.
     pub layers: Vec<Layer>,
+}
+
+impl FrameEval {
+    /// Takes filters and colour adjustments out, for a "before" picture.
+    pub fn remove_color(&mut self) {
+        remove_color(&mut self.layers);
+    }
+}
+
+fn remove_color(layers: &mut Vec<Layer>) {
+    fn plain(l: &mut VisualLayer) {
+        l.filter = None;
+        l.adjust = None;
+        if let LayerSource::Compound { layers, .. } = &mut l.source {
+            remove_color(layers);
+        }
+        if let Some(m) = l.matte.as_mut().and_then(|m| m.layer.as_mut()) {
+            plain(m);
+        }
+    }
+    layers.retain_mut(|l| match l {
+        Layer::Visual(v) => {
+            plain(v);
+            true
+        }
+        Layer::Transition(t) => {
+            plain(&mut t.a);
+            plain(&mut t.b);
+            true
+        }
+        Layer::Post(p) => matches!(p.kind, PostKind::Effect { .. }),
+    });
 }
 
 fn secs(t: Time) -> f32 {
@@ -267,7 +384,15 @@ fn eval_mask(m: &Mask, t: Time) -> EvalMask {
         feather: m.feather.eval(t),
         roundness: m.roundness.eval(t),
         invert: m.invert,
+        expand: m.expand.eval(t),
+        mode: m.mode,
+        points: if m.shape == MaskShape::Path { crate::props::flatten_path(&m.path) } else { Vec::new() },
+        target: m.target,
     }
+}
+
+fn eval_effects(l: &[EffectInstance], t: Time, dur: Time) -> Vec<EvalEffect> {
+    l.iter().filter(|e| e.enabled).map(|e| eval_effect(e, t, dur)).collect()
 }
 
 /// Combined In/Out/Combo/Loop animation at clip-relative `t`.
@@ -328,8 +453,11 @@ fn visual_layer(
         effects: Vec::new(),
         filter: None,
         adjust: None,
-        mask: None,
+        masks: Vec::new(),
         chroma: None,
+        matte: None,
+        corners: vis.corner_pin.as_ref().map(|c| [&c.tl, &c.tr, &c.bl, &c.br].map(|a| a.eval(t_rel))),
+        look: None,
         time_in_clip: secs(t_rel),
         clip_duration: secs(clip.duration),
         motion: Vec::new(),
@@ -387,6 +515,18 @@ fn eval_visual_clip(p: &Project, clip: &Clip, track: &Track, t_rel: Time, depth:
 }
 
 fn eval_visual_clip_inner(p: &Project, clip: &Clip, track: &Track, t_rel: Time, depth: u8) -> Option<VisualLayer> {
+    let mut l = eval_visual_clip_flat(p, clip, track, t_rel, depth)?;
+    if let Some(v) = clip.visual().filter(|v| v.orient_to_path) {
+        let d = v.position.direction(t_rel);
+        let (x, y) = (d.x * p.settings.canvas.width as f32, d.y * p.settings.canvas.height as f32);
+        if x.hypot(y) > 1e-4 {
+            l.transform.rotation += y.atan2(x).to_degrees();
+        }
+    }
+    Some(l)
+}
+
+fn eval_visual_clip_flat(p: &Project, clip: &Clip, track: &Track, t_rel: Time, depth: u8) -> Option<VisualLayer> {
     let dur = clip.duration;
     let tc = t_rel.clamp_to(Time::ZERO, dur);
     match &clip.kind {
@@ -410,12 +550,18 @@ fn eval_visual_clip_inner(p: &Project, clip: &Clip, track: &Track, t_rel: Time, 
                 source_time = source_time.max(Time::ZERO);
             }
             let anim = eval_animation(&m.animation, tc, dur);
-            let src = LayerSource::Media { media: m.media, kind: asset.kind, source_time, frame_blend: m.frame_blend };
+            let src = LayerSource::Media {
+                media: m.media,
+                kind: asset.kind,
+                source_time,
+                frame_blend: m.frame_blend || m.smooth,
+                smooth: m.smooth,
+            };
             let mut l = visual_layer(clip, track.id, &m.visual, src, tc, anim);
-            l.effects = m.effects.iter().filter(|e| e.enabled).map(|e| eval_effect(e, tc, dur)).collect();
+            l.effects = eval_effects(&m.effects, tc, dur);
             l.filter = m.filter.as_ref().map(|f| eval_filter(f, tc));
             l.adjust = eval_adjust(&m.adjustment, tc);
-            l.mask = m.mask.as_ref().map(|mk| eval_mask(mk, tc));
+            l.masks = m.mask.iter().chain(&m.more_masks).map(|mk| eval_mask(mk, tc)).collect();
             l.chroma = m.chroma_key;
             l.stabilize = m.stabilize.filter(|s| s.enabled && asset.kind == MediaKind::Video).map(|s| EvalStab {
                 media: m.media,
@@ -428,34 +574,76 @@ fn eval_visual_clip_inner(p: &Project, clip: &Clip, track: &Track, t_rel: Time, 
         }
         ClipKind::Text(tx) => {
             let anim = eval_animation(&tx.animation, tc, dur);
-            let content = tx.style.case.apply(&tx.content);
-            let src = LayerSource::Text { content, style: tx.style.clone(), anim, bubble: tx.bubble.clone() };
+            let src = LayerSource::Text(TextSource {
+                spans: tx.spans.clone(),
+                anim,
+                bubble: tx.bubble.clone(),
+                bubble_style: tx.bubble_style,
+                ..TextSource::new(tx.content.clone(), tx.style.clone())
+            });
             let mut l = visual_layer(clip, track.id, &tx.visual, src, tc, anim);
-            l.effects = tx.effects.iter().filter(|e| e.enabled).map(|e| eval_effect(e, tc, dur)).collect();
+            l.effects = eval_effects(&tx.effects, tc, dur);
             Some(l)
         }
         ClipKind::Caption(cc) => {
-            let src = LayerSource::Text {
-                content: cc.style.case.apply(&cc.text),
-                style: cc.style.clone(),
-                anim: AnimSample::default(),
-                bubble: None,
-            };
-            Some(visual_layer(clip, track.id, &cc.visual, src, tc, AnimSample::default()))
+            let anim = eval_animation(&cc.animation, tc, dur);
+            let mut src =
+                TextSource { spans: cc.spans.clone(), anim, ..TextSource::new(cc.text.clone(), cc.style.clone()) };
+            src.style.wrap_width.get_or_insert(crate::timeline::CAPTION_WRAP);
+            src.highlight = cc.highlight.and_then(|style| {
+                let (_, w) = crate::spans::word_at(&cc.text, &cc.word_times, tc, dur)?;
+                let start = if style.mode == HighlightMode::Karaoke { 0 } else { w.start };
+                Some(ActiveWord { start, end: w.end, style })
+            });
+            Some(visual_layer(clip, track.id, &cc.visual, LayerSource::Text(src), tc, anim))
         }
         ClipKind::Sticker(s) => {
             let anim = eval_animation(&s.animation, tc, dur);
             let src = LayerSource::Sticker { sticker_id: s.sticker_id.clone(), media: s.media, time: tc };
-            Some(visual_layer(clip, track.id, &s.visual, src, tc, anim))
+            let mut l = visual_layer(clip, track.id, &s.visual, src, tc, anim);
+            l.effects = eval_effects(&s.effects, tc, dur);
+            let look = Look {
+                tint: s.tint.filter(|t| t.amount > 0.0),
+                outline: s.outline.filter(|o| o.enabled && o.width > 0.0),
+                shadow: s.shadow.filter(|x| x.enabled && x.opacity > 0.0),
+            };
+            l.look = (look != Look::default()).then_some(look);
+            Some(l)
+        }
+        ClipKind::Shape(s) => {
+            let anim = eval_animation(&s.animation, tc, dur);
+            let src = LayerSource::Shape(ShapeSource {
+                shape: s.shape,
+                size: s.size,
+                fill: s.fill.clone(),
+                stroke: s.stroke,
+                corner: s.corner,
+                points: s.points,
+                inner: s.inner,
+            });
+            let mut l = visual_layer(clip, track.id, &s.visual, src, tc, anim);
+            l.effects = eval_effects(&s.effects, tc, dur);
+            l.masks = s.mask.iter().map(|m| eval_mask(m, tc)).collect();
+            l.look = s
+                .shadow
+                .filter(|x| x.enabled && x.opacity > 0.0)
+                .map(|x| Look { shadow: Some(x), ..Default::default() });
+            Some(l)
         }
         ClipKind::Compound(cc) => {
             if depth > 8 {
                 return None;
             }
-            let inner_t = cc.source_in + tc;
+            let inner_t = cc.inner_time(tc);
             let layers = eval_timeline(p, &cc.timeline, inner_t, depth + 1);
             let src = LayerSource::Compound { layers, background: None };
-            Some(visual_layer(clip, track.id, &cc.visual, src, tc, AnimSample::default()))
+            let anim = eval_animation(&cc.animation, tc, dur);
+            let mut l = visual_layer(clip, track.id, &cc.visual, src, tc, anim);
+            l.effects = eval_effects(&cc.effects, tc, dur);
+            l.filter = cc.filter.as_ref().map(|f| eval_filter(f, tc));
+            l.adjust = eval_adjust(&cc.adjustment, tc);
+            l.masks = cc.mask.iter().map(|m| eval_mask(m, tc)).collect();
+            Some(l)
         }
         ClipKind::Effect(_) | ClipKind::Filter(_) | ClipKind::Adjustment(_) => None,
     }
@@ -472,6 +660,7 @@ fn eval_track(p: &Project, track: &Track, t: Time, depth: u8, out: &mut Vec<Laye
                     clip: clip.id,
                     track: track.id,
                     kind: PostKind::Effect { effect: eval_effect(&e.effect, rel, clip.duration) },
+                    mask: None,
                 }));
             }
             return;
@@ -482,19 +671,23 @@ fn eval_track(p: &Project, track: &Track, t: Time, depth: u8, out: &mut Vec<Laye
                     clip: clip.id,
                     track: track.id,
                     kind: PostKind::Filter { filter: eval_filter(&f.filter, t - clip.start) },
+                    mask: None,
                 }));
             }
             return;
         }
         ClipKind::Adjustment(a) => {
-            if clip.enabled
-                && let Some(adj) = eval_adjust(&a.adjustment, t - clip.start)
-            {
-                out.push(Layer::Post(PostLayer {
-                    clip: clip.id,
-                    track: track.id,
-                    kind: PostKind::Adjust { adjust: Box::new(adj) },
-                }));
+            if clip.enabled {
+                let rel = t - clip.start;
+                let mask = a.mask.as_ref().map(|m| eval_mask(m, rel));
+                let adj = eval_adjust(&a.adjustment, rel).map(|a| PostKind::Adjust { adjust: Box::new(a) });
+                let fx = eval_effects(&a.effects, rel, clip.duration);
+                let fx = fx.into_iter().map(|effect| PostKind::Effect { effect });
+                out.extend(
+                    adj.into_iter().chain(fx).map(|kind| {
+                        Layer::Post(PostLayer { clip: clip.id, track: track.id, kind, mask: mask.clone() })
+                    }),
+                );
             }
             return;
         }
@@ -505,27 +698,23 @@ fn eval_track(p: &Project, track: &Track, t: Time, depth: u8, out: &mut Vec<Laye
         let prev = &track.clips[ci - 1];
         if let Some(tr) = &prev.transition_out
             && prev.end() == clip.start
+            && t < tr.window(clip.start).1
         {
-            let half = Time(tr.duration.0 / 2);
-            if t < clip.start + (tr.duration - half) {
-                if let Some(l) = transition_layer(p, track, prev, clip, tr, t, depth) {
-                    out.push(l);
-                }
-                return;
+            if let Some(l) = transition_layer(p, track, prev, clip, tr, t, depth) {
+                out.push(l);
             }
+            return;
         }
     }
     if let Some(tr) = &clip.transition_out
         && let Some(next) = track.clips.get(ci + 1)
         && next.start == clip.end()
+        && t >= tr.window(clip.end()).0
     {
-        let half = Time(tr.duration.0 / 2);
-        if t >= clip.end() - half {
-            if let Some(l) = transition_layer(p, track, clip, next, tr, t, depth) {
-                out.push(l);
-            }
-            return;
+        if let Some(l) = transition_layer(p, track, clip, next, tr, t, depth) {
+            out.push(l);
         }
+        return;
     }
     if !clip.enabled {
         return;
@@ -544,8 +733,7 @@ fn transition_layer(
     t: Time,
     depth: u8,
 ) -> Option<Layer> {
-    let half = Time(tr.duration.0 / 2);
-    let start = a.end() - half;
+    let start = tr.window(a.end()).0;
     let lin = if tr.duration > Time::ZERO {
         ((t - start).0 as f64 / tr.duration.0 as f64).clamp(0.0, 1.0) as f32
     } else {
@@ -558,6 +746,7 @@ fn transition_layer(
             kind_id: tr.kind_id.clone(),
             progress: tr.ease.apply(lin),
             params: tr.params.clone(),
+            colors: tr.colors.clone(),
             a: Box::new(la),
             b: Box::new(lb),
         })),
@@ -569,13 +758,46 @@ fn transition_layer(
 /// Evaluates a (possibly nested) timeline into bottom-to-top layers.
 pub fn eval_timeline(p: &Project, tl: &Timeline, t: Time, depth: u8) -> Vec<Layer> {
     let mut out = Vec::new();
-    for track in tl.tracks.iter().rev() {
+    // A track used as a matte is not drawn itself.
+    let mut used = None;
+    for (i, track) in tl.tracks.iter().enumerate().rev() {
         if track.hidden || track.kind == TrackKind::Audio {
             continue;
         }
-        eval_track(p, track, t, depth, &mut out);
+        let from = out.len();
+        if used != Some(i) {
+            eval_track(p, track, t, depth, &mut out);
+        }
+        for l in &mut out[from..] {
+            let mut take = |l: &mut VisualLayer| {
+                let clip = track.clips.iter().find(|c| c.id == l.clip);
+                let (Some(mode), Some(above)) = (clip.and_then(|c| c.visual()?.matte), i.checked_sub(1)) else {
+                    return;
+                };
+                used = Some(above);
+                let above = &tl.tracks[above];
+                let clip = above.clip_at(t).map(|c| &above.clips[c]).filter(|c| c.enabled);
+                let layer = clip.and_then(|c| eval_visual_clip(p, c, above, t - c.start, depth)).map(Box::new);
+                l.matte = Some(EvalMatte { mode, layer });
+            };
+            match l {
+                Layer::Visual(l) => take(l),
+                Layer::Transition(tr) => {
+                    take(&mut tr.a);
+                    take(&mut tr.b);
+                }
+                Layer::Post(_) => {}
+            }
+        }
     }
     out
+}
+
+/// What fills the canvas behind the layers at time `t`.
+fn background(p: &Project, t: Time) -> CanvasFill {
+    let main = p.timeline.main_index().map(|i| &p.timeline.tracks[i]);
+    main.and_then(|m| m.clips[m.clip_at(t)?].visual()?.canvas_fill.clone())
+        .unwrap_or_else(|| p.settings.background.clone())
 }
 
 /// Evaluates the project at time `t`.
@@ -584,7 +806,7 @@ pub fn evaluate(p: &Project, t: Time) -> FrameEval {
         time: t,
         width: p.settings.canvas.width,
         height: p.settings.canvas.height,
-        background: p.settings.background.clone(),
+        background: background(p, t),
         layers: eval_timeline(p, &p.timeline, t, 0),
     }
 }
@@ -647,6 +869,10 @@ mod tests {
             content_hash: "h".into(),
             status: Default::default(),
             proxy: Default::default(),
+            bin: None,
+            label: None,
+            marks: None,
+            subclips: Vec::new(),
         }
     }
 
@@ -658,7 +884,16 @@ mod tests {
         let c1 = Clip::from_media(&a, Time::ZERO);
         let c2 = Clip::from_media(&a, Time::ZERO);
         let (id1, id2) = (c1.id, c2.id);
-        apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c1, c2] }).unwrap();
+        apply(
+            &mut p,
+            &Command::InsertClips {
+                at: Time::ZERO,
+                track: TrackTarget::Main,
+                clips: vec![c1, c2],
+                mode: Default::default(),
+            },
+        )
+        .unwrap();
         let mut txt = Clip::new(
             "t",
             Time::from_secs(1),
@@ -666,12 +901,20 @@ mod tests {
             ClipKind::Text(crate::timeline::TextClip::new("hi")),
         );
         txt.id = cl_core::ClipId::new();
-        apply(&mut p, &Command::InsertClips { at: Time::from_secs(1), track: TrackTarget::Auto, clips: vec![txt] })
-            .unwrap();
+        apply(
+            &mut p,
+            &Command::InsertClips {
+                at: Time::from_secs(1),
+                track: TrackTarget::Auto,
+                clips: vec![txt],
+                mode: Default::default(),
+            },
+        )
+        .unwrap();
         let f = evaluate(&p, Time::from_secs(2));
         assert_eq!(f.layers.len(), 2);
         assert!(matches!(&f.layers[0], Layer::Visual(VisualLayer { source: LayerSource::Media { .. }, .. })));
-        assert!(matches!(&f.layers[1], Layer::Visual(VisualLayer { source: LayerSource::Text { .. }, .. })));
+        assert!(matches!(&f.layers[1], Layer::Visual(VisualLayer { source: LayerSource::Text(_), .. })));
 
         apply(
             &mut p,
@@ -702,7 +945,16 @@ mod tests {
         if let Some(m) = c.media_mut() {
             m.animation.in_ = Some(AnimRef { preset_id: "fade".into(), duration: Time::from_secs(1) });
         }
-        apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![c] }).unwrap();
+        apply(
+            &mut p,
+            &Command::InsertClips {
+                at: Time::ZERO,
+                track: TrackTarget::Main,
+                clips: vec![c],
+                mode: Default::default(),
+            },
+        )
+        .unwrap();
         let f = evaluate(&p, Time::ZERO);
         let Layer::Visual(l) = &f.layers[0] else { panic!("visual") };
         assert_eq!(l.opacity, 0.0);

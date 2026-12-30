@@ -35,6 +35,33 @@ impl Biquad {
         Self::from(f32::midpoint(1.0, c), -(1.0 + c), f32::midpoint(1.0, c), 1.0 + a, -2.0 * c, 1.0 - a)
     }
 
+    /// Boost or cut around `f`.
+    pub fn peaking(rate: f32, f: f32, q: f32, gain_db: f32) -> Self {
+        if gain_db.abs() < 0.01 {
+            return Self::identity();
+        }
+        let w = 2.0 * PI * f / rate;
+        let (s, c) = w.sin_cos();
+        let a = s / (2.0 * q);
+        let g = 10f32.powf(gain_db / 40.0);
+        Self::from(1.0 + a * g, -2.0 * c, 1.0 - a * g, 1.0 + a / g, -2.0 * c, 1.0 - a / g)
+    }
+
+    pub fn identity() -> Self {
+        Self { b0: 1.0, ..Self::default() }
+    }
+
+    pub fn is_identity(&self) -> bool {
+        let still = [self.y1, self.y2].iter().all(|v| v.abs() < 1e-9);
+        still && [self.b1, self.b2, self.a1, self.a2].iter().all(|v| *v == 0.0) && (self.b0 - 1.0).abs() < f32::EPSILON
+    }
+
+    /// Takes the shape of `other`, keeping what is in the filter.
+    pub fn retune(&mut self, other: &Self) {
+        let (x1, x2, y1, y2) = (self.x1, self.x2, self.y1, self.y2);
+        *self = Self { x1, x2, y1, y2, ..*other };
+    }
+
     pub fn process(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
         self.x2 = self.x1;
@@ -140,8 +167,8 @@ impl Freeverb {
                     .map(|t| Comb {
                         d: Delay::new(((t + spread) as f32 * k) as usize),
                         filt: 0.0,
-                        fb: 0.7 + room * 0.28,
-                        damp: damp * 0.4,
+                        fb: 0.7 + room.clamp(0.0, 1.0) * 0.28,
+                        damp: damp.clamp(0.0, 1.0) * 0.4,
                     })
                     .collect(),
                 all_t.iter().map(|t| Allpass { d: Delay::new(((t + spread) as f32 * k) as usize) }).collect(),
@@ -150,6 +177,14 @@ impl Freeverb {
         let (c0, a0) = mk(0);
         let (c1, a1) = mk(23);
         Self { combs: [c0, c1], alls: [a0, a1], wet }
+    }
+
+    pub fn set(&mut self, room: f32, damp: f32, wet: f32) {
+        self.wet = wet;
+        for c in self.combs.iter_mut().flatten() {
+            c.fb = 0.7 + room.clamp(0.0, 1.0) * 0.28;
+            c.damp = damp.clamp(0.0, 1.0) * 0.4;
+        }
     }
 
     pub fn process(&mut self, l: f32, r: f32) -> (f32, f32) {

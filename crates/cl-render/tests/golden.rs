@@ -91,6 +91,8 @@ fn solid(w: u32, h: u32, c: [u8; 3], key: u64) -> SourceFrame {
     SourceFrame { key, width: w, height: h, data: SourceData::Rgba8 { data } }
 }
 
+const NEXT: Time = Time(i64::MAX);
+
 struct Synth {
     frames: HashMap<MediaId, Arc<SourceFrame>>,
 }
@@ -100,7 +102,12 @@ impl FrameProvider for Synth {
         None
     }
     fn video_frame(&self, req: &FrameRequest) -> Option<Arc<SourceFrame>> {
-        self.frames.get(&req.media).cloned()
+        // Halfway to the next picture: that one is the image.
+        let media = if req.time == NEXT { MediaId::from_u128(2) } else { req.media };
+        self.frames.get(&media).cloned()
+    }
+    fn next_frame(&self, _req: &FrameRequest) -> Option<(Time, f32)> {
+        Some((NEXT, 0.5))
     }
     fn source_size(&self, media: MediaId) -> Option<(u32, u32)> {
         self.frames.get(&media).map(|f| (f.width, f.height))
@@ -167,6 +174,10 @@ fn asset(id: MediaId, kind: MediaKind, w: u32, h: u32) -> MediaAsset {
         content_hash: "s".into(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     }
 }
 
@@ -192,7 +203,7 @@ fn base_scene() -> (Scene, MediaId, MediaId) {
 fn add(p: &mut Project, clip: Clip, target: TrackTarget) -> cl_core::ClipId {
     let id = clip.id;
     let at = clip.start;
-    apply(p, &Command::InsertClips { at, track: target, clips: vec![clip] }).expect("insert");
+    apply(p, &Command::InsertClips { at, track: target, clips: vec![clip], mode: Default::default() }).expect("insert");
     id
 }
 
@@ -531,4 +542,289 @@ fn dropped_or_cancelled_pending_readback_reuses_staging_buffers() {
         let bytes = pending.wait(r.context()).expect("staging buffer should map cleanly");
         assert_eq!(bytes.len(), expected_len);
     }
+}
+
+fn shape(kind: ShapeKind, color: &str, at: (f32, f32)) -> Clip {
+    let mut s = ShapeClip::new(kind);
+    s.fill = Some(Fill::Solid { color: Color::from_hex(color).unwrap_or_default() });
+    s.visual.position = Animatable::constant(Vec2::new(at.0, at.1));
+    Clip::new("s", Time::ZERO, Time::from_secs(5), ClipKind::Shape(s))
+}
+
+fn on_top(p: &mut Project, clip: Clip) {
+    let id = p.timeline.tracks[0].id;
+    add(p, clip, TrackTarget::NewAbove { id });
+}
+
+const GREY: [u8; 3] = [0x80, 0x80, 0x80];
+
+fn on_grey() -> Scene {
+    let (mut s, ..) = base_scene();
+    s.project.settings.background = CanvasFill::Color { color: Color::from_hex("#808080").unwrap_or_default() };
+    s
+}
+
+#[test]
+fn shapes_have_their_form() {
+    let mut s = on_grey();
+    let kinds = [
+        ShapeKind::Rectangle,
+        ShapeKind::Ellipse,
+        ShapeKind::Triangle,
+        ShapeKind::Polygon,
+        ShapeKind::Star,
+        ShapeKind::Heart,
+        ShapeKind::Line,
+        ShapeKind::Arrow,
+    ];
+    for (i, k) in kinds.into_iter().enumerate() {
+        let at = (-0.72 + 0.48 * (i % 4) as f32, if i < 4 { -0.45 } else { 0.45 });
+        on_top(&mut s.project, shape(k, "#ff0000", at));
+    }
+    let img = need_gpu!(render(&s, Time::ZERO));
+    // 320 reference px = 53 px in the picture, centred on these points.
+    let mid = |i: u32| (45 + 77 * (i % 4), if i < 4 { 49 } else { 131 });
+    for i in 0..8 {
+        let (x, y) = mid(i);
+        assert!(close(px(&img, x, y), [255, 0, 0], 3), "{i}: {:?}", px(&img, x, y));
+    }
+    // Only the rectangle reaches into the corners of its box.
+    for i in 0..8 {
+        let (x, y) = mid(i);
+        assert_eq!(close(px(&img, x - 24, y - 24), GREY, 3), i != 0, "{i}: {:?}", px(&img, x - 24, y - 24));
+    }
+    // The triangle points up, the arrow right, the star has a tip on top.
+    let (x, y) = mid(2);
+    assert!(close(px(&img, x - 21, y + 23), [255, 0, 0], 3) && close(px(&img, x - 21, y - 15), GREY, 3));
+    let (x, y) = mid(4);
+    assert!(close(px(&img, x, y - 22), [255, 0, 0], 3) && close(px(&img, x, y + 22), GREY, 3));
+    check_golden("shapes", &img);
+}
+
+#[test]
+fn stickers_get_outline_shadow_and_tint() {
+    let mut s = on_grey();
+    let red = MediaId::from_u128(2);
+    let mut c = StickerClip::new("x");
+    c.media = Some(red);
+    c.visual.scale = Animatable::constant(Vec2::ONE);
+    c.tint = Some(Tint { color: Color::from_hex("#00ff00").unwrap_or_default(), amount: 1.0 });
+    c.outline = Some(StrokeStyle { enabled: true, color: Color::WHITE, width: 24.0 });
+    c.shadow =
+        Some(ShadowStyle { enabled: true, color: Color::BLACK, opacity: 1.0, blur: 0.0, distance: 60.0, angle: 0.0 });
+    on_top(&mut s.project, Clip::new("s", Time::ZERO, Time::from_secs(5), ClipKind::Sticker(c)));
+    let img = need_gpu!(render(&s, Time::ZERO));
+    check_golden("sticker_look", &img);
+    // The square is 72 px wide with a clear border of 2: x = 126 .. 194.
+    assert!(close(px(&img, 160, 90), [0, 255, 0], 3), "{:?}", px(&img, 160, 90));
+    assert!(close(px(&img, 196, 90), [255, 255, 255], 3), "{:?}", px(&img, 196, 90));
+    assert!(close(px(&img, 203, 90), [0, 0, 0], 3), "{:?}", px(&img, 203, 90));
+    assert!(close(px(&img, 215, 90), GREY, 3) && close(px(&img, 119, 90), GREY, 3));
+}
+
+#[test]
+fn a_matte_shows_the_layer_below_through_the_one_above() {
+    for (mode, inside, outside) in [
+        (MatteMode::Alpha, true, false),
+        (MatteMode::AlphaInverted, false, true),
+        (MatteMode::Luma, true, false),
+        (MatteMode::LumaInverted, false, true),
+    ] {
+        let mut s = on_grey();
+        let mut below = shape(ShapeKind::Rectangle, "#0000ff", (0.0, 0.0));
+        let above = shape(ShapeKind::Ellipse, "#ffffff", (0.0, 0.0));
+        if let Some(v) = below.visual_mut() {
+            v.scale = Animatable::constant(Vec2::splat(2.0));
+            v.matte = Some(mode);
+        }
+        on_top(&mut s.project, below);
+        on_top(&mut s.project, above);
+        let img = need_gpu!(render(&s, Time::ZERO));
+        check_golden(&format!("matte_{mode:?}"), &img);
+        assert_eq!(close(px(&img, 160, 90), [0, 0, 255], 3), inside, "{mode:?} {:?}", px(&img, 160, 90));
+        assert_eq!(close(px(&img, 160, 50), [0, 0, 255], 3), outside, "{mode:?} {:?}", px(&img, 160, 50));
+        assert!(!close(px(&img, 160, 90), [255, 255, 255], 10), "the matte itself is not drawn");
+    }
+}
+
+#[test]
+fn masks_combine_and_can_be_drawn() {
+    let (mut s, bars_id, _) = base_scene();
+    let mut c = media_clip(bars_id, 0, 5);
+    if let Some(m) = c.media_mut() {
+        let mut path = Mask::new(MaskShape::Path);
+        path.size = Animatable::constant(Vec2::ONE);
+        path.feather = Animatable::constant(0.0);
+        let p = |x: f32, y: f32| PathPoint { point: Vec2::new(x, y), tangent_in: Vec2::ZERO, tangent_out: Vec2::ZERO };
+        path.path = vec![p(-0.8, -0.4), p(0.8, -0.4), p(0.8, 0.4), p(-0.8, 0.4)];
+        let mut hole = Mask::new(MaskShape::Circle);
+        hole.size = Animatable::constant(Vec2::splat(0.2));
+        hole.feather = Animatable::constant(0.0);
+        hole.mode = MaskMode::Subtract;
+        m.mask = Some(path);
+        m.more_masks = vec![hole];
+    }
+    add(&mut s.project, c, TrackTarget::Main);
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("masks_path_subtract", &img);
+    assert!(close(px(&img, 60, 40), [191, 191, 0], 5), "inside the outline {:?}", px(&img, 60, 40));
+    assert!(close(px(&img, 5, 90), [0, 0, 0], 2) && close(px(&img, 60, 8), [0, 0, 0], 2), "outside");
+    assert!(close(px(&img, 165, 90), [0, 0, 0], 2), "cut out {:?}", px(&img, 165, 90));
+}
+
+#[test]
+fn a_masked_adjustment_changes_only_its_part() {
+    let (mut s, bars_id, _) = base_scene();
+    add(&mut s.project, media_clip(bars_id, 0, 5), TrackTarget::Main);
+    let mut mask = Mask::new(MaskShape::Rectangle);
+    mask.center = Animatable::constant(Vec2::new(-1.0, 0.0));
+    mask.size = Animatable::constant(Vec2::new(1.0, 2.0));
+    mask.feather = Animatable::constant(0.0);
+    let a = AdjustmentClip {
+        adjustment: ColorAdjust::default(),
+        effects: vec![EffectInstance::new("test.invert")],
+        mask: Some(mask),
+    };
+    let c = Clip::new("a", Time::ZERO, Time::from_secs(5), ClipKind::Adjustment(a));
+    add(&mut s.project, c, TrackTarget::Auto);
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("masked_adjustment", &img);
+    assert!(close(px(&img, 60, 40), [64, 64, 255], 5), "{:?}", px(&img, 60, 40));
+    assert!(close(px(&img, 140, 40), [0, 191, 0], 5), "{:?}", px(&img, 140, 40));
+}
+
+#[test]
+fn corners_can_be_pinned_and_pictures_straightened() {
+    let mut s = on_grey();
+    let mut c = shape(ShapeKind::Rectangle, "#ff0000", (0.0, 0.0));
+    if let ClipKind::Shape(sh) = &mut c.kind {
+        sh.size = Vec2::splat(600.0);
+        // The top edge shrinks to a third around its middle.
+        sh.visual.corner_pin = Some(CornerPin {
+            tl: Animatable::constant(Vec2::new(1.0 / 3.0, 0.0)),
+            tr: Animatable::constant(Vec2::new(-1.0 / 3.0, 0.0)),
+            ..CornerPin::default()
+        });
+    }
+    on_top(&mut s.project, c);
+    let img = need_gpu!(render(&s, Time::ZERO));
+    check_golden("corner_pin", &img);
+    // 100 px square around the centre.
+    assert!(close(px(&img, 115, 135), [255, 0, 0], 3) && close(px(&img, 160, 45), [255, 0, 0], 3));
+    assert!(close(px(&img, 125, 45), GREY, 3) && close(px(&img, 195, 45), GREY, 3));
+
+    let (mut s, bars_id, _) = base_scene();
+    let mut c = media_clip(bars_id, 0, 5);
+    if let Some(v) = c.visual_mut() {
+        v.crop.rect = cl_core::Rect { x: 0.3, y: 0.3, w: 0.4, h: 0.4 };
+        v.crop.rotation = 90.0;
+    }
+    add(&mut s.project, c, TrackTarget::Main);
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("straighten", &img);
+    // Vertical bars now lie across: along a row the color stays the same.
+    let (a, b) = (px(&img, 80, 40), px(&img, 280, 40));
+    assert!(close(a, [b[0], b[1], b[2]], 6), "{a:?} {b:?}");
+    assert!(!close(px(&img, 160, 20), [px(&img, 160, 160)[0], px(&img, 160, 160)[1], px(&img, 160, 160)[2]], 30));
+}
+
+#[test]
+fn every_layer_has_its_own_curves() {
+    let mut s = on_grey();
+    let bars_id = MediaId::from_u128(1);
+    for (at, y) in [(-0.5, 1.0), (0.5, 0.0)] {
+        let mut c = media_clip(bars_id, 0, 5);
+        if let Some(m) = c.media_mut() {
+            m.visual.scale = Animatable::constant(Vec2::splat(0.4));
+            m.visual.position = Animatable::constant(Vec2::new(at, 0.0));
+            m.adjustment.curves.luma = vec![Vec2::new(0.0, y), Vec2::new(1.0, y)];
+        }
+        on_top(&mut s.project, c);
+    }
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("curves", &img);
+    // White bars: one raised to full brightness, the other pulled to black.
+    assert!(px(&img, 22, 80)[0] > 240, "{:?}", px(&img, 22, 80));
+    assert!(px(&img, 182, 80)[0] < 15, "{:?}", px(&img, 182, 80));
+}
+
+#[test]
+fn canvas_fills_and_compounds() {
+    let (mut s, _, red) = base_scene();
+    s.project.settings.background = CanvasFill::Image { media: red };
+    let img = need_gpu!(render(&s, Time::ZERO));
+    check_golden("canvas_image", &img);
+    assert!(close(px(&img, 20, 90), [230, 40, 30], 4), "{:?}", px(&img, 20, 90));
+    let (from, to) = (Color::from_hex("#000000").unwrap_or_default(), Color::from_hex("#ffffff").unwrap_or_default());
+    s.project.settings.background = CanvasFill::Gradient { from, to, angle: 0.0 };
+    let img = need_gpu!(render(&s, Time::ZERO));
+    check_golden("canvas_gradient", &img);
+    assert!(px(&img, 4, 90)[0] < 10 && px(&img, 315, 90)[0] > 245);
+    assert!((i32::from(px(&img, 160, 90)[0]) - 128).abs() < 6, "{:?}", px(&img, 160, 90));
+
+    // A compound clip shrunk to a quarter with an effect of its own.
+    let mut s = on_grey();
+    let id = add(&mut s.project, media_clip(MediaId::from_u128(1), 0, 4), TrackTarget::Main);
+    apply(&mut s.project, &Command::CreateCompound { ids: vec![id] }).expect("compound");
+    let main = s.project.timeline.main_index().expect("main");
+    if let ClipKind::Compound(c) = &mut s.project.timeline.tracks[main].clips[0].kind {
+        c.visual.scale = Animatable::constant(Vec2::splat(0.25));
+        c.effects.push(EffectInstance::new("test.invert"));
+    }
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("compound_effect", &img);
+    assert!(close(px(&img, 20, 20), GREY, 2));
+    // Yellow bar, inverted.
+    assert!(close(px(&img, 135, 80), [64, 64, 255], 6), "{:?}", px(&img, 135, 80));
+}
+
+#[test]
+fn masks_can_limit_effects_or_colour() {
+    let half = |target| {
+        let mut m = Mask::new(MaskShape::Rectangle);
+        m.center = Animatable::constant(Vec2::new(-1.0, 0.0));
+        m.size = Animatable::constant(Vec2::new(1.0, 2.0));
+        m.feather = Animatable::constant(0.0);
+        m.target = target;
+        m
+    };
+    let (mut s, bars_id, _) = base_scene();
+    let mut c = media_clip(bars_id, 0, 5);
+    if let Some(m) = c.media_mut() {
+        m.effects.push(EffectInstance::new("test.invert"));
+        m.adjustment.saturation = Animatable::constant(-100.0);
+        m.mask = Some(half(MaskTarget::Effects));
+    }
+    let id = add(&mut s.project, c, TrackTarget::Main);
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("mask_effects", &img);
+    let (left, right) = (px(&img, 60, 40), px(&img, 140, 40));
+    // All of it is grey, the left half also inverted.
+    assert!(left[0].abs_diff(left[2]) < 4 && right[0].abs_diff(right[2]) < 4, "{left:?} {right:?}");
+    assert!(left[0] < 110 && right[0] > 110, "{left:?} {right:?}");
+
+    if let Some(m) = s.project.timeline.clip_mut(id).and_then(Clip::media_mut) {
+        m.effects.clear();
+        m.mask = Some(half(MaskTarget::Color));
+    }
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("mask_color", &img);
+    let (left, right) = (px(&img, 60, 40), px(&img, 140, 40));
+    assert!(left[0].abs_diff(left[2]) < 4, "{left:?}");
+    assert!(close(right, [0, 191, 0], 4), "{right:?}");
+}
+
+#[test]
+fn frames_can_be_blended() {
+    let (mut s, bars_id, _) = base_scene();
+    let mut c = media_clip(bars_id, 0, 5);
+    if let Some(m) = c.media_mut() {
+        m.frame_blend = true;
+    }
+    add(&mut s.project, c, TrackTarget::Main);
+    let img = need_gpu!(render(&s, Time::from_secs(1)));
+    check_golden("frame_blend", &img);
+    // Half of the green bar and half of red (230, 40, 30), in linear light.
+    let p = px(&img, 140, 40);
+    assert!(close(p, [171, 141, 21], 5), "{p:?}");
 }

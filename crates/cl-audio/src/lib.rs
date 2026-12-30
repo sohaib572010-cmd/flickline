@@ -5,6 +5,7 @@ pub mod denoise;
 #[cfg(feature = "output")]
 pub mod device;
 pub mod dsp;
+pub mod fx;
 pub mod loudness;
 pub mod mixer;
 pub mod output;

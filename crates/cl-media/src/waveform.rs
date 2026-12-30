@@ -1,5 +1,6 @@
-//! Waveform peaks (§10.6): min/max `i8` pairs per 256 samples (level 0),
-//! then ×4 reductions per level.
+//! Waveforms for the timeline (§10.6): for every 256 samples at 48 kHz six
+//! bytes, lowest, highest and mean level (RMS) of the left side, then of the
+//! right side, each as `i8`.
 
 use crate::cli::ffmpeg;
 use crate::{MediaError, Result};
@@ -7,99 +8,66 @@ use std::io::Read;
 use std::path::Path;
 use std::process::Stdio;
 
-pub const BASE_BLOCK: usize = 256;
+pub const BLOCK: usize = 256;
 pub const RATE: u32 = 48_000;
+/// Bytes per block.
+pub const STRIDE: usize = 6;
 
-/// Peak pyramid; `levels[0]` has one (min, max) pair per 256 samples.
-#[derive(Debug, Clone, Default)]
-pub struct Peaks {
-    pub levels: Vec<Vec<i8>>,
+fn q(v: f32) -> u8 {
+    ((v.clamp(-1.0, 1.0) * 127.0).round() as i8).to_ne_bytes()[0]
 }
 
-fn q(v: f32) -> i8 {
-    (v.clamp(-1.0, 1.0) * 127.0).round() as i8
-}
-
-/// Builds level 0 from mono samples, then the ×4 pyramid.
-pub fn from_samples(samples: &[f32]) -> Peaks {
-    let mut l0 = Vec::with_capacity(samples.len() / BASE_BLOCK * 2 + 2);
-    for block in samples.chunks(BASE_BLOCK) {
-        let (mut mn, mut mx) = (f32::MAX, f32::MIN);
-        for &s in block {
-            mn = mn.min(s);
-            mx = mx.max(s);
+fn put(block: &[[f32; 2]], out: &mut Vec<u8>) {
+    for side in 0..2 {
+        let (mut lo, mut hi, mut sum) = (0.0f32, 0.0f32, 0.0f32);
+        for f in block {
+            let v = f[side];
+            lo = lo.min(v);
+            hi = hi.max(v);
+            sum += v * v;
         }
-        l0.push(q(mn));
-        l0.push(q(mx));
+        out.extend_from_slice(&[q(lo), q(hi), q((sum / block.len().max(1) as f32).sqrt())]);
     }
-    pyramid(l0)
 }
 
-fn pyramid(l0: Vec<i8>) -> Peaks {
-    let mut levels = vec![l0];
-    while levels.last().is_some_and(|l| l.len() > 2 * 64) {
-        let prev = levels.last().map_or_default(Vec::as_slice);
-        let mut next = Vec::with_capacity(prev.len() / 4 + 2);
-        for chunk in prev.chunks(8) {
-            let mn = chunk.iter().step_by(2).copied().min().unwrap_or(0);
-            let mx = chunk.iter().skip(1).step_by(2).copied().max().unwrap_or(0);
-            next.push(mn);
-            next.push(mx);
-        }
-        levels.push(next);
-        if levels.len() >= 8 {
-            break;
-        }
-    }
-    Peaks { levels }
+/// The waveform of stereo frames at 48 kHz.
+pub fn from_frames(frames: &[[f32; 2]]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(frames.len().div_ceil(BLOCK) * STRIDE);
+    frames.chunks(BLOCK).for_each(|b| put(b, &mut out));
+    out
 }
 
-/// Streams the file's audio (mono, 48 kHz) through ffmpeg and builds peaks.
-pub fn generate(path: &Path) -> Result<Peaks> {
+/// Decodes the file's sound with ffmpeg and measures it as it comes in.
+pub fn generate(path: &Path) -> Result<Vec<u8>> {
     let mut c = ffmpeg();
-    c.arg("-i").arg(path).args(["-vn", "-sn", "-ac", "1", "-ar"]).arg(RATE.to_string()).args(["-f", "f32le", "pipe:1"]);
+    c.arg("-i").arg(path).args(["-vn", "-sn", "-ac", "2", "-ar"]).arg(RATE.to_string()).args(["-f", "f32le", "pipe:1"]);
     c.stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = c.spawn().map_err(|e| MediaError::Tool(e.to_string()))?;
     let mut so = child.stdout.take().ok_or_else(|| MediaError::Decode("no stdout".into()))?;
-    let mut buf = vec![0u8; BASE_BLOCK * 4 * 256];
-    let mut carry: Vec<f32> = Vec::new();
-    let mut l0 = Vec::new();
+    let mut buf = vec![0u8; BLOCK * 8 * 64];
+    let mut out = Vec::new();
     loop {
-        let n = so.read(&mut buf)?;
-        if n == 0 {
+        // Whole blocks, except at the end.
+        let mut n = 0;
+        while n < buf.len() {
+            match so.read(&mut buf[n..])? {
+                0 => break,
+                k => n += k,
+            }
+        }
+        let frames: Vec<[f32; 2]> = buf[..n]
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| [f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])])
+            .collect();
+        out.extend(from_frames(&frames));
+        if n < buf.len() {
             break;
         }
-        carry.extend(buf[..n - n % 4].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
-        let whole = carry.len() / BASE_BLOCK * BASE_BLOCK;
-        for block in carry[..whole].chunks(BASE_BLOCK) {
-            let (mut mn, mut mx) = (f32::MAX, f32::MIN);
-            for &s in block {
-                mn = mn.min(s);
-                mx = mx.max(s);
-            }
-            l0.push(q(mn));
-            l0.push(q(mx));
-        }
-        carry.drain(..whole);
-    }
-    if !carry.is_empty() {
-        let mn = carry.iter().copied().fold(f32::MAX, f32::min);
-        let mx = carry.iter().copied().fold(f32::MIN, f32::max);
-        l0.push(q(mn));
-        l0.push(q(mx));
     }
     let _ = child.wait();
-    Ok(pyramid(l0))
-}
-
-/// Writes `level{n}.bin` files (raw i8 pairs) into `dir`.
-pub fn write(dir: &Path, p: &Peaks) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
-    for (i, l) in p.levels.iter().enumerate() {
-        let bytes: Vec<u8> = l.iter().map(|v| v.to_ne_bytes()[0]).collect();
-        std::fs::write(dir.join(format!("level{i}.bin")), bytes)?;
-    }
-    Ok(())
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -107,11 +75,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn peaks_pyramid() {
-        let samples: Vec<f32> = (0..256 * 1024).map(|i| ((i as f32) * 0.01).sin()).collect();
-        let p = from_samples(&samples);
-        assert_eq!(p.levels[0].len(), 2048);
-        assert_eq!(p.levels[1].len(), 512);
-        assert!(p.levels[0][1] > 120 && p.levels[0].iter().step_by(2).any(|v| *v < -120));
+    fn both_sides_have_peaks_and_loudness() {
+        let wave: Vec<[f32; 2]> = (0..BLOCK * 10 + 7)
+            .map(|i| {
+                let v = (i as f32 * std::f32::consts::TAU / 64.0).sin();
+                [v, v * 0.25]
+            })
+            .collect();
+        let w = from_frames(&wave);
+        assert_eq!(w.len(), 11 * STRIDE);
+        let b: Vec<i8> = w[..STRIDE].iter().map(|v| i8::from_ne_bytes([*v])).collect();
+        assert_eq!(b, [-127, 127, 90, -32, 32, 22]);
     }
 }

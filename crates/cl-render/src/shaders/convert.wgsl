@@ -38,6 +38,18 @@ fn to_rgba8(@builtin(global_invocation_id) id: vec3<u32>) {
     outbuf[id.y * cv.width + id.x] = pack4(s.r, s.g, s.b, u.a);
 }
 
+// Straight sRGB with 16 bits per channel, little endian (rgba64le).
+@compute @workgroup_size(16, 16)
+fn to_rgba16(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= cv.width || id.y >= cv.height) { return; }
+    let u = unpremul(textureLoad(src, vec2<i32>(id.xy), 0));
+    let s = linear_to_srgb(clamp(u.rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+    let q = vec4<u32>(round(clamp(vec4<f32>(s, u.a), vec4<f32>(0.0), vec4<f32>(1.0)) * 65535.0));
+    let at = (id.y * cv.width + id.x) * 2u;
+    outbuf[at] = q.x | (q.y << 16u);
+    outbuf[at + 1u] = q.z | (q.w << 16u);
+}
+
 fn y_of(c: vec3<f32>) -> f32 {
     return (16.0 + 219.0 * dot(c, vec3<f32>(0.2126, 0.7152, 0.0722))) / 255.0;
 }

@@ -1,0 +1,154 @@
+.mixer {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.strips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px;
+  overflow-x: auto;
+}
+.strip {
+  width: 64px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 4px 6px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+}
+.strip.on {
+  border-color: rgb(var(--accent-rgb) / 0.5);
+}
+.strip.master {
+  margin-inline-start: 10px;
+  width: 76px;
+}
+.strip .db {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.strip .who {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+}
+.fader {
+  position: relative;
+  flex: 1;
+  min-height: 60px;
+  width: 44px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+  margin: 8px 0;
+}
+.fader:focus-visible {
+  box-shadow: 0 0 0 1.5px var(--accent);
+  border-radius: 5px;
+}
+.fader .levels {
+  position: absolute;
+  inset: 0 auto;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+}
+.fader .level {
+  width: 8px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--well-2);
+  overflow: hidden;
+}
+.strip.master .level {
+  width: 7px;
+}
+.fader .level i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(0deg, var(--ok) 0 66%, var(--warn) 78%, var(--danger) 82%);
+}
+.fader .zero {
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-inline-end: 2px;
+  height: 1px;
+  background: var(--border-strong);
+}
+.fader .knob {
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-inline-end: 4px;
+  height: 12px;
+  margin-bottom: -6px;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--text) 0 0) center / 60% 1.5px no-repeat,
+    var(--hover);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 4px rgb(var(--shade-rgb) / 0.5);
+}
+.msrow {
+  display: flex;
+  gap: 3px;
+}
+.ms {
+  width: 22px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--well);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.ms.muted.on {
+  background: var(--danger);
+  color: #fff;
+}
+.ms.solo.on {
+  background: var(--warn);
+  color: #1a1200;
+}
+.loud {
+  flex: none;
+  width: 150px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.loud dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  margin: 0;
+}
+.loud dt {
+  color: var(--text-2);
+}
+.loud dd {
+  margin: 0;
+}
+.loud .good {
+  color: var(--ok);
+}
+.loud .hot {
+  color: var(--danger);
+}
+.strip-details {
+  width: 340px;
+  flex: none;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--border);
+}

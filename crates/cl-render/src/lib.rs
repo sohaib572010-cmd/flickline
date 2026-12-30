@@ -11,7 +11,7 @@ pub mod text;
 
 pub use gpu::{AdapterInfo, AdapterPref, GpuContext, list_adapters};
 pub use provider::{FrameProvider, FrameRequest, Lut3d, NullProvider, SourceData, SourceFrame, StabXform};
-pub use renderer::{I420Frame, PendingReadback, Quality, RenderOptions, Renderer, Tex};
+pub use renderer::{I420Frame, PendingReadback, Quality, ReadFormat, RenderOptions, Renderer, Tex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {

@@ -98,10 +98,10 @@ mod tests {
         let s2 = s.clone();
         let h = std::thread::spawn(move || s2.next_after(0, Duration::from_secs(2)).map(|p| p.seq()));
         std::thread::sleep(Duration::from_millis(20));
-        s.push(FramePacket::new(1, 0, 0, 2, 2, 8, 4, 0, &[]));
+        s.push(FramePacket::new(1, 0, 0, 2, 2, 8, 4, 0, 0, &[]));
         assert_eq!(h.join().ok().flatten(), Some(1));
         for i in 2..20 {
-            s.push(FramePacket::new(i, 0, 0, 2, 2, 8, 4, 0, &[]));
+            s.push(FramePacket::new(i, 0, 0, 2, 2, 8, 4, 0, 0, &[]));
         }
         // Ring keeps the last 8: a consumer that fell behind skips ahead.
         assert_eq!(s.next_after(1, Duration::ZERO).map(|p| p.seq()), Some(12));
@@ -109,7 +109,7 @@ mod tests {
         // Clearing discards stale lookahead frames before publishing a flushed edit frame.
         s.clear();
         assert!(s.latest().is_none());
-        s.push(FramePacket::new(20, 100, FLAG_FLUSH, 2, 2, 8, 4, 0, &[]));
+        s.push(FramePacket::new(20, 100, FLAG_FLUSH, 2, 2, 8, 4, 0, 0, &[]));
         assert_eq!(s.next_after(12, Duration::ZERO).map(|p| p.seq()), Some(20));
     }
 }

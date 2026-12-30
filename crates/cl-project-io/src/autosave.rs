@@ -22,6 +22,11 @@ impl AutosaveScheduler {
         Self { first_dirty: None, last_commit: None, debounce_ms, hard_ms }
     }
 
+    /// Takes over the intervals of `other`; unsaved edits stay noted.
+    pub fn set_intervals(&mut self, other: Self) {
+        (self.debounce_ms, self.hard_ms) = (other.debounce_ms, other.hard_ms);
+    }
+
     /// Records a committed edit at `now`.
     pub fn on_commit(&mut self, now: u64) {
         self.first_dirty.get_or_insert(now);

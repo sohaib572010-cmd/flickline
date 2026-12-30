@@ -26,6 +26,10 @@ fn stress(clips: usize, tracks: usize) -> Project {
         content_hash: "h".into(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     };
     p.media.insert(a.id, a.clone());
     p.settings.edit.magnet = false;
@@ -70,7 +74,13 @@ fn bench(c: &mut Criterion) {
             |mut q| {
                 black_box(apply(
                     &mut q,
-                    &Command::MoveClips { ids: vec![id], delta: Time::from_millis(500), track: None },
+                    &Command::MoveClips {
+                        ids: vec![id],
+                        delta: Time::from_millis(500),
+                        track: None,
+                        mode: Default::default(),
+                        unlinked: false,
+                    },
                 ))
                 .ok();
             },

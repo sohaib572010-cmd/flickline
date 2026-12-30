@@ -5,43 +5,63 @@
 // Methods are `async` to satisfy the asynchronous `Backend` contract (the Tauri
 // backend really awaits IPC); most mock implementations complete synchronously.
 /* eslint-disable @typescript-eslint/require-await */
-import init, { WasmEditor, initSync } from '../wasm/cl_wasm.js';
+import { storedLanguage } from '../i18n';
+import { UI_VERSION } from '../version';
+import { mockLayout } from './mockText';
+import init, { WasmEditor, formatCaptions, initSync, parseCaptions } from '../wasm/cl_wasm.js';
 import type {
+  AppFolders,
   AutosaveStatus,
   Backend,
   BeatResult,
   FontInfo,
   ClockSync,
   CustomAsset,
+  ExportAction,
+  ExportJob,
+  FittedGrade,
+  GradeGoal,
+  RenderedRange,
+  ExportTarget,
   Filmstrip,
   FrameSource,
   MeterLevels,
+  PackageReport,
+  TimelineFormat,
   PlaybackStatsSnapshot,
   PreviewFrame,
   Quality,
   RelinkCandidate,
   UpdateInfo,
   UpdateInstallKind,
+  PlayerWindowControls,
   WindowControls,
   MulticamRequest,
   SmartEdit,
 } from './backend';
 import type {
+  Captions,
   AppSettings,
   ApplyResult,
+  History,
   Command,
   TrackTarget,
-  ExportResult,
+  BackupInfo,
+  ExportCaps,
   ExportSettings,
   FrameEval,
+  LiveReply,
   MediaAsset,
   MediaKind,
-  Progress,
   Project,
   ProjectMeta,
-  TextStyle,
+  ProjectSnapshot,
+  TextSource,
   TimeRange,
+  TrashedProject,
 } from './model';
+import type { TextLayout } from '../textLayout';
+import { newMediaClip } from '../clips';
 import { MockCompositor } from './mockRender';
 import { FLICKS_PER_SECOND, secondsToFlicks } from '../time';
 import { uuidv7 } from '../util';
@@ -71,7 +91,7 @@ function saveAll(all: Record<string, Stored>): void {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  general: { projectsRoot: null, autosaveSeconds: 2, language: 'en', checkUpdates: true },
+  general: { projectsRoot: null, autosaveSeconds: 2, language: storedLanguage(), checkUpdates: true },
   performance: {
     gpuAdapter: 'auto',
     hwDecode: true,
@@ -84,7 +104,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     cpuCacheMb: 1536,
     compatibilityRendering: false,
   },
-  audio: { outputDevice: null, inputDevice: null, scrubAudio: true },
+  audio: { outputDevice: null, inputDevice: null, scrubAudio: true, recordOffsetMs: 0 },
   editing: { imageDurationMs: 5000, transitionDurationMs: 500, snapThresholdPx: 8 },
 };
 
@@ -93,9 +113,33 @@ const parseProject = (s: string): Project => JSON.parse(s) as Project;
 const parseApply = (s: string): ApplyResult => JSON.parse(s) as ApplyResult;
 const parseEval = (s: string): FrameEval => JSON.parse(s) as FrameEval;
 
+export const MOCK_CAPS: ExportCaps = {
+  containers: [
+    { container: 'mp4', codecs: ['h264', 'hevc', 'av1'], audio: ['aac', 'mp3', 'opus'] },
+    { container: 'mov', codecs: ['prores', 'h264', 'hevc'], audio: ['aac', 'wav', 'wav24'] },
+    { container: 'webm', codecs: ['vp9', 'av1'], audio: ['opus'] },
+    { container: 'mkv', codecs: ['h264', 'hevc', 'av1', 'prores', 'vp9'], audio: ['aac', 'opus', 'flac'] },
+  ],
+  codecs: [
+    { codec: 'h264', encoders: ['h264_vaapi', 'libx264'], tenBit: false, alpha: [] },
+    { codec: 'hevc', encoders: ['libx265'], tenBit: true, alpha: [] },
+    { codec: 'av1', encoders: ['libsvtav1'], tenBit: true, alpha: [] },
+    { codec: 'prores', encoders: ['prores_ks'], tenBit: true, alpha: ['mov', 'mkv'] },
+    { codec: 'vp9', encoders: ['libvpx-vp9'], tenBit: true, alpha: ['webm', 'mkv'] },
+  ],
+  audio: ['mp3', 'aac', 'wav', 'wav24', 'flac', 'opus'],
+  animations: ['gif', 'webp', 'apng'],
+};
+
 export class MockBackend implements Backend {
   readonly kind = 'mock' as const;
 
+  readonly playerWindow: PlayerWindowControls = {
+    open: () => Promise.reject(new Error('The second window needs the desktop app')),
+    resized: () => undefined,
+    onSize: () => () => undefined,
+    fullscreen: () => Promise.resolve(),
+  };
   readonly window: WindowControls = {
     minimize: () => undefined,
     toggleMaximize: () => {
@@ -122,6 +166,8 @@ export class MockBackend implements Backend {
   private playing = false;
   private rate = 1;
   private position = 0;
+  /** Shown instead of the playhead while trimming or skimming. */
+  private previewTime: number | null = null;
   private playStart = 0;
   private playOrigin = 0;
   private raf = 0;
@@ -130,8 +176,6 @@ export class MockBackend implements Backend {
   private settings: AppSettings = DEFAULT_SETTINGS;
   private keymap: Record<string, string[]> = {};
   private saveTimer = 0;
-  private exportCancelToken: { cancelled: boolean } | null = null;
-  private exportActive: Promise<void> | null = null;
 
   static async create(wasm?: BufferSource): Promise<MockBackend> {
     if (wasm) initSync({ module: wasm });
@@ -247,10 +291,71 @@ export class MockBackend implements Backend {
     saveAll(all);
   }
 
+  private trashed: { key: string; deletedMs: number; entry: ReturnType<typeof loadAll>[string] }[] = [];
   async deleteProject(id: string): Promise<void> {
     const all = loadAll();
+    const entry = all[id];
+    if (entry) this.trashed.unshift({ key: `${id}-${Date.now()}`, deletedMs: Date.now(), entry });
     delete all[id];
     saveAll(all);
+  }
+  async listTrash(): Promise<TrashedProject[]> {
+    return this.trashed.map((t) => ({ key: t.key, deletedMs: t.deletedMs, meta: t.entry.meta }));
+  }
+  async restoreProject(key: string): Promise<string> {
+    const t = this.trashed.find((x) => x.key === key);
+    if (!t) throw new Error(`project ${key} not found`);
+    this.trashed = this.trashed.filter((x) => x !== t);
+    const all = loadAll();
+    all[t.entry.meta.id] = t.entry;
+    saveAll(all);
+    return t.entry.meta.id;
+  }
+  async emptyTrash(key?: string): Promise<void> {
+    this.trashed = key ? this.trashed.filter((t) => t.key !== key) : [];
+  }
+  async listBackups(): Promise<BackupInfo[]> {
+    return [];
+  }
+  async restoreBackup(id: string): Promise<string> {
+    return id;
+  }
+  async listTemplates(): Promise<ProjectMeta[]> {
+    return [];
+  }
+  async saveTemplate(id: string): Promise<string> {
+    return id;
+  }
+  async deleteTemplate(): Promise<void> {}
+  async projectFromTemplate(id: string): Promise<string> {
+    return id;
+  }
+  async packageProject(): Promise<PackageReport> {
+    throw new Error('Only the desktop app can write packages');
+  }
+  async setZoom(factor: number): Promise<void> {
+    document.documentElement.style.zoom = String(factor);
+  }
+  async diagnostics(): Promise<string> {
+    return `Flickline (browser)\nSystem: ${navigator.userAgent}`;
+  }
+  async logText(): Promise<string> {
+    return '';
+  }
+  async safeMode(): Promise<boolean> {
+    return false;
+  }
+  async exportTimeline(format: TimelineFormat): Promise<{ text: string; notes: string[] }> {
+    return { text: format, notes: ['Effects are left out'] };
+  }
+  async importTimeline(): Promise<{ id: string; notes: string[] }> {
+    throw new Error('Only the desktop app can open timelines');
+  }
+  async openPackage(): Promise<string> {
+    throw new Error('Only the desktop app can open packages');
+  }
+  async appPaths(): Promise<AppFolders> {
+    return { exports: '/mock/Exports', projects: '/mock/Projects', cache: '', data: '', logs: '' };
   }
 
   private result(json: string): ApplyResult {
@@ -272,14 +377,57 @@ export class MockBackend implements Backend {
   async rollbackTransaction(): Promise<ApplyResult> {
     return this.result(this.editor().rollbackTransaction());
   }
+  async history(): Promise<History> {
+    return JSON.parse(this.editor().history()) as History;
+  }
+  async openScope(path: string[]): Promise<ProjectSnapshot> {
+    this.pause();
+    this.closeSource();
+    this.position = this.editor().openScope(JSON.stringify(path), this.position);
+    this.emitClock();
+    this.redraw();
+    return this.snapshot();
+  }
+  async historyJump(applied: number): Promise<ApplyResult> {
+    return this.result(this.editor().historyJump(applied));
+  }
   async undo(): Promise<ApplyResult> {
     return this.result(this.editor().undo());
   }
   async redo(): Promise<ApplyResult> {
     return this.result(this.editor().redo());
   }
-  async snapshot(): Promise<Project> {
-    return parseProject(this.editor().snapshot());
+  async snapshot(): Promise<ProjectSnapshot> {
+    return JSON.parse(this.editor().fullSnapshot()) as ProjectSnapshot;
+  }
+  async liveUpdate(
+    id: number,
+    seq: number,
+    commands: Command[],
+    wantLayout: boolean,
+    previewTime: number | null,
+  ): Promise<LiveReply> {
+    const r = JSON.parse(this.editor().liveUpdate(id, seq, JSON.stringify(commands), wantLayout)) as LiveReply;
+    if (!r.superseded) this.previewTime = previewTime;
+    this.redraw();
+    return r;
+  }
+  async liveCommit(id: number, label: string, commands: Command[]): Promise<ApplyResult> {
+    this.previewTime = null;
+    const before = this.editor().rev();
+    const r = parseApply(this.editor().liveCommit(id, label, JSON.stringify(commands)));
+    if (r.rev !== before) this.scheduleSave();
+    this.redraw();
+    return r;
+  }
+  async liveCancel(id: number): Promise<void> {
+    this.previewTime = null;
+    this.editor().liveCancel(id);
+    this.redraw();
+  }
+  previewAt(t: number | null): void {
+    this.previewTime = t;
+    this.redraw();
   }
 
   private ensureElement(a: MediaAsset): void {
@@ -376,6 +524,16 @@ export class MockBackend implements Backend {
     return this.importFiles(files);
   }
 
+  importFolder(): Promise<MediaAsset[]> {
+    return this.pickAndImport();
+  }
+  async importSequence(): Promise<MediaAsset | null> {
+    return null;
+  }
+  async checkMedia(): Promise<number> {
+    return 0;
+  }
+  async ensureProxies(): Promise<void> {}
   async importFiles(files: File[] | string[]): Promise<MediaAsset[]> {
     const real = files.filter((f): f is File => typeof f !== 'string');
     const assets = await Promise.all(real.map((f) => this.probeFile(f)));
@@ -448,21 +606,28 @@ export class MockBackend implements Backend {
     if (!media.info.hasAudio) return null;
     try {
       const buf = await (await fetch(media.path)).arrayBuffer();
-      const ac = new OfflineAudioContext(1, 1, 48000);
+      const ac = new OfflineAudioContext(2, 1, 48000);
       const audio = await ac.decodeAudioData(buf);
       const ch = audio.getChannelData(0);
+      const sides = [ch, audio.numberOfChannels > 1 ? audio.getChannelData(1) : ch];
       const block = Math.max(1, Math.round(audio.sampleRate / 187.5));
-      const out = new Int8Array(Math.ceil(ch.length / block) * 2);
-      for (let i = 0, o = 0; i < ch.length; i += block, o += 2) {
-        let mn = 1;
-        let mx = -1;
-        for (let j = i; j < Math.min(ch.length, i + block); j++) {
-          const s = ch[j] ?? 0;
-          if (s < mn) mn = s;
-          if (s > mx) mx = s;
-        }
-        out[o] = Math.round(mn * 127);
-        out[o + 1] = Math.round(mx * 127);
+      const out = new Int8Array(Math.ceil(ch.length / block) * 6);
+      for (let i = 0, o = 0; i < ch.length; i += block, o += 6) {
+        sides.forEach((side, k) => {
+          let mn = 0;
+          let mx = 0;
+          let sum = 0;
+          const to = Math.min(side.length, i + block);
+          for (let j = i; j < to; j++) {
+            const v = side[j] ?? 0;
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+            sum += v * v;
+          }
+          out[o + k * 3] = Math.round(mn * 127);
+          out[o + k * 3 + 1] = Math.round(mx * 127);
+          out[o + k * 3 + 2] = Math.round(Math.sqrt(sum / Math.max(1, to - i)) * 127);
+        });
       }
       return out;
     } catch {
@@ -475,13 +640,13 @@ export class MockBackend implements Backend {
   }
 
   private evalSync(t: number): FrameEval | null {
-    if (!this.ed) return null;
-    return parseEval(this.ed.evaluate(t));
+    const ed = this.source?.ed ?? this.ed;
+    return ed && parseEval(ed.evaluate(t));
   }
 
   private redraw(): void {
     if (this.playing || !this.ed || !this.compositor) return;
-    this.emitFrame(this.position);
+    this.emitFrame(this.previewTime ?? this.position);
   }
 
   private emitFrame(t: number): void {
@@ -510,7 +675,8 @@ export class MockBackend implements Backend {
   }
 
   private duration(): number {
-    const p = this.ed ? parseProject(this.ed.snapshot()) : null;
+    if (this.source) return this.source.duration;
+    const p = this.ed ? (JSON.parse(this.ed.fullSnapshot()) as ProjectSnapshot).project : null;
     return p ? Math.max(0, ...p.timeline.tracks.flatMap((tr) => tr.clips.map((c) => c.start + c.duration))) : 0;
   }
 
@@ -552,6 +718,33 @@ export class MockBackend implements Backend {
   setLoop(range: TimeRange | null): void {
     this.loop = range;
   }
+  setCompare(_x: number | null): void {}
+  private rendered: RenderedRange[] = [];
+  private readonly renderedSubs = new Set<(r: RenderedRange[]) => void>();
+  private tellRendered(r: RenderedRange[]): void {
+    this.rendered = r;
+    for (const cb of this.renderedSubs) cb(r);
+  }
+  async renderRange(range: TimeRange): Promise<void> {
+    this.tellRendered([...this.rendered, { start: range.start, duration: range.duration, fresh: true }]);
+  }
+  async clearRendered(): Promise<void> {
+    this.tellRendered([]);
+  }
+  async renderedRanges(): Promise<RenderedRange[]> {
+    return this.rendered;
+  }
+  onRenderedRanges(cb: (r: RenderedRange[]) => void): () => void {
+    this.renderedSubs.add(cb);
+    return () => this.renderedSubs.delete(cb);
+  }
+  async makeSmooth(): Promise<boolean> {
+    return false;
+  }
+  async fitGrade(_clip: string, _t: number, goal: GradeGoal): Promise<FittedGrade> {
+    const full = goal.type === 'frame' ? 10 : null;
+    return { temperature: 12, tint: -4, exposure: full, contrast: full, saturation: full };
+  }
 
   private emitClock(): void {
     const c: ClockSync = { time: this.position, at: performance.now(), rate: this.rate, playing: this.playing };
@@ -585,6 +778,12 @@ export class MockBackend implements Backend {
   }
   onReturnHome(_cb: () => void): () => void {
     return () => undefined;
+  }
+  onConfirmQuit(): () => void {
+    return () => undefined;
+  }
+  quit(): void {
+    window.close();
   }
   async listFonts(): Promise<string[]> {
     return [
@@ -640,13 +839,11 @@ export class MockBackend implements Backend {
   sfxUrl(_file: string): string | null {
     return null;
   }
-  async measureText(
-    _content: string,
-    _style: TextStyle,
-    _canvasW: number,
-    _canvasH: number,
-  ): Promise<[number, number] | null> {
-    return null;
+  async textLayout(source: TextSource, canvasW: number, canvasH: number): Promise<TextLayout> {
+    return mockLayout(source, canvasW, canvasH);
+  }
+  async stickerSize(_id: string): Promise<[number, number] | null> {
+    return [100, 100];
   }
 
   async getSettings(): Promise<AppSettings> {
@@ -668,53 +865,77 @@ export class MockBackend implements Backend {
     return (kbps * 1000 * secs) / 8;
   }
 
-  async startExport(s: ExportSettings, onProgress: (p: Progress) => void): Promise<ExportResult> {
-    if (this.exportActive && this.exportCancelToken?.cancelled) {
-      await this.exportActive;
+  async exportTarget(s: ExportSettings): Promise<ExportTarget> {
+    const ext = s.video?.container ?? s.audio?.format ?? 'gif';
+    const folder = s.folder || '/mock/Exports';
+    return { path: `${folder}/${s.name}.${ext}`, folder, exists: false, freeName: s.name };
+  }
+  async exportCaps(): Promise<ExportCaps> {
+    return MOCK_CAPS;
+  }
+  private jobs: ExportJob[] = [];
+  private jobSubs = new Set<(jobs: ExportJob[]) => void>();
+  private putJob(id: string, patch: Partial<ExportJob>): void {
+    this.jobs = this.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j));
+    for (const cb of this.jobSubs) cb(this.jobs);
+  }
+  /** Pretends to write a file: two seconds per job, one after another. */
+  private stepJobs(): void {
+    const j = this.jobs.find((x) => x.state === 'running') ?? this.jobs.find((x) => x.state === 'queued');
+    if (!j) return;
+    const percent = j.progress.percent + 2.5;
+    const progress = { percent, fps: 60, etaSecs: (100 - percent) / 50, frame: percent, total: 100, stage: 'video' };
+    if (percent < 100) this.putJob(j.id, { state: 'running', progress });
+    else {
+      const result = { path: j.path, frames: 60, seconds: 2, encoder: 'mock', realtimeFactor: 1, size: 1e6 };
+      this.putJob(j.id, { state: 'done', progress, result: { ...result, summary: 'mock', notice: null } });
     }
-    const token = { cancelled: false };
-    this.exportCancelToken = token;
-    const run = async (): Promise<ExportResult> => {
-      const total = 50;
-      for (let i = 1; i <= total; i++) {
-        if (token.cancelled) throw new Error('export cancelled');
-        await new Promise((r) => setTimeout(r, 40));
-        if (token.cancelled) throw new Error('export cancelled');
-        onProgress({
-          percent: (i / total) * 100,
-          fps: 60,
-          etaSecs: (total - i) * 0.04,
-          frame: i,
-          total,
-          stage: 'video',
-        });
-      }
-      return { path: `${s.folder}/${s.name}.mp4`, frames: total, seconds: 2, encoder: 'mock', realtimeFactor: 1 };
+    window.setTimeout(() => this.stepJobs(), 50);
+  }
+  async enqueueExport(s: ExportSettings): Promise<ExportJob> {
+    const job: ExportJob = {
+      id: uuidv7(),
+      projectName: parseProject(this.editor().snapshot()).name,
+      settings: s,
+      path: (await this.exportTarget(s)).path,
+      state: 'queued',
+      progress: { percent: 0, fps: 0, etaSecs: 0, frame: 0, total: 0, stage: '' },
+      error: null,
+      result: null,
+      sharesPreview: false,
+      added: Date.now(),
     };
-    const p = run();
-    this.exportActive = p.then(
-      () => undefined,
-      () => undefined,
-    );
-    try {
-      return await p;
-    } finally {
-      if (this.exportCancelToken === token) {
-        this.exportCancelToken = null;
-        this.exportActive = null;
-      }
-    }
+    const idle = !this.jobs.some((j) => j.state === 'queued' || j.state === 'running');
+    this.jobs = [...this.jobs, job];
+    this.putJob(job.id, {});
+    if (idle) window.setTimeout(() => this.stepJobs(), 50);
+    return job;
+  }
+  async exportJobs(): Promise<ExportJob[]> {
+    return this.jobs;
+  }
+  async exportAction(id: string, action: ExportAction): Promise<void> {
+    if (action === 'remove') this.jobs = this.jobs.filter((j) => j.id !== id);
+    else if (action === 'pause') this.putJob(id, { state: 'paused' });
+    else if (action === 'cancel') this.putJob(id, { state: 'cancelled' });
+    else if (action === 'resume' || action === 'retry') this.putJob(id, { state: 'queued' });
+    for (const cb of this.jobSubs) cb(this.jobs);
+    if (action === 'resume' || action === 'retry') this.stepJobs();
+  }
+  onExportJobs(cb: (jobs: ExportJob[]) => void): () => void {
+    this.jobSubs.add(cb);
+    return () => this.jobSubs.delete(cb);
   }
 
-  async cancelExport(): Promise<void> {
-    if (this.exportCancelToken) this.exportCancelToken.cancelled = true;
-    await this.exportActive;
+  async exportStill(): Promise<string> {
+    return '/mock/Exports/frame.png';
   }
 
-  async exportFrame(t: number): Promise<string> {
-    const f = this.evalSync(t);
-    if (!f || !this.compositor) return '';
-    return this.compositor.render(f, f.width, f.height).toDataURL('image/png');
+  frameUrl(t: number, maxWidth: number): string | null {
+    const f = this.evalSync(Math.round(t));
+    if (!f || !this.compositor) return null;
+    const w = Math.min(maxWidth, f.width);
+    return this.compositor.render(f, w, Math.round((w * f.height) / f.width)).toDataURL('image/png');
   }
 
   private customLuts: CustomAsset[] = [];
@@ -723,8 +944,26 @@ export class MockBackend implements Backend {
   private recordingStart = 0;
   private recordingTimer = 0;
 
+  readCaptions(): Promise<Captions> {
+    return Promise.reject(new Error('Only the desktop app can read files by path'));
+  }
+  async parseCaptions(bytes: Uint8Array, ext: string): Promise<Captions> {
+    return JSON.parse(parseCaptions(new TextDecoder().decode(bytes), ext)) as Captions;
+  }
   async exportCaptions(_trackId: string | null, format: 'srt' | 'vtt' | 'lrc', path?: string): Promise<string> {
-    return path ?? `captions.${format}`;
+    const cues = parseProject(this.editor().snapshot())
+      .timeline.tracks.flatMap((t) => t.clips)
+      .flatMap((c) =>
+        c.kind.type === 'caption'
+          ? [{ start: c.start, end: c.start + c.duration, text: c.kind.text, spans: c.kind.spans }]
+          : [],
+      );
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([formatCaptions(JSON.stringify(cues), format)], { type: 'text/plain' }));
+    a.download = path ?? `captions.${format}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return a.download;
   }
   async playbackStats(): Promise<PlaybackStatsSnapshot | null> {
     return { rendered: this.seq, dropped: 0, lastRenderUs: 1200, audioUnderruns: 0 };
@@ -733,7 +972,28 @@ export class MockBackend implements Backend {
     this.meterSubs.add(cb);
     return () => this.meterSubs.delete(cb);
   }
-  async sourcePreview(_mediaId: string | null): Promise<void> {
+  /** The shown source file as a project of its own, and the playhead to go back to. */
+  private source: { ed: WasmEditor; at: number; duration: number } | null = null;
+  private closeSource(): void {
+    if (!this.source) return;
+    this.position = this.source.at;
+    this.source.ed.free();
+    this.source = null;
+  }
+  async sourcePreview(mediaId: string | null): Promise<void> {
+    this.pause();
+    const at = this.source?.at ?? this.position;
+    this.closeSource();
+    const a = mediaId && parseProject(this.editor().snapshot()).media[mediaId];
+    if (a) {
+      const ed = WasmEditor.newProject('source');
+      ed.apply(JSON.stringify({ type: 'importMedia', assets: [a] } satisfies Command));
+      const clips = [newMediaClip(a)];
+      ed.apply(JSON.stringify({ type: 'insertClips', at: 0, track: { type: 'auto' }, clips } satisfies Command));
+      this.source = { ed, at, duration: clips[0]?.duration ?? 0 };
+      this.position = 0;
+    }
+    this.emitClock();
     this.redraw();
   }
   generateProxy(_mediaId: string): void {}
@@ -791,6 +1051,9 @@ export class MockBackend implements Backend {
   removeSilences(): Promise<SmartEdit> {
     return Promise.reject(new Error('Silence detection needs the desktop app'));
   }
+  duckToKeyframes(): Promise<SmartEdit> {
+    return Promise.reject(new Error('Ducking to keyframes needs the desktop app'));
+  }
   onJobProgress(): () => void {
     return () => undefined;
   }
@@ -819,17 +1082,26 @@ export class MockBackend implements Backend {
     await this.apply({ type: 'setClipProps', id: clipId, patch: { kind: { audio: { beats: onsets } } } });
     return { onsets, bpm: 120 };
   }
-  async startRecording(): Promise<void> {
+  private recordingAt = 0;
+  async startRecording(play: boolean): Promise<void> {
     this.recordingStart = performance.now();
+    this.recordingAt = this.position;
+    if (play) this.play(1);
+  }
+  async armRecording(on: boolean): Promise<void> {
     window.clearInterval(this.recordingTimer);
+    if (!on) {
+      for (const cb of this.meterSubs) cb({ peakL: 0, peakR: 0, rmsL: 0, rmsR: 0 });
+      return;
+    }
     this.recordingTimer = window.setInterval(() => {
       const v = 0.25 + 0.35 * Math.abs(Math.sin(performance.now() / 180));
       for (const cb of this.meterSubs) cb({ peakL: v, peakR: v, rmsL: v * 0.7, rmsR: v * 0.7 });
     }, 50);
   }
-  async stopRecording(at: number): Promise<string | null> {
-    window.clearInterval(this.recordingTimer);
-    for (const cb of this.meterSubs) cb({ peakL: 0, peakR: 0, rmsL: 0, rmsR: 0 });
+  async stopRecording(): Promise<string | null> {
+    const at = this.recordingAt;
+    this.pause();
     const secs = Math.max(1, (performance.now() - this.recordingStart) / 1000);
     const dur = secondsToFlicks(secs);
     const mediaId = uuidv7();
@@ -1009,6 +1281,38 @@ export class MockBackend implements Backend {
   async listCustomStickers(): Promise<CustomAsset[]> {
     return this.customStickers;
   }
+  async addStickers(): Promise<CustomAsset[]> {
+    return [];
+  }
+  async deleteCustomAsset(id: string): Promise<void> {
+    this.customStickers = this.customStickers.filter((s) => s.id !== id);
+    this.customLuts = this.customLuts.filter((s) => s.id !== id);
+  }
+  private lib: string | null = null;
+  async library(): Promise<unknown> {
+    return this.lib ? (JSON.parse(this.lib) as unknown) : null;
+  }
+  async setLibrary(value: unknown): Promise<void> {
+    this.lib = JSON.stringify(value);
+  }
+  async exportPresets(name: string, presets: unknown): Promise<string | null> {
+    const blob = new Blob([JSON.stringify({ flickline: 'presets', version: 1, presets })]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}.flpreset`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return a.download;
+  }
+  async importPresets(): Promise<unknown> {
+    return null;
+  }
+  async sampleSourceColor(): Promise<[number, number, number] | null> {
+    return null;
+  }
+  async listAdapters(): Promise<string[]> {
+    return ['Mock GPU'];
+  }
   async cacheSizeBytes(): Promise<number> {
     return 0;
   }
@@ -1031,22 +1335,33 @@ export class MockBackend implements Backend {
   async pickFile(): Promise<string | null> {
     return null;
   }
+  async saveText(_title: string, name: string, text: string): Promise<string | null> {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text]));
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return name;
+  }
+  async openText(): Promise<string | null> {
+    return null;
+  }
   async openPath(): Promise<void> {}
   async openUrl(url: string): Promise<void> {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
   async revealInFolder(): Promise<void> {}
   async appVersion(): Promise<string> {
-    return '0.1.4';
+    return UI_VERSION;
   }
   async checkForUpdates(): Promise<UpdateInfo> {
     return {
-      currentVersion: '0.1.4',
-      latestVersion: '0.1.4',
-      tagName: 'v0.1.4',
+      currentVersion: UI_VERSION,
+      latestVersion: UI_VERSION,
+      tagName: `v${UI_VERSION}`,
       updateAvailable: false,
       releaseUrl: 'https://github.com/sohaib572010-cmd/flickline/releases/latest',
-      releaseName: 'Flickline v0.1.4',
+      releaseName: `Flickline v${UI_VERSION}`,
       releaseNotes: null,
       publishedAt: null,
       assets: [],

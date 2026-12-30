@@ -25,8 +25,9 @@ fn spawn(path: &Path, start: Time, rate: u32, channels: usize) -> Result<Child> 
     c.spawn().map_err(|e| MediaError::Tool(e.to_string()))
 }
 
-/// Decodes `[start, start+dur)` (or to the end) as interleaved stereo f32.
-pub fn decode_range(path: &Path, start: Time, dur: Option<Time>, rate: u32) -> Result<Vec<f32>> {
+/// Decodes `[start, start+dur)` (or to the end) of audio stream `stream` as
+/// interleaved stereo f32.
+pub fn decode_range(path: &Path, stream: u32, start: Time, dur: Option<Time>, rate: u32) -> Result<Vec<f32>> {
     let mut c = ffmpeg();
     if start > Time::ZERO {
         c.arg("-ss").arg(format!("{:.6}", start.as_secs_f64()));
@@ -35,6 +36,7 @@ pub fn decode_range(path: &Path, start: Time, dur: Option<Time>, rate: u32) -> R
     if let Some(d) = dur {
         c.arg("-t").arg(format!("{:.6}", d.as_secs_f64()));
     }
+    c.args(["-map", &format!("0:a:{stream}")]);
     c.args(["-vn", "-sn", "-ac", "2", "-ar"]).arg(rate.to_string()).args(["-f", "f32le", "pipe:1"]);
     let out = crate::cli::run(c)?;
     Ok(out.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())

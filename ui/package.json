@@ -1,7 +1,7 @@
 {
   "name": "flickline-ui",
   "private": true,
-  "version": "0.1.5",
+  "version": "1.0.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "dev:mock": "vite --mode mock",
     "build": "tsc --noEmit && vite build",
     "build:mock": "vite build --mode mock --outDir dist-mock",
+    "build:bench": "VITE_BENCH=1 vite build --outDir dist-bench",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests && prettier --check src tests",

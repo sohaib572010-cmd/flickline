@@ -10,8 +10,8 @@
 
 use crate::media::MediaResource;
 use cl_core::{ClipId, Color, MediaId, Time, TrackId, Vec2};
-use cl_model::animations::{self, AnimKind, AnimSample, GlyphMode};
-use cl_model::eval::{FrameEval, Layer, LayerSource, LayerTransform, VisualLayer};
+use cl_model::animations::{self, AnimKind, GlyphMode};
+use cl_model::eval::{FrameEval, Layer, LayerSource, LayerTransform, TextSource, VisualLayer};
 use cl_model::{
     AspectPreset, BlendMode, Canvas, CanvasFill, Clip, Command, Crop, EffectInstance, FilterInstance, MediaAsset,
     MediaKind, MediaStatus, ProbeInfo, Project, ShadowStyle, TextStyle, TrackTarget, Transition, apply,
@@ -495,6 +495,10 @@ fn still_asset(id: MediaId, name: &str) -> MediaAsset {
         content_hash: String::new(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     }
 }
 
@@ -526,7 +530,16 @@ fn demo_project(kind: FxKind, fx_id: &str, a: MediaId, b: MediaId) -> Option<(Pr
             FxKind::Transition | FxKind::Animation => {}
         }
     }
-    apply(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Main, clips: vec![ca, cb] }).ok()?;
+    apply(
+        &mut p,
+        &Command::InsertClips {
+            at: Time::ZERO,
+            track: TrackTarget::Main,
+            clips: vec![ca, cb],
+            mode: Default::default(),
+        },
+    )
+    .ok()?;
     let at = match kind {
         FxKind::Transition => {
             let tr = Transition::new(fx_id, Time::from_secs(1));
@@ -563,7 +576,10 @@ fn plain_layer(source: LayerSource, transform: LayerTransform, opacity: f32, blu
         effects: Vec::new(),
         filter: None,
         adjust: None,
-        mask: None,
+        masks: Vec::new(),
+        matte: None,
+        corners: None,
+        look: None,
         chroma: None,
         time_in_clip: 0.5,
         clip_duration: 1.0,
@@ -573,7 +589,7 @@ fn plain_layer(source: LayerSource, transform: LayerTransform, opacity: f32, blu
 }
 
 fn media_source(media: MediaId) -> LayerSource {
-    LayerSource::Media { media, kind: MediaKind::Image, source_time: Time::ZERO, frame_blend: false }
+    LayerSource::Media { media, kind: MediaKind::Image, source_time: Time::ZERO, frame_blend: false, smooth: false }
 }
 
 fn demo_text_style() -> TextStyle {
@@ -653,7 +669,7 @@ fn eval_animation_thumb(fx_id: &str, bg_id: MediaId, card_id: MediaId) -> Option
             let sample = animations::sample(fx_id, p);
             let content = if probe.glyph == GlyphMode::Typewriter { "Hello|" } else { "Hello" };
             layers.push(plain_layer(
-                LayerSource::Text { content: content.into(), style, anim: sample, bubble: None },
+                LayerSource::Text(TextSource { anim: sample, ..TextSource::new(content, style) }),
                 LayerTransform { position: Vec2::ZERO, scale: Vec2::ONE, rotation: 0.0 },
                 sample.opacity.max(0.88),
                 sample.blur,
@@ -668,7 +684,7 @@ fn eval_animation_thumb(fx_id: &str, bg_id: MediaId, card_id: MediaId) -> Option
                 let mut st = style.clone();
                 st.font_size = 210.0;
                 layers.push(plain_layer(
-                    LayerSource::Text { content: "Ab".into(), style: st, anim: AnimSample::default(), bubble: None },
+                    LayerSource::Text(TextSource::new("Ab", st)),
                     LayerTransform { position: Vec2::new(x, 0.0), scale: Vec2::ONE, rotation: 0.0 },
                     op,
                     0.0,
@@ -677,7 +693,7 @@ fn eval_animation_thumb(fx_id: &str, bg_id: MediaId, card_id: MediaId) -> Option
         } else if is_blur_preset(fx_id) {
             let s = animations::sample(fx_id, if info.kind == AnimKind::Out { 0.68 } else { 0.32 });
             layers.push(plain_layer(
-                LayerSource::Text { content: "Abc".into(), style, anim: AnimSample::default(), bubble: None },
+                LayerSource::Text(TextSource::new("Abc", style)),
                 LayerTransform { position: Vec2::ZERO, scale: Vec2::ONE, rotation: 0.0 },
                 0.95,
                 s.blur.max(0.45),
@@ -703,12 +719,7 @@ fn eval_animation_thumb(fx_id: &str, bg_id: MediaId, card_id: MediaId) -> Option
                     (s.offset.y * 0.62 * amp).clamp(-0.65, 0.65),
                 );
                 layers.push(plain_layer(
-                    LayerSource::Text {
-                        content: "Abc".into(),
-                        style: style.clone(),
-                        anim: AnimSample::default(),
-                        bubble: None,
-                    },
+                    LayerSource::Text(TextSource::new("Abc", style.clone())),
                     LayerTransform { position: pos, scale: Vec2::new(sx, sy), rotation: s.rotation * amp },
                     weight,
                     s.blur,

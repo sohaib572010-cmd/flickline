@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::Command as Proc;
 use std::sync::atomic::AtomicBool;
 
-fn edit(p: &mut Project, c: &Command) -> Result<()> {
+pub fn edit(p: &mut Project, c: &Command) -> Result<()> {
     apply(p, c).map(|_| ()).map_err(|e| anyhow!("{}: {e}", c.label()))
 }
 
@@ -21,13 +21,17 @@ pub fn asset_for(path: &Path) -> Result<MediaAsset> {
     Ok(MediaAsset {
         id: MediaId::new(),
         name: abs.file_name().map_or_default(|n| n.to_string_lossy().into_owned()),
-        path: abs.display().to_string(),
+        path: cl_core::plain_path(&abs.to_string_lossy()),
         rel_path: None,
         kind,
         info,
         content_hash: cl_project_io::hash::content_hash(&abs).unwrap_or_default(),
         status: MediaStatus::Ok,
         proxy: Default::default(),
+        bin: None,
+        label: None,
+        marks: None,
+        subclips: Vec::new(),
     })
 }
 
@@ -83,7 +87,7 @@ pub fn new_project(
         } else {
             p.timeline.main_index().map_or(Time::ZERO, |i| p.timeline.tracks[i].end())
         };
-        edit(&mut p, &Command::InsertClips { at, track: target, clips: vec![clip] })?;
+        edit(&mut p, &Command::InsertClips { at, track: target, clips: vec![clip], mode: Default::default() })?;
     }
     if let Some(tr) = &transition {
         let main = p.timeline.main_index().map(|i| p.timeline.tracks[i].clone());
@@ -106,7 +110,15 @@ pub fn new_project(
             v.position = Animatable::constant(cl_core::Vec2::new(x, -0.45 + 0.3 * (i / 2) as f32));
             v.rotation = Animatable::constant(if i % 2 == 0 { -4.0 } else { 4.0 });
         }
-        edit(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![clip] })?;
+        edit(
+            &mut p,
+            &Command::InsertClips {
+                at: Time::ZERO,
+                track: TrackTarget::Auto,
+                clips: vec![clip],
+                mode: Default::default(),
+            },
+        )?;
     }
     for e in effect_clips {
         let c = Clip::new(
@@ -115,7 +127,15 @@ pub fn new_project(
             total.max(Time::from_secs(1)),
             ClipKind::Effect(EffectClip { effect: EffectInstance::new(e.clone()) }),
         );
-        edit(&mut p, &Command::InsertClips { at: Time::ZERO, track: TrackTarget::Auto, clips: vec![c] })?;
+        edit(
+            &mut p,
+            &Command::InsertClips {
+                at: Time::ZERO,
+                track: TrackTarget::Auto,
+                clips: vec![c],
+                mode: Default::default(),
+            },
+        )?;
     }
     if let Some(text) = title {
         let mut t = TextClip::new(text);
@@ -130,6 +150,7 @@ pub fn new_project(
                 at: Time::ZERO,
                 track: TrackTarget::Auto,
                 clips: vec![Clip::new("Title", Time::ZERO, dur, ClipKind::Text(t))],
+                mode: Default::default(),
             },
         )?;
     }
@@ -163,6 +184,7 @@ pub fn export(project: &Path, preset: &str, out: &Path, hw: bool, fps: Option<f6
     let p = load(project)?;
     let mut s = cl_export::ExportSettings::preset(preset).ok_or_else(|| anyhow!("unknown preset {preset}"))?;
     s.hw_encode = hw;
+    s.overwrite = true;
     let folder = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
     s.folder = folder.display().to_string();
     s.name = out.file_stem().map_or_else(|| "export".into(), |n| n.to_string_lossy().into_owned());
@@ -172,8 +194,15 @@ pub fn export(project: &Path, preset: &str, out: &Path, hw: bool, fps: Option<f6
             v.container = match ext {
                 "mov" => cl_export::Container::Mov,
                 "webm" => cl_export::Container::Webm,
+                "mkv" => cl_export::Container::Mkv,
                 _ => v.container,
             };
+        }
+    }
+    if out.extension().is_some_and(|e| e == "wav") {
+        s.video = None;
+        if let Some(a) = &mut s.audio {
+            a.format = cl_export::AudioFormat::Wav;
         }
     }
     let svc = services()?;
@@ -185,7 +214,12 @@ pub fn export(project: &Path, preset: &str, out: &Path, hw: bool, fps: Option<f6
     let _ = cl_export::encoder::probe();
     eprintln!("setup (shaders + encoder probe): {:.2}s", t_setup.elapsed().as_secs_f64());
     let mut r = svc.renderer.lock().map_err(|_| anyhow!("renderer poisoned"))?;
-    let mut ctx = cl_export::ExportContext { renderer: &mut r, frames: &svc.media.originals(), pcm: svc.pcm.as_ref() };
+    let mut ctx = cl_export::ExportContext {
+        renderer: &mut r,
+        frames: &svc.media.originals(),
+        pcm: svc.pcm.as_ref(),
+        pause: None,
+    };
     let res = cl_export::export(
         &p,
         &s,
@@ -198,7 +232,7 @@ pub fn export(project: &Path, preset: &str, out: &Path, hw: bool, fps: Option<f6
     Ok(())
 }
 
-fn ff(args: &[&str]) -> Result<()> {
+pub fn ff(args: &[&str]) -> Result<()> {
     let st = Proc::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(args)
@@ -319,6 +353,10 @@ pub fn gen_stress(clips: usize, tracks: usize, out: &Path, media: Option<&Path>)
             content_hash: "synthetic".into(),
             status: MediaStatus::Missing,
             proxy: Default::default(),
+            bin: None,
+            label: None,
+            marks: None,
+            subclips: Vec::new(),
         },
     };
     p.media.insert(asset.id, asset.clone());
@@ -369,6 +407,7 @@ pub fn proxy(project: &Path, dir: Option<std::path::PathBuf>) -> Result<()> {
                 &dst,
                 a.info.fps.unwrap_or(FrameRate::FPS_30),
                 a.info.duration,
+                &std::sync::atomic::AtomicBool::new(false),
                 &mut |f| eprint!("\r{}: {:>5.1}%", a.name, f * 100.0),
             )?;
             eprintln!();

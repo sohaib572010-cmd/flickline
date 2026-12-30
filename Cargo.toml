@@ -21,7 +21,7 @@ members = [
 exclude = ["src-tauri"]
 
 [workspace.package]
-version = "0.1.5"
+version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -81,6 +81,7 @@ thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+zip = { version = "9.9", default-features = false }
 uuid = { version = "1.29", features = ["v7", "serde"] }
 indexmap = { version = "2.14", features = ["serde"] }
 glam = { version = "0.34", features = ["serde"] }
@@ -95,8 +96,11 @@ wgpu = "30.0.2"
 pollster = "1"
 bytemuck = { version = "1.25", features = ["derive"] }
 half = { version = "2.7", features = ["bytemuck"] }
+zune-jpeg = "0.5"
+zune-core = "0.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 cosmic-text = "0.19"
+unicode-segmentation = "1.13"
 rtrb = "0.4"
 ebur128 = "0.1"
 realfft = "3.5"

@@ -1,50 +1,78 @@
 {
-  "app.name": "Flickline",
-  "menu": "Menu",
-  "menu.file": "File",
-  "menu.edit": "Edit",
-  "menu.view": "View",
-  "menu.help": "Help",
-  "menu.settings": "Settings…",
-  "file.new": "New project",
-  "file.open": "Open…",
-  "file.import": "Import media…",
-  "file.save": "Save",
-  "file.export": "Export…",
-  "file.home": "Back to home",
-  "file.quit": "Quit",
-  "autosave.saved": "Auto saved: {time}",
-  "autosave.saving": "Saving…",
-  "autosave.failed": "Save failed",
-  "shortcuts": "Shortcuts",
-  "export": "Export",
-  "tab.import": "Import",
-  "tab.audio": "Audio",
-  "tab.text": "Text",
-  "tab.stickers": "Stickers",
-  "tab.effects": "Effects",
-  "tab.transitions": "Transitions",
-  "tab.captions": "Captions",
-  "tab.filters": "Filters",
-  "tab.adjustment": "Adjustment",
-  "player": "Player",
-  "timeline.empty": "Drag material here and start to create",
-  "import.title": "Import",
-  "import.hint": "Videos, audios, and images",
-  "search": "Search",
-  "details": "Details",
-  "cover": "Cover",
-  "added": "Added",
-  "home.create": "Create project",
-  "home.projects": "Projects",
-  "home.empty": "No projects yet",
-  "delete": "Delete",
-  "rename": "Rename",
-  "duplicate": "Duplicate",
-  "cancel": "Cancel",
-  "ok": "OK",
-  "apply": "Apply",
-  "reset": "Reset",
-  "save_preset": "Save as preset",
-  "apply_all": "Apply to all"
+  "Permanently delete {n} projects? This cannot be undone.": {
+    "one": "Permanently delete {n} project? This cannot be undone.",
+    "other": "Permanently delete {n} projects? This cannot be undone."
+  },
+  "Added {n} presets": {
+    "one": "Added {n} preset",
+    "other": "Added {n} presets"
+  },
+  "Style applied to {n} captions": {
+    "one": "Style applied to {n} caption",
+    "other": "Style applied to {n} captions"
+  },
+  "Detected {n} beats{tempo}": {
+    "one": "Detected {n} beat{tempo}",
+    "other": "Detected {n} beats{tempo}"
+  },
+  "{n} clips use {what}. Removing also deletes them from the timeline.": {
+    "one": "One clip uses {what}. Removing also deletes it from the timeline.",
+    "other": "{n} clips use {what}. Removing also deletes them from the timeline."
+  },
+  "Cut at {n} beats": {
+    "one": "Cut at {n} beat",
+    "other": "Cut at {n} beats"
+  },
+  "Volume keyframes on {n} clips": {
+    "one": "Volume keyframes on {n} clip",
+    "other": "Volume keyframes on {n} clips"
+  },
+  "Split at {n} scene changes": {
+    "one": "Split at {n} scene change",
+    "other": "Split at {n} scene changes"
+  },
+  "Applies to all {n} captions": {
+    "one": "Applies to the only caption",
+    "other": "Applies to all {n} captions"
+  },
+  "Applies to {n} selected captions": {
+    "one": "Applies to the selected caption",
+    "other": "Applies to {n} selected captions"
+  },
+  "Changed {n} captions": {
+    "one": "Changed {n} caption",
+    "other": "Changed {n} captions"
+  },
+  "Replaced in {n} captions": {
+    "one": "Replaced in {n} caption",
+    "other": "Replaced in {n} captions"
+  },
+  "Imported {n} captions. Blank lines were missing between some cues (check source lines {at})": {
+    "one": "Imported {n} caption. Blank lines were missing between some cues (check source lines {at})",
+    "other": "Imported {n} captions. Blank lines were missing between some cues (check source lines {at})"
+  },
+  "Imported {n} captions": {
+    "one": "Imported {n} caption",
+    "other": "Imported {n} captions"
+  },
+  "{n} files": {
+    "one": "{n} file",
+    "other": "{n} files"
+  },
+  "{from} replaced by {to} in {n} clips": {
+    "one": "{from} replaced by {to} in {n} clip",
+    "other": "{from} replaced by {to} in {n} clips"
+  },
+  "{n} takes recorded, each on a track of its own": {
+    "one": "1 take recorded, on a track of its own",
+    "other": "{n} takes recorded, each on a track of its own"
+  },
+  "Imported {n} stickers": {
+    "one": "Imported {n} sticker",
+    "other": "Imported {n} stickers"
+  },
+  "timeline frame {frameMs} ms · {n} clips": {
+    "one": "timeline frame {frameMs} ms · {n} clip",
+    "other": "timeline frame {frameMs} ms · {n} clips"
+  }
 }

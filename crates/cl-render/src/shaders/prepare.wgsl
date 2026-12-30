@@ -16,7 +16,7 @@ struct Prep {
     yuv_b: vec4<f32>,
     transfer: u32,
     taps: u32,
-    _p0: u32,
+    straighten: f32,
     _p1: u32,
     chroma: vec4<f32>,
     chroma2: vec4<f32>,
@@ -29,9 +29,6 @@ struct Prep {
     gamma: vec4<f32>,
     gain: vec4<f32>,
     offset: vec4<f32>,
-    mask0: vec4<f32>,
-    mask1: vec4<f32>,
-    mask2: vec4<u32>,
     misc: vec4<f32>,
 };
 
@@ -46,7 +43,7 @@ struct Prep {
 const F_CHROMA: u32 = 1u;
 const F_ADJUST: u32 = 2u;
 const F_LUT: u32 = 4u;
-const F_MASK: u32 = 8u;
+const F_HUE: u32 = 8u;
 const F_CURVES: u32 = 16u;
 const F_MATTE: u32 = 32u;
 const F_HSL: u32 = 64u;
@@ -68,7 +65,10 @@ fn src_uv(uv0: vec2<f32>) -> vec2<f32> {
     }
     if ((u.flip & 1u) != 0u) { uv.x = 1.0 - uv.x; }
     if ((u.flip & 2u) != 0u) { uv.y = 1.0 - uv.y; }
-    return u.crop.xy + uv * u.crop.zw;
+    if (u.straighten == 0.0) { return u.crop.xy + uv * u.crop.zw; }
+    // The picture turns under the frame.
+    let p = rot2(-u.straighten) * ((uv - 0.5) * u.crop.zw * u.src_size);
+    return u.crop.xy + 0.5 * u.crop.zw + p / u.src_size;
 }
 
 fn pq_eotf(e: vec3<f32>) -> vec3<f32> {
@@ -232,41 +232,15 @@ fn apply_hsl(c: vec3<f32>) -> vec3<f32> {
     return hsl2rgb(hsl);
 }
 
-fn mask_alpha(uv: vec2<f32>) -> f32 {
-    let center = u.mask0.xy;
-    // Size is in units of the layer's short side so circles stay round.
-    let size = max(u.mask0.zw, vec2<f32>(1e-3)) * min(u.dst_size.x, u.dst_size.y);
-    var q = (uv - 0.5 - center * 0.5) * u.dst_size;
-    q = rot2(-u.mask1.x) * q;
-    let feather = max(u.mask1.y / 100.0 * min(u.dst_size.x, u.dst_size.y) * 0.25, 1.0);
-    var d = 0.0;
-    switch u.mask2.x {
-        case 0u: { d = q.y; }
-        case 1u: { d = abs(q.y) - size.y * 0.5; }
-        case 2u: { d = sd_ellipse(q, size * 0.5); }
-        case 3u: {
-            let r = u.mask1.z / 100.0 * min(size.x, size.y) * 0.5;
-            d = sd_round_box(q, size * 0.5, r);
-        }
-        case 4u: {
-            let s = min(size.x, size.y);
-            d = sd_heart(q / s + vec2<f32>(0.0, 0.0)) * s;
-        }
-        default: {
-            let s = min(size.x, size.y) * 0.5;
-            d = sd_star5(q / s, 1.0, 0.45) * s;
-        }
-    }
-    var a = 1.0 - smoothstep(-feather, feather, d);
-    if (u.mask1.w > 0.5) { a = 1.0 - a; }
-    return a;
-}
-
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let suv = src_uv(in.uv);
     var c = fetch_aa(suv);
     var alpha = c.a;
+    if (u.straighten != 0.0) {
+        let e = min(suv, 1.0 - suv) * u.src_size;
+        alpha = alpha * clamp(min(e.x, e.y) + 0.5, 0.0, 1.0);
+    }
     var rgb = c.rgb;
     if ((u.flags & F_CHROMA) != 0u) {
         let disp = linear_to_srgb(rgb);
@@ -287,7 +261,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         }
         rgb = srgb_to_linear(d2);
     }
-    if ((u.flags & (F_ADJUST | F_LUT | F_CURVES | F_HSL | F_WHEELS)) != 0u) {
+    if ((u.flags & (F_ADJUST | F_LUT | F_CURVES | F_HSL | F_HUE | F_WHEELS)) != 0u) {
         var disp = linear_to_srgb(rgb);
         if ((u.flags & F_ADJUST) != 0u) {
             disp = adjust(rgb, in.uv, suv);
@@ -295,14 +269,24 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         if ((u.flags & F_HSL) != 0u) {
             disp = apply_hsl(disp);
         }
+        if ((u.flags & F_HUE) != 0u) {
+            var hsl = rgb2hsl(disp);
+            // Greys have no hue to speak of.
+            let w = smoothstep(0.02, 0.2, hsl.y);
+            let s = textureSampleLevel(curves, samp, vec2<f32>((hsl.x * 255.0 + 0.5) / 256.0, 0.75), 0.0).rgb - 0.5;
+            hsl.x = fract(hsl.x + s.x * w * 0.5 + 1.0);
+            hsl.y = clamp(hsl.y * (1.0 + s.y * 2.0 * w), 0.0, 1.0);
+            hsl.z = clamp(hsl.z + s.z * w * hsl.y, 0.0, 1.0);
+            disp = hsl2rgb(hsl);
+        }
         if ((u.flags & F_CURVES) != 0u) {
             let n = 255.0;
-            let r = textureSampleLevel(curves, samp, vec2<f32>((disp.r * n + 0.5) / 256.0, 0.5), 0.0).r;
-            let g = textureSampleLevel(curves, samp, vec2<f32>((disp.g * n + 0.5) / 256.0, 0.5), 0.0).g;
-            let b = textureSampleLevel(curves, samp, vec2<f32>((disp.b * n + 0.5) / 256.0, 0.5), 0.0).b;
+            let r = textureSampleLevel(curves, samp, vec2<f32>((disp.r * n + 0.5) / 256.0, 0.25), 0.0).r;
+            let g = textureSampleLevel(curves, samp, vec2<f32>((disp.g * n + 0.5) / 256.0, 0.25), 0.0).g;
+            let b = textureSampleLevel(curves, samp, vec2<f32>((disp.b * n + 0.5) / 256.0, 0.25), 0.0).b;
             var cc = vec3<f32>(r, g, b);
             let l0 = luma(cc);
-            let l1 = textureSampleLevel(curves, samp, vec2<f32>((l0 * n + 0.5) / 256.0, 0.5), 0.0).a;
+            let l1 = textureSampleLevel(curves, samp, vec2<f32>((l0 * n + 0.5) / 256.0, 0.25), 0.0).a;
             cc = cc * (l1 / max(l0, 1e-4));
             disp = clamp(cc, vec3<f32>(0.0), vec3<f32>(1.0));
         }
@@ -322,9 +306,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             disp = mix(disp, graded, clamp(u.adj3.w, 0.0, 1.0));
         }
         rgb = srgb_to_linear(disp);
-    }
-    if ((u.flags & F_MASK) != 0u) {
-        alpha = alpha * mask_alpha(in.uv);
     }
     return vec4<f32>(rgb * alpha, alpha);
 }
