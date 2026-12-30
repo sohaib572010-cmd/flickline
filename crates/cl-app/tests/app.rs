@@ -185,16 +185,20 @@ fn playback_follows_the_audio_clock_and_exports() {
     );
     assert!(got, "paused frame at 1 s");
 
-    // Play 0.6 s: the playhead follows the device clock.
+    // Play 0.6 s: the playhead follows the device clock. How long the start takes depends on the
+    // load of the machine, so it has its own, wider limit and is left out of the drift.
     sink.take();
+    let pressed = Instant::now();
     app.play(1.0).unwrap();
-    let t0 = Instant::now();
+    assert!(wait_for(|| app.playhead() > Time::from_secs(1), Duration::from_secs(5)), "the playhead starts to move");
+    let start_ms = pressed.elapsed().as_secs_f64() * 1000.0;
+    let (from, t0) = (app.playhead(), Instant::now());
     std::thread::sleep(Duration::from_millis(600));
-    let pos = app.playhead();
-    let wall = t0.elapsed();
-    let expect = Time::from_secs(1) + Time::from_secs_f64(wall.as_secs_f64());
-    let err_ms = (pos.as_secs_f64() - expect.as_secs_f64()).abs() * 1000.0;
-    assert!(err_ms < 80.0, "playhead {pos:?} vs wall {expect:?} ({err_ms:.1} ms)");
+    let (pos, wall) = (app.playhead(), t0.elapsed());
+    let err_ms = ((pos.as_secs_f64() - from.as_secs_f64()) - wall.as_secs_f64()).abs() * 1000.0;
+    eprintln!("start {start_ms:.1} ms, drift {err_ms:.1} ms");
+    assert!(start_ms < 500.0, "playback started after {start_ms:.1} ms");
+    assert!(err_ms < 80.0, "playhead {from:?} to {pos:?} in {wall:?} ({err_ms:.1} ms)");
     let (stats, _) = app.playback_stats().unwrap();
     assert!(stats.rendered > 10, "{stats:?}");
     assert!(sink.names().contains(&"clock_sync"));

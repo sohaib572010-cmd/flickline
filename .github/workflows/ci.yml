@@ -22,7 +22,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy -p cl-audio --features output --all-targets -- -D warnings
-      - run: cargo nextest run --workspace
+      - run: cargo nextest run --workspace --no-fail-fast
         env:
           PROPTEST_CASES: "2000"
       - name: Generated TS bindings are up to date
