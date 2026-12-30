@@ -56,12 +56,19 @@ pub struct GpuContext {
     pub limits: wgpu::Limits,
 }
 
+/// Vulkan and GL; on Windows also Direct3D 12, for machines whose driver has neither (virtual
+/// machines, Microsoft's software renderer).
+fn default_backends() -> wgpu::Backends {
+    let common = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+    if cfg!(windows) { common | wgpu::Backends::DX12 } else { common }
+}
+
 fn instance() -> wgpu::Instance {
-    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::GL);
+    let backends = wgpu::Backends::from_env().unwrap_or_else(default_backends);
     wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() })
 }
 
-/// Lists all adapters (Vulkan first, then GL).
+/// Lists all adapters.
 pub fn list_adapters() -> Vec<AdapterInfo> {
     let inst = instance();
     pollster::block_on(inst.enumerate_adapters(wgpu::Backends::all()))
@@ -70,11 +77,15 @@ pub fn list_adapters() -> Vec<AdapterInfo> {
         .collect()
 }
 
-fn rank(a: &wgpu::Adapter, pref: &AdapterPref) -> i32 {
-    let info = a.get_info();
-    let backend = if info.backend == wgpu::Backend::Vulkan { 100 } else { 0 };
-    let ty = match (pref, info.device_type) {
-        (AdapterPref::Software, wgpu::DeviceType::Cpu) => 200,
+fn rank(backend: wgpu::Backend, device_type: wgpu::DeviceType, name: &str, pref: &AdapterPref) -> i32 {
+    let backend = match backend {
+        wgpu::Backend::Vulkan => 100,
+        // Only when nothing else works.
+        wgpu::Backend::Dx12 => -100,
+        _ => 0,
+    };
+    let ty = match (pref, device_type) {
+        (AdapterPref::Software, wgpu::DeviceType::Cpu) => 400,
         (AdapterPref::LowPower | AdapterPref::Software, wgpu::DeviceType::IntegratedGpu) => 50,
         (AdapterPref::LowPower | AdapterPref::Software, wgpu::DeviceType::DiscreteGpu) => 40,
         (_, wgpu::DeviceType::DiscreteGpu) => 50,
@@ -84,7 +95,7 @@ fn rank(a: &wgpu::Adapter, pref: &AdapterPref) -> i32 {
         (_, wgpu::DeviceType::Other) => 10,
     };
     let named = match pref {
-        AdapterPref::Named(n) if info.name.to_lowercase().contains(&n.to_lowercase()) => 1000,
+        AdapterPref::Named(n) if name.to_lowercase().contains(&n.to_lowercase()) => 1000,
         _ => 0,
     };
     named + backend + ty
@@ -99,7 +110,10 @@ impl GpuContext {
         let pref = env_pref.as_ref().unwrap_or(pref);
         let inst = instance();
         let mut adapters = pollster::block_on(inst.enumerate_adapters(wgpu::Backends::all()));
-        adapters.sort_by_key(|a| -rank(a, pref));
+        adapters.sort_by_key(|a| {
+            let i = a.get_info();
+            -rank(i.backend, i.device_type, &i.name, pref)
+        });
         let mut last_err = String::from("no adapters found");
         for adapter in adapters {
             let info: AdapterInfo = adapter.get_info().into();
@@ -134,5 +148,27 @@ impl GpuContext {
     /// Blocks until all submitted work completes.
     pub fn wait(&self) {
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wgpu::{Backend, DeviceType};
+
+    #[test]
+    fn direct3d_is_the_last_choice() {
+        let auto = |b, t| rank(b, t, "Card", &AdapterPref::Auto);
+        assert!(auto(Backend::Vulkan, DeviceType::Cpu) > auto(Backend::Dx12, DeviceType::DiscreteGpu));
+        assert!(auto(Backend::Gl, DeviceType::Cpu) > auto(Backend::Dx12, DeviceType::DiscreteGpu));
+        let named = AdapterPref::Named("card".into());
+        assert!(
+            rank(Backend::Vulkan, DeviceType::DiscreteGpu, "Card", &named)
+                > rank(Backend::Dx12, DeviceType::DiscreteGpu, "Card", &named)
+        );
+        // Safe mode takes the software renderer, whatever it runs on.
+        let soft = |b, t| rank(b, t, "Card", &AdapterPref::Software);
+        assert!(soft(Backend::Dx12, DeviceType::Cpu) > soft(Backend::Vulkan, DeviceType::IntegratedGpu));
+        assert!(soft(Backend::Vulkan, DeviceType::Cpu) > soft(Backend::Dx12, DeviceType::Cpu));
     }
 }

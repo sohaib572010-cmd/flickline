@@ -102,7 +102,8 @@ jobs:
           cargo build -p cl-cli
           target\debug\flickline-cli.exe new-project --media "$dir\a.mp4" --title "Hello" --out "$dir\p.json"
           if (Select-String -Path "$dir\p.json" -SimpleMatch '\\\\?\\' -Quiet) { throw "verbatim path in the project" }
-          target\debug\flickline-cli.exe export "$dir\p.json" --preset 720p-h264 --no-hw --out "$dir\out.mp4"
+          target\debug\flickline-cli.exe export "$dir\p.json" --preset 720p-h264 --no-hw --out "$dir\out.mp4" 2>&1 | Tee-Object -Variable log
+          if ("$log" -match "wgpu error") { throw "the renderer reported errors" }
           $n = & $env:FLICKLINE_FFPROBE -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$dir\out.mp4"
           if ("$n".Trim() -ne "60") { throw "expected 60 frames, got $n" }
 
